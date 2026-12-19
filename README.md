@@ -1,6 +1,6 @@
-# 🎰 미니 게임 : 가챠 — 웹 버전 (dopamine-gacha)
+# 🎰 도파민 가챠 — 웹 버전 (dopamine-gacha)
 
-「미니 게임 : 가챠」를 브라우저에서 바로 즐기고, 이메일 로그인으로 세이브를 클라우드에 자동 보관하는 웹 버전입니다.
+「도파민 가챠」를 브라우저에서 바로 즐기고, 이메일 로그인으로 세이브를 클라우드에 자동 보관하는 웹 버전입니다.
 
 - 주소: https://happytae.github.io/dopamine-gacha/
 - 저장: 브라우저(localStorage) + 로그인 시 Supabase `gacha_saves` 테이블에 자동 저장
