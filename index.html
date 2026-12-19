@@ -550,13 +550,24 @@
         </div>
 
         <div id="cloudAuthBox">
-          <input type="text" class="cloud-input" id="cloudEmail" placeholder="아이디 (영문·숫자·._-)" autocomplete="username" inputmode="text" autocapitalize="off" spellcheck="false" />
-          <input type="password" class="cloud-input" id="cloudPassword" placeholder="비밀번호 (6자 이상)" autocomplete="current-password" />
+          <input type="email" class="cloud-input" id="cloudEmail" placeholder="이메일" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" />
+          <input type="password" class="cloud-input" id="cloudPassword" placeholder="비밀번호 (4자 이상)" autocomplete="current-password" />
           <div class="cloud-btn-row">
             <button type="button" class="btn btn-1 cloud-btn" id="cloudLoginBtn">로그인</button>
             <button type="button" class="btn btn-10 cloud-btn" id="cloudSignupBtn">회원가입</button>
           </div>
+          <button type="button" class="btn cloud-btn cloud-btn-ghost" id="cloudForgotBtn">비밀번호 찾기</button>
           <div class="cloud-msg" id="cloudAuthMsg"></div>
+        </div>
+
+        <div class="cloud-confirm" id="cloudResetBox" hidden>
+          <div class="cloud-conflict-title">🔑 새 비밀번호 설정</div>
+          <input type="password" class="cloud-input" id="cloudNewPassword" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password" />
+          <div class="cloud-btn-row">
+            <button type="button" class="btn btn-10 cloud-btn" id="cloudResetSaveBtn">변경하기</button>
+            <button type="button" class="btn btn-1 cloud-btn" id="cloudResetCancelBtn">취소</button>
+          </div>
+          <div class="cloud-msg" id="cloudResetMsg"></div>
         </div>
 
         <div id="cloudPanel" hidden>
