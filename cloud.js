@@ -36,7 +36,7 @@
   var BACKUP_APP = 'dopamine-gacha';
   var BACKUP_KIND = 'gacha-save-backup';
   var BACKUP_VERSION = 1;
-  var MIN_PASSWORD_LEN = 4;
+  var MIN_PASSWORD_LEN = 6;
 
   /* ================= 상태 ================= */
 
@@ -340,10 +340,7 @@
     if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return '이메일 또는 비밀번호가 맞지 않아요.';
     if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return '이메일 인증이 아직 켜져 있어요. Supabase에서 Confirm email을 끄고 저장해 주세요.';
     if (code === 'user_already_exists' || /already registered/i.test(msg)) return '이미 가입된 이메일이에요. 로그인해 주세요.';
-    if (code === 'weak_password' || /password/i.test(msg)) {
-      if (/at least 6/i.test(msg)) return 'Supabase 설정의 최소 비밀번호 길이가 아직 6자예요. (Authentication → Email에서 4자로 바꿔 주세요)';
-      return '비밀번호는 ' + MIN_PASSWORD_LEN + '자 이상으로 해 주세요.';
-    }
+    if (code === 'weak_password' || /password/i.test(msg)) return '비밀번호는 ' + MIN_PASSWORD_LEN + '자 이상으로 해 주세요.';
     if (code === 'email_address_invalid' || /invalid email/i.test(msg) || /unable to validate email/i.test(msg)) return '이메일 주소 형식을 확인해 주세요.';
     if (code === 'signup_disabled') return '지금은 새 회원가입이 막혀 있어요.';
     if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || r.status === 429) return '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.';
