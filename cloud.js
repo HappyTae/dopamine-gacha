@@ -36,6 +36,23 @@
   var BACKUP_APP = 'dopamine-gacha';
   var BACKUP_KIND = 'gacha-save-backup';
   var BACKUP_VERSION = 1;
+  var ID_EMAIL_DOMAIN = '@dopamine-gacha.example.com';
+
+  function idToAuthEmail(raw) {
+    var v = String(raw || '').trim().toLowerCase();
+    if (!v) return '';
+    if (v.indexOf('@') !== -1) return v;   /* 기존 이메일 계정도 그대로 로그인 가능 */
+    if (!/^[a-z0-9._-]{3,32}$/.test(v)) return '';
+    return v + ID_EMAIL_DOMAIN;
+  }
+
+  function authEmailToId(email) {
+    var e = String(email || '').trim();
+    if (!e) return '';
+    var idx = e.toLowerCase().lastIndexOf(ID_EMAIL_DOMAIN);
+    if (idx > 0 && idx + ID_EMAIL_DOMAIN.length === e.length) return e.slice(0, idx);
+    return e;
+  }
 
   /* ================= 상태 ================= */
 
@@ -335,11 +352,11 @@
     var d = r.data || {};
     var code = d.error_code || d.error || '';
     var msg = d.msg || d.message || d.error_description || '';
-    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return '이메일 또는 비밀번호가 맞지 않아요.';
-    if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return '이메일 인증이 아직 안 됐어요. 메일함의 인증 링크를 누른 뒤 다시 시도해 주세요.';
-    if (code === 'user_already_exists' || /already registered/i.test(msg)) return '이미 가입된 이메일이에요. 로그인해 주세요.';
+    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return '아이디 또는 비밀번호가 맞지 않아요.';
+    if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return '아직 인증되지 않은 계정이에요. 이메일 인증 설정을 확인해 주세요.';
+    if (code === 'user_already_exists' || /already registered/i.test(msg)) return '이미 사용 중인 아이디예요. 로그인해 주세요.';
     if (code === 'weak_password' || /password/i.test(msg)) return '비밀번호는 6자 이상으로 해 주세요.';
-    if (code === 'email_address_invalid' || /invalid email/i.test(msg) || /unable to validate email/i.test(msg)) return '이메일 주소 형식을 확인해 주세요.';
+    if (code === 'email_address_invalid' || /invalid email/i.test(msg) || /unable to validate email/i.test(msg)) return '아이디 형식을 확인해 주세요. (영문·숫자·._- 3~32자)';
     if (code === 'signup_disabled') return '지금은 새 회원가입이 막혀 있어요.';
     if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || r.status === 429) return '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.';
     if (r.status === 401) return '인증 정보가 올바르지 않아요.';
@@ -478,9 +495,11 @@
   }
 
   async function doLogin() {
-    var email = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var rawId = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var email = idToAuthEmail(rawId);
     var password = String((el('cloudPassword') && el('cloudPassword').value) || '');
-    if (!email || email.indexOf('@') < 1) return setMsg('cloudAuthMsg', '이메일 주소를 입력해 주세요.', 'err');
+    if (!rawId) return setMsg('cloudAuthMsg', '아이디를 입력해 주세요.', 'err');
+    if (!email) return setMsg('cloudAuthMsg', '아이디는 영문·숫자·._- 3~32자로 입력해 주세요.', 'err');
     if (!password) return setMsg('cloudAuthMsg', '비밀번호를 입력해 주세요.', 'err');
     setAuthBusy(true);
     setMsg('cloudAuthMsg', '로그인 중…', '');
@@ -497,9 +516,11 @@
   }
 
   async function doSignup() {
-    var email = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var rawId = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var email = idToAuthEmail(rawId);
     var password = String((el('cloudPassword') && el('cloudPassword').value) || '');
-    if (!email || email.indexOf('@') < 1) return setMsg('cloudAuthMsg', '이메일 주소를 입력해 주세요.', 'err');
+    if (!rawId) return setMsg('cloudAuthMsg', '아이디를 입력해 주세요.', 'err');
+    if (!email) return setMsg('cloudAuthMsg', '아이디는 영문·숫자·._- 3~32자로 입력해 주세요.', 'err');
     if (password.length < 6) return setMsg('cloudAuthMsg', '비밀번호는 6자 이상으로 정해 주세요.', 'err');
     setAuthBusy(true);
     setMsg('cloudAuthMsg', '회원가입 중…', '');
@@ -517,7 +538,7 @@
       await afterLogin();
       return;
     }
-    setMsg('cloudAuthMsg', '가입 확인 메일을 보냈어요. 메일함에서 인증 링크를 누른 뒤 로그인해 주세요.', 'ok');
+    setMsg('cloudAuthMsg', '계정을 만들었어요. 바로 로그인해 주세요.', 'ok');
   }
 
   async function doLogout() {
@@ -812,7 +833,7 @@
 
     var status = el('cloudStatus');
     if (logged) {
-      if (el('cloudEmailText')) el('cloudEmailText').textContent = cloud.session.email || '(이메일 정보 없음)';
+      if (el('cloudEmailText')) el('cloudEmailText').textContent = authEmailToId(cloud.session.email) || '(아이디 정보 없음)';
       if (el('cloudSavedAt')) {
         el('cloudSavedAt').textContent = (cloud.meta && cloud.meta.savedAt) ? timeText(Date.parse(cloud.meta.savedAt)) : '아직 없음';
       }
