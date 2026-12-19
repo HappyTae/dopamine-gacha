@@ -1554,19 +1554,26 @@ function renderPrestigeModal() {
 
   if (!unlocked) {
     html += '<button class="btn" disabled style="width:100%;padding:13px;margin-top:9px;font-size:13px;border-color:#3f3f46;">🔒 STAGE ' + unlockStage + ' 클리어 시 해금</button>';
-  } else if (!prestigeArmed) {
-    html += '<button class="btn" data-prestige="arm" style="width:100%;padding:13px;margin-top:9px;font-size:13px;font-weight:900;border-color:#fcd34d;background:#f59e0b;color:#111827;">💫 환생 실행</button>';
   } else {
-    html += '<div class="pr-confirm">' +
-      '<div style="font-size:11px;font-weight:900;color:#dfc3c6;line-height:1.45;">정말 환생할까요? 보유 카드 ' + ownedCardCount() + '종과 대결 진행도가 사라집니다.</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px;">' +
-        '<button class="btn" data-prestige="cancel" style="padding:10px;font-size:12px;">취소</button>' +
-        '<button class="btn" data-prestige="exec" style="padding:10px;font-size:12px;font-weight:900;border-color:#fb7185;background:#2d1016;color:#ffe4e6;">환생 확정</button>' +
-      '</div>' +
-    '</div>';
+    html += '<button class="btn" data-prestige="arm" style="width:100%;padding:13px;margin-top:9px;font-size:13px;font-weight:900;border-color:#fcd34d;background:#f59e0b;color:#111827;">💫 환생 실행</button>';
   }
 
   box.innerHTML = html;
+}
+
+function openPrestigeConfirmModal() {
+  if (!prestigeUnlocked()) { toast('STAGE ' + prestigeUnlockStage() + ' 클리어 시 환생이 해금돼요'); return; }
+  if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
+  const mc = Math.floor(pve.maxCleared || 0);
+  const gain = prestigeGain(mc);
+  const body = document.getElementById('prestigeConfirmBody');
+  if (body) {
+    body.innerHTML =
+      '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 대결 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
+      '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · 💫 코인 +1</div>';
+  }
+  prestigeArmed = true;
+  openModal('prestigeConfirmModal');
 }
 
 /* 환생 실행 — 초기화 + 영구 배율 누적 */
@@ -1626,6 +1633,8 @@ function executePrestige() {
 
   renderAll();
   renderPrestigeModal();
+  const prBox = document.querySelector('#prestigeModal .modal-box');
+  if (prBox) prBox.scrollTop = 0;
   return true;
 }
 
@@ -3512,14 +3521,24 @@ function bindEvents() {
     if (!btn) return;
     const act = btn.getAttribute('data-prestige');
     if (act === 'arm') {
-      prestigeArmed = true;
-      renderPrestigeModal();
+      openPrestigeConfirmModal();
     } else if (act === 'cancel') {
       prestigeArmed = false;
-      renderPrestigeModal();
+      closeModal('prestigeConfirmModal');
     } else if (act === 'exec') {
+      closeModal('prestigeConfirmModal');
       executePrestige();
     }
+  });
+  const prCancelBtn = document.getElementById('prestigeConfirmCancelBtn');
+  if (prCancelBtn) prCancelBtn.addEventListener('click', function () {
+    prestigeArmed = false;
+    closeModal('prestigeConfirmModal');
+  });
+  const prExecBtn = document.getElementById('prestigeConfirmExecBtn');
+  if (prExecBtn) prExecBtn.addEventListener('click', function () {
+    closeModal('prestigeConfirmModal');
+    executePrestige();
   });
   document.getElementById('closeBoostBtn').addEventListener('click', function () {
     closeModal('boostModal');
@@ -3870,12 +3889,13 @@ function bindEvents() {
     document.removeEventListener('pointerdown', unlockAudioOnce);
   }, { passive: true });
 
-  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'statSummaryModal', 'settingsModal', 'playStatsModal'];
+  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'prestigeConfirmModal', 'statSummaryModal', 'settingsModal', 'playStatsModal'];
   for (const id of backdrops) {
     const el = document.getElementById(id);
     el.addEventListener('click', function (ev) {
       if (ev.target !== el) return;
       if (id === 'autoBuildModal') { cancelAutoBuild(); return; }
+      if (id === 'prestigeConfirmModal') { prestigeArmed = false; }
       closeModal(id);
     });
   }
