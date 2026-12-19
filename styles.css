@@ -64,6 +64,7 @@ html, body {
   min-height: 100%;
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.01em;
+  touch-action: manipulation;
 }
 
 /* iOS WKWebView 에서는 body 에 overflow-x:hidden 을 걸면 overflow-y 가 auto 로 계산되어
