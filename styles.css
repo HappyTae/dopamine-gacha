@@ -5676,3 +5676,16 @@ main { min-width: 0; }
   /* 🎼 배경음악 목록 — '미드나잇 로즈'가 한 줄에 남도록 */
   .bgm-track-btn { font-size: 9px; letter-spacing: -0.25px; padding: 6px 2px; }
 }
+
+/* ================= 🖥️ 태블릿·PC 화면 폭별 자동 확대 (2026-12-19) =================
+   폰(≤767px)은 기존 100% 그대로 두고, 넓은 화면에서만 브라우저 확대와 같은 방식으로 키워
+   여백과 작은 Pretendard 가독성을 함께 맞춘다. */
+@media (min-width: 768px) {
+  html { zoom: 1.2; }
+}
+@media (min-width: 1100px) {
+  html { zoom: 1.35; }
+}
+@media (min-width: 1400px) {
+  html { zoom: 1.5; }
+}
