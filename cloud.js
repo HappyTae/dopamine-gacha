@@ -531,7 +531,7 @@
     var r = await authCall('/auth/v1/recover?redirect_to=' + encodeURIComponent(redirectTo), { email: email });
     setAuthBusy(false);
     if (!r.ok) { setMsg('cloudAuthMsg', authErrorText(r), 'err'); return; }
-    setMsg('cloudAuthMsg', '비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요.', 'ok');
+    setMsg('cloudAuthMsg', '가입된 이메일이라면 재설정 메일을 보냈어요. 메일이 안 오면 스팸함을 확인하거나 먼저 회원가입해 주세요.', 'ok');
   }
 
   async function doResetPasswordSave() {
