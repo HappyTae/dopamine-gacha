@@ -500,7 +500,7 @@ body.eco-mode *::after {
 }
 
 .gem-amount {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 21px;
   font-weight: 800;
   color: #ffffff;
@@ -519,7 +519,7 @@ body.eco-mode *::after {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13px;
   font-weight: 900;
   color: #fcd34d;
@@ -571,7 +571,7 @@ body.eco-mode *::after {
 }
 
 .boost-tag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   border-radius: 999px;
@@ -598,7 +598,7 @@ body.eco-mode *::after {
 }
 
 .shop-wallet strong {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 14px;
   color: #ffffff;
 }
@@ -626,7 +626,7 @@ body.eco-mode *::after {
 .sline > .sl-r { flex: 0 0 auto; white-space: nowrap; }
 
 .sline b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 900;
   font-style: normal;
@@ -658,7 +658,7 @@ body.eco-mode *::after {
 .shop-title { font-size: 12.5px; font-weight: 900; }
 
 .shop-lv {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10.5px;
   font-weight: 800;
   color: var(--gold);
@@ -713,7 +713,7 @@ body.eco-mode *::after {
 
 .sre-lv {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9px;
   font-weight: 800;
   color: #fcd34d;
@@ -843,7 +843,7 @@ body.eco-mode *::after {
   font-weight: 700;
   letter-spacing: -0.04em;
   color: var(--text-muted);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -908,14 +908,14 @@ body.eco-mode *::after {
 }
 
 .codex-line .cx-main b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   color: #7dd3fc;
 }
 
 .codex-line .cx-sub {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   white-space: nowrap;
 }
 
@@ -940,7 +940,7 @@ body.eco-mode *::after {
 }
 
 .codex-box .cb-top strong {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13.5px;
   font-weight: 800;
   color: var(--gold);
@@ -948,7 +948,7 @@ body.eco-mode *::after {
 }
 
 .codex-box .cb-formula {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10.5px;
   font-weight: 700;
   color: var(--text-muted);
@@ -972,7 +972,7 @@ body.eco-mode *::after {
   gap: 2px 6px;
   padding-top: 4px;
   border-top: 1px dashed var(--border);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9px;
   font-weight: 700;
   line-height: 1.45;
@@ -1043,7 +1043,7 @@ body.eco-mode *::after {
 }
 
 .shop-codex b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 800;
   color: var(--gold);
@@ -1291,7 +1291,7 @@ body.eco-mode *::after {
 
 .pull-sub {
   font-size: 11px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--text-sub);
   font-weight: 700;
 }
@@ -1423,7 +1423,7 @@ body.eco-mode *::after {
   display: flex;
   gap: 5px;
   justify-content: center;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 8.5px;
   font-weight: 800;
   color: #d4d4d8;
@@ -1456,7 +1456,7 @@ body.eco-mode *::after {
   font-size: 11px;
   color: var(--text-muted);
   font-weight: 800;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   text-align: right;
   line-height: 1.35;
 }
@@ -1591,7 +1591,7 @@ body.eco-mode *::after {
 .rcx-card.locked .rcx-name { color: var(--text-sub); }
 
 .rcx-lv {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: var(--text-muted);
@@ -1715,7 +1715,7 @@ main { min-width: 0; }
 .stage-chip .sc-num {
   font-size: 13px;
   font-weight: 900;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.2;
 }
 
@@ -1779,7 +1779,7 @@ main { min-width: 0; }
 }
 
 .deck-power b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 11.5px;
   font-weight: 900;
   color: #fcd34d;
@@ -1846,7 +1846,7 @@ main { min-width: 0; }
   font-weight: 800;
   color: var(--text-muted);
   letter-spacing: 0.5px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   line-height: 1.2;
 }
 
@@ -1884,14 +1884,14 @@ main { min-width: 0; }
 }
 .fighter .f-hp {
   font-size: 8px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--text-sub);
   font-weight: 700;
   white-space: nowrap;
 }
 .fighter .f-atk {
   font-size: 8.5px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--gold);
   font-weight: 800;
 }
@@ -2010,7 +2010,7 @@ main { min-width: 0; }
   top: 3px;
   left: 50%;
   transform: translateX(-50%);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 15px;
   font-weight: 900;
   letter-spacing: -0.03em;
@@ -2058,7 +2058,7 @@ main { min-width: 0; }
   font-size: 11px;
   font-weight: 900;
   color: var(--text-muted);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: 1px;
 }
 
@@ -2077,7 +2077,7 @@ main { min-width: 0; }
   font-size: 10.5px;
   line-height: 1.55;
   color: #d4d4d8;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -2160,7 +2160,7 @@ main { min-width: 0; }
   font-size: 10.5px;
   font-weight: 800;
   color: #f0d9a8;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .auto-strip.show { display: flex; }
@@ -2188,7 +2188,7 @@ main { min-width: 0; }
   min-width: 86px;
   font-size: 12px;
   padding: 0 12px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text);
@@ -2225,7 +2225,7 @@ main { min-width: 0; }
 }
 
 .dsp-hourly .hl-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 19px;
   font-weight: 900;
   color: var(--text);
@@ -2287,7 +2287,7 @@ main { min-width: 0; }
 }
 
 .dsp-stage {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13px;
   font-weight: 900;
   color: var(--text);
@@ -2340,7 +2340,7 @@ main { min-width: 0; }
 }
 
 .dsp-name .dstar {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   color: var(--gold);
@@ -2372,7 +2372,7 @@ main { min-width: 0; }
 }
 
 .dsp-cd {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   color: var(--text-sub);
@@ -2483,7 +2483,7 @@ main { min-width: 0; }
 }
 
 .dsp-sc .n {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12.5px;
   font-weight: 900;
   color: var(--text);
@@ -2607,7 +2607,7 @@ main { min-width: 0; }
   border-radius: 8px;
 }
 
-.rate-row strong { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.rate-row strong { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; }
 
 .pick-list {
   display: flex;
@@ -2658,11 +2658,11 @@ main { min-width: 0; }
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .pick-power {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 11px;
   font-weight: 900;
   color: var(--gold);
@@ -2681,7 +2681,7 @@ main { min-width: 0; }
   font-size: 15px;
   font-weight: 900;
   color: var(--gold);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .res-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 
@@ -2705,7 +2705,7 @@ main { min-width: 0; }
 .detail-grid strong { color: #ffffff; }
 .detail-grid strong {
   font-size: 14px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   color: #fff;
 }
 
@@ -2764,7 +2764,7 @@ main { min-width: 0; }
 
 .stat-bonus {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 900;
   color: #fecdd3;
@@ -2793,8 +2793,8 @@ main { min-width: 0; }
   background: rgba(255, 255, 255, 0.06);
 }
 .stat-rate .sr-name { font-size: 9.5px; font-weight: 900; white-space: nowrap; letter-spacing: -0.03em; }
-.stat-rate .sr-pct { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 800; color: #d4d4d8; white-space: nowrap; }
-.stat-rate .sr-rate { font-family: 'JetBrains Mono', monospace; font-size: 8.5px; color: var(--text-muted); }
+.stat-rate .sr-pct { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 9.5px; font-weight: 800; color: #d4d4d8; white-space: nowrap; }
+.stat-rate .sr-rate { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8.5px; color: var(--text-muted); }
 
 .stat-last {
   display: flex;
@@ -2812,7 +2812,7 @@ main { min-width: 0; }
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 800;
   color: var(--gold);
@@ -2827,7 +2827,7 @@ main { min-width: 0; }
   justify-content: space-between;
   width: 100%;
   box-sizing: border-box;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 800;
   padding: 6px 10px;
@@ -2901,7 +2901,7 @@ main { min-width: 0; }
   border-radius: 999px;
   background: var(--rose);
   color: #fff;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 900;
   line-height: 16px;
@@ -2938,7 +2938,7 @@ main { min-width: 0; }
 }
 
 .as-count {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 19px;
   font-weight: 900;
   color: #fff;
@@ -2979,7 +2979,7 @@ main { min-width: 0; }
 
 .as-perm .asp-val {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   color: #fcd34d;
@@ -3105,7 +3105,7 @@ main { min-width: 0; }
 
 .ac-step {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 8.5px;
   font-weight: 900;
   color: #a1a1aa;
@@ -3184,7 +3184,7 @@ main { min-width: 0; }
 
 .ac-num {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: #d4d4d8;
@@ -3206,7 +3206,7 @@ main { min-width: 0; }
 }
 
 .ac-reward {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 900;
   color: var(--gold);
@@ -3300,7 +3300,7 @@ main { min-width: 0; }
 }
 
 .rp-count {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: #fcd34d;
@@ -3419,7 +3419,7 @@ main { min-width: 0; }
 }
 
 .relic-lv {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: var(--text-muted);
@@ -3506,7 +3506,7 @@ main { min-width: 0; }
 
 .rc-tag {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9px;
   font-weight: 800;
   padding: 1px 5px;
@@ -3528,7 +3528,7 @@ main { min-width: 0; }
 
 .rc-lv {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9px;
   font-weight: 800;
   color: var(--text-muted);
@@ -3759,7 +3759,7 @@ main { min-width: 0; }
 
 .rl-g-cnt {
   margin-left: auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: var(--text-dim);
@@ -3849,11 +3849,11 @@ main { min-width: 0; }
 }
 
 .rl-spec.now .rl-v { color: #ffffff; }
-.rl-spec.grow .rl-v { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; color: #fcd34d; }
+.rl-spec.grow .rl-v { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 9.5px; color: #fcd34d; }
 
 .fighter .f-shield {
   font-size: 8.5px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 900;
   color: #7dd3fc;
   background: rgba(125, 211, 252, 0.18);
@@ -3891,7 +3891,7 @@ main { min-width: 0; }
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 .relic-pulse .rp-txt {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   color: #fff7db;
 }
 .relic-pulse.show { animation: relicPulse 1.05s ease-out; }
@@ -3934,7 +3934,7 @@ main { min-width: 0; }
 }
 
 .rg-rate {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: var(--text-sub);
@@ -4022,7 +4022,7 @@ main { min-width: 0; }
 }
 
 .rg-tag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 900;
   padding: 2px 6px;
@@ -4422,7 +4422,7 @@ main { min-width: 0; }
 
 .awk-panel-top .awk-mult {
   margin-left: auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10.5px;
   color: #fcd34d;
 }
@@ -4456,7 +4456,7 @@ main { min-width: 0; }
   border: 1px solid #d97706;
   background: #291e07;
   color: #fef3c7;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 800;
   line-height: 1.3;
@@ -4501,7 +4501,7 @@ main { min-width: 0; }
 
 .prestige-row .pr-label { letter-spacing: -0.02em; white-space: nowrap; }
 .prestige-row .pr-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 11px;
   font-weight: 900;
   color: #fcd34d;
@@ -4540,7 +4540,7 @@ main { min-width: 0; }
   white-space: nowrap;
 }
 
-.pr-base b { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 900; color: #fde68a; letter-spacing: -0.03em; }
+.pr-base b { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11px; font-weight: 900; color: #fde68a; letter-spacing: -0.03em; }
 .pr-base-next { margin-top: 4px; font-size: 9px; font-weight: 700; color: var(--text-muted); letter-spacing: -0.02em; }
 
 .pr-mult-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
@@ -4555,7 +4555,7 @@ main { min-width: 0; }
 }
 
 .pr-mult span { display: block; font-size: 9px; font-weight: 800; color: var(--text-muted); letter-spacing: -0.03em; }
-.pr-mult strong { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 900; color: var(--text); }
+.pr-mult strong { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 14px; font-weight: 900; color: var(--text); }
 
 .pr-sec {
   border: 1px solid var(--border);
@@ -4572,7 +4572,7 @@ main { min-width: 0; }
 .pr-sec ul b { color: #d4d4d8; }
 
 .pr-gain { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 800; color: var(--text-muted); margin-top: 3px; }
-.pr-gain b { color: var(--gold); font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.pr-gain b { color: var(--gold); font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 11.5px; }
 
 .pr-note { font-size: 9.5px; color: var(--text-muted); line-height: 1.45; margin-top: 6px; }
 
@@ -4642,7 +4642,7 @@ main { min-width: 0; }
 .pshop-coin .pc-ico { font-size: 15px; line-height: 1; }
 
 .pshop-coin b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 19px;
   font-weight: 900;
   color: #fcd34d;
@@ -4696,7 +4696,7 @@ main { min-width: 0; }
 
 .pshop-row1 .pshop-lv {
   flex: 0 0 auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   color: #fcd34d;
@@ -4725,7 +4725,7 @@ main { min-width: 0; }
 }
 
 .pshop-fx b {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 900;
   color: #d4d4d8;
@@ -4748,7 +4748,7 @@ main { min-width: 0; }
   color: #fef3c7;
   border-radius: 9px;
   padding: 5px 7px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: -0.02em;
@@ -5046,7 +5046,7 @@ main { min-width: 0; }
 }
 
 .slot-stats {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 700;
   color: var(--text-dim);
@@ -5201,7 +5201,7 @@ main { min-width: 0; }
 .slot-chip .sc-label { font-size: 10px; font-weight: 800; letter-spacing: 0.01em; }
 
 .slot-chip .sc-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10.5px;
   font-weight: 800;
   color: var(--text-muted);
@@ -5252,7 +5252,7 @@ main { min-width: 0; }
 }
 
 .slot-spin .ss-sub {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 11.5px;
   font-weight: 800;
   color: #3f2a06;
@@ -5281,7 +5281,7 @@ main { min-width: 0; }
   min-width: 86px;
   font-size: 12px;
   padding: 0 12px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text);
@@ -5324,7 +5324,7 @@ main { min-width: 0; }
 
 .slot-payout {
   width: 100%;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
   font-weight: 700;
   color: var(--text-dim);
@@ -5397,7 +5397,7 @@ main { min-width: 0; }
 
 .aab-sum-l b {
   color: var(--text);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-weight: 800;
 }
 
@@ -5405,7 +5405,7 @@ main { min-width: 0; }
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 6px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10.5px;
   font-weight: 800;
 }
@@ -5462,7 +5462,7 @@ main { min-width: 0; }
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-muted);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 9.5px;
   font-weight: 800;
   line-height: 16px;
