@@ -1,0 +1,889 @@
+/* ============================================================
+   cloud.js — ☁️ 클라우드 세이브 (Supabase) · 세이브 파일 백업/복원
+   ------------------------------------------------------------
+   · 로그인하지 않아도 이 기기(localStorage)에서 그대로 플레이한다.
+   · 로그인하면 게임 저장값(ng_* 키 전부)을 10초 디바운스로 Supabase
+     gacha_saves 테이블에 자동 저장하고, 화면을 가리거나 나갈 때
+     (visibilitychange · pagehide) 저장을 시도한다.
+   · 로그인 직후 클라우드 세이브를 확인한다 —
+       클라우드에 없음  → 이 기기 세이브를 첫 저장
+       로컬이 비어 있음 → 클라우드 세이브를 바로 불러오기
+       둘 다 다름        → 어느 쪽을 쓸지 고를 때까지 자동 저장을 멈춤
+   · 세이브 파일(.json) 백업 형식 — 내보내기·불러오기·클라우드 저장 공용:
+       { "app":"dopamine-gacha", "kind":"gacha-save-backup", "version":1,
+         "exportedAt":"ISO", "count":N, "values": { "ng_state_v5":"…", … } }
+     미니앱 저장값(mini-app state get 의 values)과 같은 글자 그대로의 값을 담는다.
+   · 로그인 토큰은 ng_ 접두사가 아닌 별도 키(dg_cloud_*)에만 두어
+     세이브 내보내기 파일에 섞이지 않는다.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  /* ================= 설정 ================= */
+
+  var SUPABASE_URL = 'https://qhgnzsovptjvqyxofxzp.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_b0G3aYxzgCo31MaORSUsxw_qx8VuMeN';   /* 공개(publishable) 키만 사용 */
+  var TABLE = 'gacha_saves';
+
+  /* 이 키들은 ng_ 로 시작하지 않으므로 세이브 파일에 절대 담기지 않는다 */
+  var SESSION_KEY = 'dg_cloud_session_v1';   /* { access_token, refresh_token, expires_at, email, user_id } */
+  var META_KEY = 'dg_cloud_meta_v1';         /* { savedAt, email, conflict } */
+  var NOTICE_KEY = 'dg_cloud_notice_v1';     /* 새로고침 뒤 한 번 보여 줄 안내 */
+
+  var AUTO_SAVE_MS = 10000;                  /* 게임 상태 변경 후 자동 저장까지 10초 디바운스 */
+  var SAVE_KEY_PREFIX = 'ng_';
+
+  var BACKUP_APP = 'dopamine-gacha';
+  var BACKUP_KIND = 'gacha-save-backup';
+  var BACKUP_VERSION = 1;
+
+  /* ================= 상태 ================= */
+
+  var cloud = {
+    session: null,           /* 로그인 세션 */
+    meta: null,              /* 마지막 클라우드 저장 시각 등 */
+    suppress: false,         /* 세이브를 통째로 갈아끼울 때 자동 저장 훅을 잠근다 */
+    blockWrites: false,      /* 세이브를 갈아끼운 뒤 새로고침 직전까지 ng_* 덮어쓰기를 막는다 (pagehide 의 옛 saveAll 차단) */
+    dirty: false,            /* 마지막 클라우드 저장 뒤 이 기기 세이브가 바뀜 */
+    timer: null,             /* 10초 디바운스 타이머 */
+    saveChain: Promise.resolve(),
+    holdAutoSave: false,     /* 세이브 선택 대기 중에는 자동 저장을 멈춘다 */
+    pendingConflict: null,   /* { cloudValues, cloudUpdatedAt } */
+    pendingCloudLoad: null,  /* 수동 '클라우드에서 불러오기' 확인 대기 */
+    pendingImport: null      /* 파일 불러오기 확인 대기 { values, name, exportedAt } */
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  /* ================= 공통 작은 도우미 ================= */
+
+  function safeParse(raw) {
+    try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function timeText(ms) {
+    var t = Number(ms);
+    if (!isFinite(t) || t <= 0) return '—';
+    var d = new Date(t);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function fileStamp() {
+    var d = new Date();
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+  }
+
+  function compactNum(n) {
+    n = Math.floor(Number(n) || 0);
+    try { if (typeof fmt === 'function') return fmt(n); } catch (e) {}
+    if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T';
+    if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+    return String(n);
+  }
+
+  function setMsg(id, text, kind) {
+    var box = el(id);
+    if (!box) return;
+    box.textContent = text || '';
+    box.className = 'cloud-msg' + (text ? ' show' : '') + (kind ? ' ' + kind : '');
+  }
+
+  function showConfirm(id) { var x = el(id); if (x) x.hidden = false; }
+  function hideConfirm(id) { var x = el(id); if (x) x.hidden = true; }
+
+  function setNotice(text) {
+    try { localStorage.setItem(NOTICE_KEY, text); } catch (e) {}
+  }
+
+  function toastSafe(text) {
+    try { if (typeof toast === 'function') toast(text); } catch (e) {}
+  }
+
+  /* ================= 세이브 값 수집 · 정리 ================= */
+
+  /* 이 기기의 ng_* 저장값 전부 (localStorage 에 있는 글자 그대로) */
+  function collectLocalValues() {
+    var out = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (typeof k === 'string' && k.indexOf(SAVE_KEY_PREFIX) === 0) {
+          out[k] = localStorage.getItem(k);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  /* 내보내기 · 클라우드 저장 공용 형식 */
+  function buildBackupPayload() {
+    var values = collectLocalValues();
+    return {
+      app: BACKUP_APP,
+      kind: BACKUP_KIND,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      count: Object.keys(values).length,
+      values: values
+    };
+  }
+
+  /* 어떤 모양의 JSON 이라도 ng_* 값 묶음으로 꺼낸다.
+     지원: { values:{…} } · 미니앱 state get 출력 { data:{ values:{…} } } ·
+           { save_data:{ values:{…} } } · { "ng_state_v5":"…", … } 평면 맵 */
+  function extractSaveValues(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    var src = null;
+    if (obj.values && typeof obj.values === 'object' && !Array.isArray(obj.values)) src = obj.values;
+    else if (obj.data && obj.data.values && typeof obj.data.values === 'object') src = obj.data.values;
+    else if (obj.save_data && typeof obj.save_data === 'object') return extractSaveValues(obj.save_data);
+    else src = obj;
+
+    var out = {};
+    var keys = Object.keys(src);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (typeof k !== 'string' || k.indexOf(SAVE_KEY_PREFIX) !== 0) continue;
+      var v = src[k];
+      if (v === null || v === undefined) continue;
+      out[k] = (typeof v === 'string') ? v : JSON.stringify(v);
+    }
+    if (!Object.keys(out).length) return null;
+    if (!out.ng_state_v5 && !out.ng_owned_v5 && !out.ng_pve_v5) return null;
+    return out;
+  }
+
+  /* 세이브 요약 — 비교 안내에 쓰는 숫자 (게임 저장값에서만 계산) */
+  function summarizeSave(values) {
+    var s = { has: false, gems: 0, maxCleared: 0, prestige: 0, cards: 0, savedAt: 0 };
+    if (!values) return s;
+    var st = safeParse(values.ng_state_v5);
+    var pv = safeParse(values.ng_pve_v5);
+    var pr = safeParse(values.ng_prestige_v5);
+    var ow = safeParse(values.ng_owned_v5);
+    if (st && typeof st === 'object') {
+      s.has = true;
+      s.gems = Math.floor(Number(st.gems) || 0);
+      s.savedAt = Number(st.lastSavedAt) || 0;
+    }
+    if (pv && typeof pv === 'object') {
+      s.has = true;
+      s.maxCleared = Math.floor(Number(pv.maxCleared) || 0);
+    }
+    if (pr && typeof pr === 'object') s.prestige = Math.floor(Number(pr.count) || 0);
+    if (ow && typeof ow === 'object') {
+      s.has = true;
+      s.cards = Object.keys(ow).length;
+    }
+    return s;
+  }
+
+  function sameValues(a, b) {
+    var ka = Object.keys(a).sort();
+    var kb = Object.keys(b).sort();
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) {
+      if (ka[i] !== kb[i] || a[ka[i]] !== b[kb[i]]) return false;
+    }
+    return true;
+  }
+
+  /* 이 기기 세이브를 values 로 통째로 바꾸고 새로고침 */
+  function applySaveValues(values) {
+    if (!values) return false;
+    var removeKeys = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (typeof k === 'string' && k.indexOf(SAVE_KEY_PREFIX) === 0) removeKeys.push(k);
+      }
+    } catch (e) {}
+
+    cloud.suppress = true;
+    cloud.blockWrites = false;   /* 내가 쓰는 값은 통과시킨다 */
+    if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+    try {
+      for (var j = 0; j < removeKeys.length; j++) localStorage.removeItem(removeKeys[j]);
+      Object.keys(values).forEach(function (key) {
+        if (key.indexOf(SAVE_KEY_PREFIX) !== 0) return;
+        localStorage.setItem(key, String(values[key]));
+      });
+    } catch (e) {
+      cloud.suppress = false;
+      cloud.blockWrites = false;
+      setMsg('cloudMsg', '세이브를 이 기기에 쓰지 못했어요. 브라우저 저장 공간을 확인해 주세요.', 'err');
+      return false;
+    }
+    cloud.dirty = false;
+    /* 새로고침이 실제로 일어나기 전, 옛 메모리 상태를 들고 있는 ui.js 의
+       pagehide·visibilitychange saveAll() 이 방금 쓴 값을 덮어쓰지 못하게 막는다. */
+    cloud.blockWrites = true;
+    setTimeout(function () { cloud.blockWrites = false; cloud.suppress = false; }, 8000);
+    location.reload();
+    return true;
+  }
+
+  /* ================= 세션 저장 (ng_ 아님) ================= */
+
+  function readSession() {
+    var s = safeParse((function () { try { return localStorage.getItem(SESSION_KEY); } catch (e) { return null; } })());
+    if (!s || typeof s !== 'object' || !s.access_token || !s.refresh_token || !s.user_id) return null;
+    return s;
+  }
+
+  function writeSession(s) {
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  function clearStoredSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+
+  function readMeta() {
+    var m = null;
+    try { m = safeParse(localStorage.getItem(META_KEY)); } catch (e) {}
+    if (!m || typeof m !== 'object') m = {};
+    return { savedAt: m.savedAt || null, email: m.email || '', conflict: !!m.conflict };
+  }
+
+  function writeMeta(m) {
+    try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+
+  /* ================= 로컬 저장 감지 (10초 디바운스) ================= */
+
+  function installLocalWriteHook() {
+    try {
+      var proto = window.Storage && window.Storage.prototype;
+      if (!proto || proto.__dgCloudHooked) return;
+      var origSet = proto.setItem;
+      proto.setItem = function (k, v) {
+        if (cloud.blockWrites && typeof k === 'string' && k.indexOf(SAVE_KEY_PREFIX) === 0) return;
+        origSet.call(this, k, v);
+        try {
+          if (this === window.localStorage && typeof k === 'string' && k.indexOf(SAVE_KEY_PREFIX) === 0) {
+            onLocalGameWrite();
+          }
+        } catch (e) {}
+      };
+      proto.__dgCloudHooked = true;
+    } catch (e) {}
+  }
+
+  function onLocalGameWrite() {
+    if (cloud.suppress) return;
+    cloud.dirty = true;
+    if (!cloud.session) { renderCloudUI(); return; }
+    if (cloud.holdAutoSave) { renderCloudUI(); return; }   /* 세이브 선택을 기다리는 중 */
+    if (cloud.timer) clearTimeout(cloud.timer);
+    cloud.timer = setTimeout(function () {
+      cloud.timer = null;
+      enqueueSave({ keepalive: false, silent: true });     /* 자동 업서트 */
+    }, AUTO_SAVE_MS);
+    renderCloudUI();
+  }
+
+  /* ================= Supabase 호출 ================= */
+
+  function apiHeaders(token, extra) {
+    var h = { 'apikey': SUPABASE_KEY };
+    if (token) h['Authorization'] = 'Bearer ' + token;
+    if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) h[k] = extra[k]; } }
+    return h;
+  }
+
+  function parseJsonSafe(res) {
+    return res.text().then(function (t) {
+      if (!t) return null;
+      try { return JSON.parse(t); } catch (e) { return null; }
+    }, function () { return null; });
+  }
+
+  /* Auth 요청 (signup · token · logout) */
+  async function authCall(path, body, token) {
+    var res;
+    try {
+      res = await fetch(SUPABASE_URL + path, {
+        method: 'POST',
+        headers: apiHeaders(token, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body || {})
+      });
+    } catch (e) {
+      return { ok: false, status: 0, data: null, network: true };
+    }
+    var data = await parseJsonSafe(res);
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  function sessionFromAuth(data, fallbackEmail) {
+    if (!data || !data.access_token || !data.refresh_token || !data.user) return null;
+    return {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+      email: data.user.email || fallbackEmail || '',
+      user_id: data.user.id
+    };
+  }
+
+  function authErrorText(r) {
+    if (r.network) return '인터넷에 연결되지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+    var d = r.data || {};
+    var code = d.error_code || d.error || '';
+    var msg = d.msg || d.message || d.error_description || '';
+    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return '이메일 또는 비밀번호가 맞지 않아요.';
+    if (code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) return '이메일 인증이 아직 안 됐어요. 메일함의 인증 링크를 누른 뒤 다시 시도해 주세요.';
+    if (code === 'user_already_exists' || /already registered/i.test(msg)) return '이미 가입된 이메일이에요. 로그인해 주세요.';
+    if (code === 'weak_password' || /password/i.test(msg)) return '비밀번호는 6자 이상으로 해 주세요.';
+    if (code === 'email_address_invalid' || /invalid email/i.test(msg) || /unable to validate email/i.test(msg)) return '이메일 주소 형식을 확인해 주세요.';
+    if (code === 'signup_disabled') return '지금은 새 회원가입이 막혀 있어요.';
+    if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit' || r.status === 429) return '요청이 너무 잦아요. 잠시 뒤 다시 시도해 주세요.';
+    if (r.status === 401) return '인증 정보가 올바르지 않아요.';
+    return '처리하지 못했어요' + (msg ? ' (' + msg + ')' : '') + '. 잠시 뒤 다시 시도해 주세요.';
+  }
+
+  function cloudErrorText(r) {
+    if (r.network) return '인터넷에 연결되지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+    var d = r.data || {};
+    var code = d.code || '';
+    var msg = d.message || d.msg || '';
+    if (r.status === 404 || code === 'PGRST205' || /could not find the table|does not exist/i.test(msg)) {
+      return '클라우드 저장소가 아직 만들어지지 않았어요. Supabase SQL Editor에서 supabase-setup.sql을 실행해 주세요.';
+    }
+    if (code === '42501' || /permission denied/i.test(msg) || r.status === 401 || r.status === 403) {
+      return '클라우드 저장소 권한 문제예요. supabase-setup.sql을 실행했는지 확인하거나 다시 로그인해 주세요.';
+    }
+    return '클라우드 요청을 처리하지 못했어요' + (msg ? ' (' + msg + ')' : '') + '. 잠시 뒤 다시 시도해 주세요.';
+  }
+
+  /* 액세스 토큰이 만료됐으면 refresh_token 으로 조용히 갱신 */
+  async function ensureFreshSession() {
+    var s = cloud.session;
+    if (!s) return null;
+    if (Date.now() < (Number(s.expires_at) || 0) - 60000) return s;
+    var r = await authCall('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh_token });
+    if (r.ok && r.data && r.data.access_token) {
+      var next = sessionFromAuth(r.data, s.email);
+      if (next) { cloud.session = next; writeSession(next); return next; }
+    }
+    if (r.network) return s;   /* 오프라인 — 세션은 지우지 않고 요청을 시도하게 둔다 */
+    if (r.status >= 400 && r.status < 500) {
+      cloud.session = null;
+      clearStoredSession();
+      renderCloudUI();
+    }
+    return null;
+  }
+
+  /* REST 요청 — 401 이면 토큰을 한 번 갱신하고 다시 시도 */
+  async function restCall(path, opts) {
+    opts = opts || {};
+    var s = await ensureFreshSession();
+    if (!s) return { ok: false, status: 401, data: null, noSession: true };
+
+    var headers = apiHeaders(s.access_token, opts.headers || {});
+    var init = { method: opts.method || 'GET', headers: headers };
+    if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    if (opts.keepalive) init.keepalive = true;
+
+    var res;
+    try {
+      res = await fetch(SUPABASE_URL + path, init);
+    } catch (e) {
+      return { ok: false, status: 0, data: null, network: true };
+    }
+    var data = await parseJsonSafe(res);
+
+    if (res.status === 401 && !opts._retried && cloud.session) {
+      var retryOpts = {};
+      for (var k in opts) { if (Object.prototype.hasOwnProperty.call(opts, k)) retryOpts[k] = opts[k]; }
+      retryOpts._retried = true;
+      var s2 = cloud.session;
+      var rr = await authCall('/auth/v1/token?grant_type=refresh_token', { refresh_token: s2.refresh_token });
+      if (rr.ok && rr.data && rr.data.access_token) {
+        var next = sessionFromAuth(rr.data, s2.email);
+        if (next) { cloud.session = next; writeSession(next); return restCall(path, retryOpts); }
+      }
+    }
+    return { ok: res.ok, status: res.status, data: data };
+  }
+
+  async function fetchCloudSave() {
+    if (!cloud.session) return { ok: false, noSession: true };
+    var path = '/rest/v1/' + TABLE + '?user_id=eq.' + encodeURIComponent(cloud.session.user_id) + '&select=save_data,updated_at&limit=1';
+    var r = await restCall(path);
+    if (!r.ok) return r;
+    var rows = Array.isArray(r.data) ? r.data : [];
+    return { ok: true, status: r.status, row: rows[0] || null };
+  }
+
+  async function upsertCloudSave(opts) {
+    opts = opts || {};
+    if (!cloud.session) return { ok: false, noSession: true };
+    var payload = buildBackupPayload();
+    var iso = payload.exportedAt;
+    var r = await restCall('/rest/v1/' + TABLE, {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+      body: { user_id: cloud.session.user_id, save_data: payload, updated_at: iso },
+      keepalive: !!opts.keepalive
+    });
+    if (r.ok) {
+      cloud.meta = { savedAt: iso, email: cloud.session.email || '', conflict: cloud.holdAutoSave };
+      writeMeta(cloud.meta);
+      cloud.dirty = false;
+      renderCloudUI();
+    }
+    return r;
+  }
+
+  /* 저장 요청을 한 줄로 세워 차례대로 보낸다 (겹쳐서 덮어쓰지 않게) */
+  function enqueueSave(opts) {
+    var run = function () {
+      if (!cloud.session) return Promise.resolve({ ok: false, noSession: true });
+      return upsertCloudSave(opts || {}).catch(function () { return { ok: false, status: 0, network: true }; });
+    };
+    cloud.saveChain = cloud.saveChain.then(run, run);
+    return cloud.saveChain;
+  }
+
+  /* 화면이 가려지거나 페이지를 나갈 때 저장 시도 */
+  function flushOnHide() {
+    if (!cloud.session || cloud.holdAutoSave) return;
+    if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+    try { upsertCloudSave({ keepalive: true }); } catch (e) {}
+  }
+
+  /* ================= 로그인 · 가입 · 로그아웃 ================= */
+
+  function setAuthBusy(b) {
+    ['cloudLoginBtn', 'cloudSignupBtn'].forEach(function (id) {
+      var x = el(id);
+      if (x) x.disabled = !!b;
+    });
+  }
+
+  function setPanelBusy(b) {
+    ['cloudSaveNowBtn', 'cloudLoadBtn', 'cloudLogoutBtn', 'cloudPickCloudBtn', 'cloudPickLocalBtn'].forEach(function (id) {
+      var x = el(id);
+      if (x) x.disabled = !!b;
+    });
+  }
+
+  async function doLogin() {
+    var email = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var password = String((el('cloudPassword') && el('cloudPassword').value) || '');
+    if (!email || email.indexOf('@') < 1) return setMsg('cloudAuthMsg', '이메일 주소를 입력해 주세요.', 'err');
+    if (!password) return setMsg('cloudAuthMsg', '비밀번호를 입력해 주세요.', 'err');
+    setAuthBusy(true);
+    setMsg('cloudAuthMsg', '로그인 중…', '');
+    var r = await authCall('/auth/v1/token?grant_type=password', { email: email, password: password });
+    setAuthBusy(false);
+    var s = (r.ok && r.data) ? sessionFromAuth(r.data, email) : null;
+    if (!s) { setMsg('cloudAuthMsg', authErrorText(r), 'err'); return; }
+    cloud.session = s;
+    writeSession(s);
+    if (el('cloudPassword')) el('cloudPassword').value = '';
+    setMsg('cloudAuthMsg', '', '');
+    renderCloudUI();
+    await afterLogin();
+  }
+
+  async function doSignup() {
+    var email = String((el('cloudEmail') && el('cloudEmail').value) || '').trim();
+    var password = String((el('cloudPassword') && el('cloudPassword').value) || '');
+    if (!email || email.indexOf('@') < 1) return setMsg('cloudAuthMsg', '이메일 주소를 입력해 주세요.', 'err');
+    if (password.length < 6) return setMsg('cloudAuthMsg', '비밀번호는 6자 이상으로 정해 주세요.', 'err');
+    setAuthBusy(true);
+    setMsg('cloudAuthMsg', '회원가입 중…', '');
+    var r = await authCall('/auth/v1/signup', { email: email, password: password });
+    setAuthBusy(false);
+    if (!r.ok) { setMsg('cloudAuthMsg', authErrorText(r), 'err'); return; }
+    /* 이메일 인증을 끈 프로젝트라면 가입 즉시 세션이 온다 */
+    var s = (r.data && r.data.access_token) ? sessionFromAuth(r.data, email) : null;
+    if (s) {
+      cloud.session = s;
+      writeSession(s);
+      if (el('cloudPassword')) el('cloudPassword').value = '';
+      setMsg('cloudAuthMsg', '', '');
+      renderCloudUI();
+      await afterLogin();
+      return;
+    }
+    setMsg('cloudAuthMsg', '가입 확인 메일을 보냈어요. 메일함에서 인증 링크를 누른 뒤 로그인해 주세요.', 'ok');
+  }
+
+  async function doLogout() {
+    var s = cloud.session;
+    setPanelBusy(true);
+    if (s && s.access_token) {
+      try { await authCall('/auth/v1/logout', {}, s.access_token); } catch (e) {}
+    }
+    cloud.session = null;
+    clearStoredSession();
+    cloud.pendingConflict = null;
+    cloud.pendingCloudLoad = null;
+    cloud.holdAutoSave = false;
+    if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.conflict = false;
+    writeMeta(cloud.meta);
+    hideConfirm('cloudLoadConfirm');
+    hideConfirm('cloudImportConfirm');
+    setPanelBusy(false);
+    setMsg('cloudAuthMsg', '', '');
+    setMsg('cloudMsg', '로그아웃했어요. 이 기기의 세이브는 그대로 남아 있어요.', '');
+    renderCloudUI();
+  }
+
+  /* ================= 로그인 직후 자동 확인 ================= */
+
+  function compareRow(label, sum, whenMs) {
+    var parts = [
+      'STAGE ' + sum.maxCleared,
+      '💫 ' + sum.prestige + '회',
+      '🍔 ' + compactNum(sum.gems),
+      '🃏 ' + sum.cards + '종'
+    ];
+    return '<div class="cloud-cmp-row"><span class="cloud-cmp-k">' + label + '</span>' +
+      '<span class="cloud-cmp-v">' + parts.join(' · ') + '</span>' +
+      '<span class="cloud-cmp-t">' + timeText(whenMs) + '</span></div>';
+  }
+
+  function showConflict(localSum, cloudSum, cloudValues, cloudUpdatedAt) {
+    cloud.pendingConflict = { cloudValues: cloudValues, cloudUpdatedAt: cloudUpdatedAt };
+    cloud.holdAutoSave = true;
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.conflict = true;
+    writeMeta(cloud.meta);
+    var box = el('cloudCompare');
+    if (box) {
+      box.innerHTML =
+        compareRow('💾 이 기기', localSum, localSum.savedAt) +
+        compareRow('☁️ 클라우드', cloudSum, Date.parse(cloudUpdatedAt || ''));
+    }
+    hideConfirm('cloudLoadConfirm');
+    renderCloudUI();
+    setMsg('cloudMsg', '둘 다 세이브가 있어요. 어느 쪽을 쓸지 골라 주세요. 고르기 전에는 자동 저장이 멈춰 있어요.', '');
+  }
+
+  function clearConflict() {
+    cloud.pendingConflict = null;
+    cloud.holdAutoSave = false;
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.conflict = false;
+    writeMeta(cloud.meta);
+    hideConfirm('cloudLoadConfirm');
+    renderCloudUI();
+  }
+
+  async function afterLogin() {
+    setMsg('cloudMsg', '클라우드 세이브를 확인하는 중…', '');
+    setPanelBusy(true);
+    var r = await fetchCloudSave();
+    setPanelBusy(false);
+    if (!cloud.session) { setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err'); renderCloudUI(); return; }
+    if (!r.ok) { setMsg('cloudMsg', cloudErrorText(r), 'err'); return; }
+
+    var localValues = collectLocalValues();
+    var localSum = summarizeSave(localValues);
+    var cloudValues = r.row ? extractSaveValues(r.row.save_data) : null;
+    var cloudSum = summarizeSave(cloudValues);
+
+    if (r.row) {
+      cloud.meta = { savedAt: r.row.updated_at || null, email: cloud.session.email || '', conflict: false };
+      writeMeta(cloud.meta);
+      renderCloudUI();
+    }
+
+    /* 클라우드에 세이브가 없음 → 이 기기 세이브를 바로 올린다 (없으면 그냥 둔다) */
+    if (!cloudValues || !cloudSum.has) {
+      if (localSum.has) {
+        clearConflict();
+        setMsg('cloudMsg', '이 기기의 세이브를 클라우드에 처음 저장하는 중…', '');
+        var up = await enqueueSave({});
+        if (up.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 처음 저장했어요.', 'ok');
+        else setMsg('cloudMsg', cloudErrorText(up), 'err');
+      } else {
+        setMsg('cloudMsg', '클라우드에 저장된 세이브가 없어요. 플레이하면 자동으로 저장돼요.', '');
+      }
+      return;
+    }
+
+    /* 로컬이 비어 있음 → 클라우드 세이브를 바로 불러온다 */
+    if (!localSum.has) {
+      cloud.meta = { savedAt: r.row.updated_at || null, email: cloud.session.email || '', conflict: false };
+      writeMeta(cloud.meta);
+      setNotice('클라우드 세이브를 불러왔어요.');
+      applySaveValues(cloudValues);
+      return;
+    }
+
+    /* 둘 다 같음 → 안내만 */
+    if (sameValues(localValues, cloudValues)) {
+      cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false };
+      writeMeta(cloud.meta);
+      clearConflict();
+      setMsg('cloudMsg', '이 기기와 클라우드 세이브가 같아요.', 'ok');
+      return;
+    }
+
+    /* 둘 다 있는데 다름 → 덮어쓰기 전에 선택 안내 */
+    showConflict(localSum, cloudSum, cloudValues, r.row.updated_at);
+  }
+
+  /* 새로고침 뒤에도 '선택 대기'가 남아 있으면 다시 비교 화면을 띄운다 */
+  async function recheckConflict() {
+    if (!cloud.session || cloud.pendingConflict) return;
+    var r = await fetchCloudSave();
+    if (!r.ok || !cloud.session) return;
+    if (!r.row) { clearConflict(); return; }
+    var cloudValues = extractSaveValues(r.row.save_data);
+    if (!cloudValues) { clearConflict(); return; }
+    var localValues = collectLocalValues();
+    var localSum = summarizeSave(localValues);
+    var cloudSum = summarizeSave(cloudValues);
+    if (!cloudSum.has || !localSum.has || sameValues(localValues, cloudValues)) { clearConflict(); return; }
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.savedAt = r.row.updated_at || cloud.meta.savedAt || null;
+    showConflict(localSum, cloudSum, cloudValues, r.row.updated_at);
+  }
+
+  /* ================= 수동 저장 / 불러오기 ================= */
+
+  async function manualSave() {
+    if (!cloud.session) return;
+    setPanelBusy(true);
+    setMsg('cloudMsg', '클라우드에 저장하는 중…', '');
+    var r = await enqueueSave({});
+    setPanelBusy(false);
+    if (r.ok) {
+      if (cloud.holdAutoSave) clearConflict();   /* '지금 저장'은 로컬을 쓰겠다는 선택 */
+      setMsg('cloudMsg', '☁️ 클라우드에 저장했어요. (' + timeText(Date.now()) + ')', 'ok');
+      toastSafe('☁️ 클라우드에 저장했어요');
+    } else if (r.noSession) {
+      setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err');
+    } else {
+      setMsg('cloudMsg', cloudErrorText(r), 'err');
+    }
+  }
+
+  async function manualLoadPrompt() {
+    if (!cloud.session) return;
+    hideConfirm('cloudLoadConfirm');
+    cloud.pendingCloudLoad = null;
+    setPanelBusy(true);
+    setMsg('cloudMsg', '클라우드 세이브를 확인하는 중…', '');
+    var r = await fetchCloudSave();
+    setPanelBusy(false);
+    if (!r.ok) {
+      setMsg('cloudMsg', r.noSession ? '로그인이 만료됐어요. 다시 로그인해 주세요.' : cloudErrorText(r), 'err');
+      return;
+    }
+    var cv = r.row ? extractSaveValues(r.row.save_data) : null;
+    if (!cv) { setMsg('cloudMsg', '클라우드에 저장된 세이브가 없어요.', ''); return; }
+    cloud.pendingCloudLoad = { values: cv, updatedAt: r.row.updated_at || null };
+    var sum = summarizeSave(cv);
+    var box = el('cloudLoadSummary');
+    if (box) {
+      box.innerHTML =
+        '<div class="cloud-cmp-row"><span class="cloud-cmp-k">☁️ 클라우드 세이브</span><span class="cloud-cmp-t">' + timeText(Date.parse(r.row.updated_at || '')) + '</span></div>' +
+        '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
+        '<div class="cloud-warn">지금 이 기기의 세이브가 클라우드 세이브로 바뀝니다.</div>';
+    }
+    showConfirm('cloudLoadConfirm');
+    setMsg('cloudMsg', '', '');
+  }
+
+  function loadCloudNow(values, updatedAt) {
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.savedAt = updatedAt || cloud.meta.savedAt || null;
+    cloud.meta.email = (cloud.session && cloud.session.email) || cloud.meta.email || '';
+    cloud.meta.conflict = false;
+    writeMeta(cloud.meta);
+    cloud.pendingConflict = null;
+    cloud.pendingCloudLoad = null;
+    cloud.holdAutoSave = false;
+    setNotice('클라우드 세이브를 불러왔어요.');
+    applySaveValues(values);
+  }
+
+  function confirmCloudLoad() {
+    if (!cloud.pendingCloudLoad) { hideConfirm('cloudLoadConfirm'); return; }
+    loadCloudNow(cloud.pendingCloudLoad.values, cloud.pendingCloudLoad.updatedAt);
+  }
+
+  function resolveConflictCloud() {
+    if (!cloud.pendingConflict) return;
+    loadCloudNow(cloud.pendingConflict.cloudValues, cloud.pendingConflict.cloudUpdatedAt);
+  }
+
+  async function resolveConflictLocal() {
+    if (!cloud.session) return;
+    clearConflict();
+    setPanelBusy(true);
+    setMsg('cloudMsg', '이 기기의 세이브를 클라우드에 올리는 중…', '');
+    var r = await enqueueSave({});
+    setPanelBusy(false);
+    if (r.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요.', 'ok');
+    else if (r.noSession) setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err');
+    else setMsg('cloudMsg', cloudErrorText(r), 'err');
+  }
+
+  /* ================= 세이브 파일 내보내기 · 불러오기 ================= */
+
+  function exportSaveFile() {
+    try {
+      var payload = buildBackupPayload();
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'dopamine-gacha-save-' + fileStamp() + '.json';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+      setMsg('cloudFileMsg', '세이브 파일을 내보냈어요. (' + payload.count + '개 항목)', 'ok');
+    } catch (e) {
+      setMsg('cloudFileMsg', '세이브 파일을 만들지 못했어요.', 'err');
+    }
+  }
+
+  function onImportFileChange(ev) {
+    var input = ev.target;
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try { input.value = ''; } catch (e) {}
+      var parsed = safeParse(String(reader.result || ''));
+      var values = extractSaveValues(parsed);
+      if (!values) {
+        setMsg('cloudFileMsg', '가챠 세이브 파일(.json) 형식이 아니에요.', 'err');
+        hideConfirm('cloudImportConfirm');
+        return;
+      }
+      cloud.pendingImport = { values: values, name: file.name || 'save.json', exportedAt: parsed && (parsed.exportedAt || parsed.savedAt || null) };
+      var sum = summarizeSave(values);
+      var box = el('cloudImportSummary');
+      if (box) {
+        box.innerHTML =
+          '<div class="cloud-cmp-row"><span class="cloud-cmp-k">📄 ' + String(file.name || 'save.json').replace(/[<>&]/g, '') + '</span>' +
+          '<span class="cloud-cmp-t">' + (cloud.pendingImport.exportedAt ? timeText(Date.parse(cloud.pendingImport.exportedAt)) : '') + '</span></div>' +
+          '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종 · 항목 ' + Object.keys(values).length + '개</div>' +
+          '<div class="cloud-warn">지금 이 기기의 세이브가 이 파일 내용으로 바뀝니다.</div>';
+      }
+      showConfirm('cloudImportConfirm');
+      setMsg('cloudFileMsg', '', '');
+    };
+    reader.onerror = function () {
+      try { input.value = ''; } catch (e) {}
+      setMsg('cloudFileMsg', '파일을 읽지 못했어요.', 'err');
+    };
+    reader.readAsText(file);
+  }
+
+  function confirmImport() {
+    if (!cloud.pendingImport) { hideConfirm('cloudImportConfirm'); return; }
+    var vals = cloud.pendingImport.values;
+    cloud.pendingImport = null;
+    hideConfirm('cloudImportConfirm');
+    applySaveValues(vals);
+  }
+
+  /* ================= 화면 그리기 ================= */
+
+  function renderCloudUI() {
+    var authBox = el('cloudAuthBox');
+    var panel = el('cloudPanel');
+    if (!authBox || !panel) return;
+    var logged = !!cloud.session;
+    authBox.hidden = logged;
+    panel.hidden = !logged;
+
+    var status = el('cloudStatus');
+    if (logged) {
+      if (el('cloudEmailText')) el('cloudEmailText').textContent = cloud.session.email || '(이메일 정보 없음)';
+      if (el('cloudSavedAt')) {
+        el('cloudSavedAt').textContent = (cloud.meta && cloud.meta.savedAt) ? timeText(Date.parse(cloud.meta.savedAt)) : '아직 없음';
+      }
+      if (status) {
+        status.textContent = cloud.holdAutoSave ? '⚠️ 세이브 선택 대기 중'
+          : (cloud.dirty ? '⏳ 자동 저장 대기 중' : '☁️ 자동 저장 켜짐');
+      }
+    } else {
+      if (status) status.textContent = '로그인 전 · 이 기기에만 저장';
+    }
+
+    var conflict = el('cloudConflict');
+    if (conflict) conflict.hidden = !(logged && cloud.pendingConflict);
+  }
+
+  /* ================= 이벤트 연결 ================= */
+
+  function on(id, ev, fn) {
+    var x = el(id);
+    if (x) x.addEventListener(ev, fn);
+  }
+
+  function bindUI() {
+    on('cloudLoginBtn', 'click', doLogin);
+    on('cloudSignupBtn', 'click', doSignup);
+    on('cloudEmail', 'keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); var p = el('cloudPassword'); if (p) p.focus(); } });
+    on('cloudPassword', 'keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); doLogin(); } });
+
+    on('cloudSaveNowBtn', 'click', manualSave);
+    on('cloudLoadBtn', 'click', manualLoadPrompt);
+    on('cloudLoadYesBtn', 'click', confirmCloudLoad);
+    on('cloudLoadNoBtn', 'click', function () { cloud.pendingCloudLoad = null; hideConfirm('cloudLoadConfirm'); });
+    on('cloudLogoutBtn', 'click', doLogout);
+
+    on('cloudPickCloudBtn', 'click', resolveConflictCloud);
+    on('cloudPickLocalBtn', 'click', resolveConflictLocal);
+
+    on('cloudExportBtn', 'click', exportSaveFile);
+    on('cloudImportInput', 'change', onImportFileChange);
+    on('cloudImportYesBtn', 'click', confirmImport);
+    on('cloudImportNoBtn', 'click', function () { cloud.pendingImport = null; hideConfirm('cloudImportConfirm'); });
+
+    /* ⚙️ 환경설정을 열 때마다 최신 상태를 다시 그린다 (ui.js 리스너 뒤에 붙는다) */
+    on('settingsBtn', 'click', function () {
+      renderCloudUI();
+      if (cloud.session && cloud.meta && cloud.meta.conflict && !cloud.pendingConflict) recheckConflict();
+    });
+
+    /* 화면을 가리거나 페이지를 나갈 때 저장 시도 (ui.js 리스너가 saveAll 을 먼저 부른다) */
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flushOnHide();
+    });
+    window.addEventListener('pagehide', function () { flushOnHide(); });
+  }
+
+  /* ================= 시작 ================= */
+
+  function boot() {
+    installLocalWriteHook();
+    cloud.session = readSession();
+    cloud.meta = readMeta();
+    cloud.holdAutoSave = !!(cloud.session && cloud.meta.conflict);
+    bindUI();
+    renderCloudUI();
+
+    var notice = null;
+    try { notice = localStorage.getItem(NOTICE_KEY); localStorage.removeItem(NOTICE_KEY); } catch (e) {}
+    if (notice) setTimeout(function () { toastSafe('☁️ ' + notice); }, 700);
+
+    if (cloud.holdAutoSave) recheckConflict();
+  }
+
+  boot();
+})();

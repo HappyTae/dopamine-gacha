@@ -1,0 +1,4213 @@
+/* ============================================================
+   engine.js — 저장/불러오기 · 계산 · 게임 로직
+   ------------------------------------------------------------
+   · 저장 키(ng_*)와 localStorage 읽기/쓰기, 채굴량·전투력·배율 계산,
+   · 뽑기·전투 판정·파견·환생·슬롯 정산 로직이 순서대로 들어 있다.
+   · DOM 을 직접 그리지 않는다 (표시가 필요하면 ui.js 함수를 호출).
+   ============================================================ */
+
+/* ================= 저장 키 ================= */
+
+const KEYS = { state: 'ng_state_v5', owned: 'ng_owned_v5', pve: 'ng_pve_v5' };
+
+/* ================= 게임 상태 — 불러오기 · 마이그레이션 ================= */
+
+/* ============ 저장/불러오기 ============ */
+function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+function loadJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return clone(fallback);
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+    const base = clone(fallback);
+    if (parsed && typeof parsed === 'object') {
+      for (const k in parsed) {
+        if (Object.prototype.hasOwnProperty.call(parsed, k)) base[k] = parsed[k];
+      }
+    }
+    return base;
+  } catch (e) {
+    return clone(fallback);
+  }
+}
+
+const state = loadJSON(KEYS.state, {
+  gems: 500,
+  machine: 'rookie',
+  pity: clone(PITY_DEFAULT),
+  pulls: clone(PULL_DEFAULT),
+  statHpPct: 0,
+  statAtkPct: 0,
+  statPulls: 0,
+  lastSavedAt: Date.now()
+});
+
+let owned = loadJSON(KEYS.owned, {});
+
+const pve = loadJSON(KEYS.pve, {
+  stage: 1,
+  maxCleared: 0,
+  cleared: [],
+  deck: [null, null, null],
+  energy: ENERGY_MAX,
+  energyTs: Date.now(),
+  wins: 0,
+  losses: 0
+});
+
+if (!state.pity || typeof state.pity !== 'object') state.pity = clone(PITY_DEFAULT);
+if (!state.pulls || typeof state.pulls !== 'object') state.pulls = clone(PULL_DEFAULT);
+for (const mk of MACHINE_ORDER) {
+  if (typeof state.pity[mk] !== 'number') state.pity[mk] = 0;
+  if (typeof state.pulls[mk] !== 'number') state.pulls[mk] = 0;
+}
+if (!MACHINES[state.machine]) state.machine = 'rookie';
+if (typeof state.gems !== 'number' || isNaN(state.gems)) state.gems = 500;
+if (typeof state.lastSavedAt !== 'number') state.lastSavedAt = Date.now();
+
+if (typeof state.chicken !== 'number' || isNaN(state.chicken)) state.chicken = 0;
+state.chicken = Math.floor(state.chicken);
+if (typeof state.boostLv !== 'number' || isNaN(state.boostLv)) state.boostLv = 0;
+state.boostLv = Math.max(0, Math.floor(state.boostLv));
+
+/* 스탯 강화: 기존 저장값에 없어도 0 으로 안전하게 시작 (하위 호환) */
+if (typeof state.statHpPct !== 'number' || isNaN(state.statHpPct)) state.statHpPct = 0;
+state.statHpPct = Math.max(0, Math.floor(state.statHpPct));
+if (typeof state.statAtkPct !== 'number' || isNaN(state.statAtkPct)) state.statAtkPct = 0;
+state.statAtkPct = Math.max(0, Math.floor(state.statAtkPct));
+if (typeof state.statPulls !== 'number' || isNaN(state.statPulls)) state.statPulls = 0;
+state.statPulls = Math.max(0, Math.floor(state.statPulls));
+delete state.boostUntil;
+delete state.boostMult;
+state.autoDeck = !!state.autoDeck;
+state.autoDispatch = !!state.autoDispatch;
+
+if (!owned || typeof owned !== 'object' || Array.isArray(owned)) owned = {};
+for (const k in owned) {
+  if (typeof owned[k] !== 'number') delete owned[k];
+}
+
+if (!Array.isArray(pve.cleared)) pve.cleared = [];
+if (typeof pve.maxCleared !== 'number') pve.maxCleared = 0;
+if (!Array.isArray(pve.deck)) pve.deck = [null, null, null];
+while (pve.deck.length < 3) pve.deck.push(null);
+pve.deck = pve.deck.slice(0, 3).map(function (id) {
+  return (typeof id === 'string' && owned[id]) ? id : null;
+});
+if (typeof pve.stage !== 'number' || !isFinite(pve.stage) || pve.stage < 1) pve.stage = 1;
+pve.stage = Math.floor(pve.stage);
+if (typeof pve.energy !== 'number') pve.energy = ENERGY_MAX;
+if (typeof pve.energyTs !== 'number') pve.energyTs = Date.now();
+if (typeof pve.wins !== 'number') pve.wins = 0;
+if (typeof pve.losses !== 'number') pve.losses = 0;
+
+/* =================   · 환생(프레스티지) 상태 ================= */
+
+/* ============ 💫 환생 (프레스티지) ============
+   기존 저장값 5개 키와 완전히 분리된 ng_prestige_v5 에만 저장한다.
+   키가 없으면(첫 플레이·기존 사용자) 쓰지 않고 메모리 기본값으로만 동작한다. */
+const PRESTIGE_KEY = 'ng_prestige_v5';
+const PRESTIGE_UNLOCK = 15;   /* 1회차 해금 기준 STAGE 15 — 회차마다 +2 (prestigeUnlockStage) */
+let prestige = { count: 0, miningPct: 0, statPct: 0, bestStage: 0 };
+
+(function loadPrestige() {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(PRESTIGE_KEY);
+    if (raw) parsed = JSON.parse(raw);
+  } catch (e) { parsed = null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+  const cnt = Math.floor(Number(parsed.count));
+  const mine = Number(parsed.miningPct);
+  const stat = Number(parsed.statPct);
+  const best = Math.floor(Number(parsed.bestStage));
+  prestige.count = (isFinite(cnt) && cnt > 0) ? cnt : 0;
+  prestige.miningPct = (isFinite(mine) && mine > 0) ? Math.round(mine * 100) / 100 : 0;
+  prestige.statPct = (isFinite(stat) && stat > 0) ? Math.round(stat * 100) / 100 : 0;
+  prestige.bestStage = (isFinite(best) && best > 0) ? best : 0;
+})();
+
+function savePrestige() {
+  try {
+    localStorage.setItem(PRESTIGE_KEY, JSON.stringify({
+      count: prestige.count,
+      miningPct: prestige.miningPct,
+      statPct: prestige.statPct,
+      bestStage: prestige.bestStage
+    }));
+  } catch (e) {}
+}
+
+/* 회차가 오를수록 요구 스테이지가 2씩 올라간다 — 1회차 15 · 2회차 17 · 3회차 19 …
+   스테이지는 16 이후 getStage() 가 끝없이 만들어 내므로 상한은 두지 않는다. */
+function prestigeUnlockStage() {
+  return PRESTIGE_UNLOCK + (prestige.count || 0) * 2;
+}
+
+function prestigeUnlocked() {
+  return Math.floor(pve.maxCleared || 0) >= prestigeUnlockStage();
+}
+
+/* 이번 회차 최고 클리어 스테이지 기준 획득 배율 (%p)
+   2026-12-09 인플레이션 조정: 기본 +20/+10, 기준 초과 1스테이지당 +5/+2 (기존 +30/+15, +10/+5 의 절반) */
+function prestigeGain(maxCleared) {
+  const mc = Math.floor(Number(maxCleared) || 0);
+  const over = Math.max(0, mc - prestigeUnlockStage());
+  return { mining: 20 + over * 5, stat: 10 + over * 2, stage: mc };
+}
+
+function prestigeMiningMult() {
+  return 1 + (prestige.miningPct || 0) / 100;
+}
+
+function prestigeStatMult() {
+  return 1 + (prestige.statPct || 0) / 100;
+}
+
+/* 🗺️ 최고 스테이지 채굴 배율 (2026-12-15 신설) — 이번 회차 최고 클리어 1스테이지당 +3%
+   환생 직후 maxCleared 가 0 이면 1.00 (보너스 없음) → 초반 인플레가 없다.
+   스테이지를 뚫을수록 방치 수입이 같이 커져 후반 성장이 멈추지 않는다. */
+function stageMinePct() {
+  return Math.round(Math.max(0, Math.floor(pve.maxCleared || 0)) * STAGE_MINE_STEP * 1000) / 10;
+}
+
+function stageMiningMult() {
+  return 1 + (stageMinePct() || 0) / 100;
+}
+
+function prestigePctText(v) {
+  const n = Math.round((Number(v) || 0) * 10) / 10;
+  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
+}
+
+/* =================   · 🛒 환생 상점 (영구 특성) ================= */
+
+/* ============ 🛒 환생 상점 상태 (기존 키와 분리된 ng_prestige_shop_v1) ============
+   · 코인은 환생 1회마다 +1, 특성 1레벨에 -1. 환생해도 그대로 남는 영구 재화다.
+   · 저장 키가 없으면 메모리에서 prestige.count 만큼 소급 지급한다(지금 13회 → 💫13).
+     페이지를 열기만 해서는 저장하지 않고, 코인을 쓰거나 환생할 때만 새 키를 만든다.
+   · prestige.count 가 syncedCount 보다 크면(다른 기기에서 환생 등) 그 차액만 더해
+     어떤 상태에서도 코인이 누락되지 않는다. */
+let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatch: 0 } };
+
+(function loadPShop() {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(PSHOP_KEY);
+    if (raw) parsed = JSON.parse(raw);
+  } catch (e) { parsed = null; }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const c = Math.floor(Number(parsed.coins));
+    const sc = Math.floor(Number(parsed.syncedCount));
+    pshop.coins = (isFinite(c) && c > 0) ? c : 0;
+    pshop.syncedCount = (isFinite(sc) && sc > 0) ? sc : 0;
+    const lv = (parsed.levels && typeof parsed.levels === 'object') ? parsed.levels : {};
+    for (const it of PSHOP_ITEMS) {
+      const v = Math.floor(Number(lv[it.id]));
+      pshop.levels[it.id] = (isFinite(v) && v > 0) ? Math.min(PSHOP_MAX[it.id], v) : 0;
+    }
+  }
+  syncPShopCoins();   /* 메모리에서만 소급 지급 — 저장은 하지 않는다 */
+})();
+
+/* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다) */
+function syncPShopCoins() {
+  const cnt = Math.max(0, Math.floor(prestige.count || 0));
+  if (cnt > pshop.syncedCount) {
+    pshop.coins += (cnt - pshop.syncedCount);
+    pshop.syncedCount = cnt;
+  }
+  return pshop.coins;
+}
+
+function savePShop() {
+  try {
+    localStorage.setItem(PSHOP_KEY, JSON.stringify({
+      coins: Math.max(0, Math.floor(pshop.coins || 0)),
+      syncedCount: Math.max(0, Math.floor(pshop.syncedCount || 0)),
+      levels: {
+        burger: pshopLv('burger'),
+        jackpot: pshopLv('jackpot'),
+        dispatch: pshopLv('dispatch')
+      }
+    }));
+  } catch (e) {}
+}
+
+function pshopLv(id) {
+  const max = PSHOP_MAX[id];
+  if (!max) return 0;
+  const v = Math.floor(Number(pshop.levels[id]) || 0);
+  return Math.max(0, Math.min(max, v));
+}
+
+/* 🍔 시작 버거 부스트 — 환생 직후 햄버거 = 500 + Lv×100 (최대 10,500) */
+function pshopStartGems() {
+  return 500 + pshopLv('burger') * PSHOP_STEP.burger;
+}
+
+/* 🎰 슬롯 잭팟률 상향 — 3개 일치 확률에 더할 값(%p 단위 아님, 0~0.02) */
+function pshopJackpotBoost() {
+  return pshopLv('jackpot') * (PSHOP_STEP.jackpot / 100);
+}
+
+/* 🍖 파견 시간 단축 — 파견 주기에 곱할 배율 (1.00 ~ 0.90) */
+function pshopDispatchMult() {
+  return 1 - pshopLv('dispatch') * (PSHOP_STEP.dispatch / 100);
+}
+
+/* 특성 1개의 한 단계 효과 문구 — 화면(현재/다음)과 알림이 같은 문구를 쓴다 */
+function pshopEffectText(id, lv) {
+  const l = Math.max(0, Math.floor(Number(lv) || 0));
+  if (id === 'burger') return '+' + fmtChicken(l * PSHOP_STEP.burger);
+  if (id === 'jackpot') return '+' + pshopPct1(l * PSHOP_STEP.jackpot) + '%p';
+  if (id === 'dispatch') return '-' + (l * PSHOP_STEP.dispatch) + '%';
+  return '';
+}
+
+function pshopPct1(v) {
+  const n = Math.round((Number(v) || 0) * 10) / 10;
+  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
+}
+
+/* 💫 이번에 살 수 있는 만큼만 산다 — 코인·최대 레벨·요청량 중 가장 작은 값
+   (n 을 크게 줘도 남은 레벨과 코인을 넘지 않는다) */
+function buyPShop(id, n) {
+  const def = PSHOP_BY_ID[id];
+  if (!def) return false;
+  if (battle && battle.running) { toast('전투 중에는 환생 상점을 쓸 수 없어요'); return false; }
+  syncPShopCoins();
+  const max = PSHOP_MAX[id];
+  const cur = pshopLv(id);
+  if (cur >= max) { toast('이미 최고 레벨이에요 (Lv.' + max + ')'); return false; }
+  const want = Math.max(1, Math.floor(Number(n) || 1));
+  const buy = Math.min(want, max - cur, Math.floor(pshop.coins / PSHOP_COST));
+  if (buy <= 0) { toast('💫 환생 코인이 부족해요 (1레벨 = 💫' + PSHOP_COST + ')'); return false; }
+
+  pshop.levels[id] = cur + buy;
+  pshop.coins -= buy * PSHOP_COST;
+  savePShop();
+
+  const after = pshop.levels[id];
+  playTone(880, 0.14, 'triangle', 0.08);
+  spawnParticles(['#fbbf24', '#fcd34d', '#ffffff'], 40);
+  toast(def.icon + ' ' + def.name + ' Lv.' + after + ' → ' + pshopEffectText(id, after) +
+    (buy < want ? ' (' + want + '개 중 ' + buy + '개 · 💫 부족)' : '') +
+    ' · 💫' + Math.max(0, pshop.coins) + ' 남음');
+  return true;
+}
+
+/* 🔄 환생 상점 초기화 — 3종 특성에 투자한 레벨을 모두 0으로 되돌리고 쓴 코인을 전액 돌려준다.
+   전투 중이거나 투자한 레벨이 없으면 막는다. 실수 방지 2단계 확인은 화면(ui.js)이 맡는다. */
+function resetPrestigeShop() {
+  if (battle && battle.running) { toast('전투 중에는 환생 상점을 쓸 수 없어요'); return false; }
+  let spent = 0;
+  for (const it of PSHOP_ITEMS) spent += pshopLv(it.id);
+  if (spent <= 0) { toast('초기화할 환생 상점 투자가 없어요'); return false; }
+
+  for (const it of PSHOP_ITEMS) pshop.levels[it.id] = 0;
+  const refund = spent * PSHOP_COST;
+  pshop.coins += refund;
+  savePShop();
+
+  playTone(660, 0.16, 'triangle', 0.08);
+  spawnParticles(['#fbbf24', '#fcd34d', '#ffffff'], 40);
+  toast('🔄 환생 상점 초기화 · 💫' + refund + ' 코인 반환');
+  return true;
+}
+
+/* =================   · 파견 상태 ================= */
+
+/* ============ 🗺️ 파견 상태 (기존 키와 분리된 ng_dispatch_v5) ============
+   slots: [{ stage, cardId, collectedAt }] — 미수령분은 collectedAt 이후 경과 시간으로 계산 */
+let dispatch = { slots: [] };
+(function loadDispatch() {
+  let parsedDsp = null;
+  try {
+    const rawDsp = localStorage.getItem(DSP_KEY);
+    if (rawDsp) parsedDsp = JSON.parse(rawDsp);
+  } catch (e) { parsedDsp = null; }
+  const srcSlots = (parsedDsp && Array.isArray(parsedDsp.slots)) ? parsedDsp.slots : [];
+  const maxOk = Math.max(0, Math.floor(pve.maxCleared || 0));
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const src = srcSlots[i];
+    const slot = { stage: null, cardId: null, collectedAt: 0, banked: 0 };
+    if (src && typeof src === 'object') {
+      const st = Math.floor(Number(src.stage));
+      const cid = (typeof src.cardId === 'string') ? src.cardId : null;
+      const item = cid ? dspItem(cid) : null;
+      const bk = Math.max(0, Math.floor(Number(src.banked) || 0));
+      if (item && (owned[item.id] || 0) > 0 && isFinite(st) && st >= 1 && st <= maxOk) {
+        const at = Number(src.collectedAt);
+        slot.stage = st;
+        slot.cardId = cid;
+        slot.collectedAt = (isFinite(at) && at > 0) ? at : Date.now();
+        slot.banked = bk;
+      }
+    }
+    dispatch.slots.push(slot);
+  }
+})();
+
+/* =================   · 유물 상태 ================= */
+
+/* ============ 🏺 유물 상태 ============
+   기존 4개 키와 별도로 ng_relic_v5 에만 저장. 없는 경우(기존 사용자) 레벨 0 · 미장착으로 시작.
+   2026-12-09 등급 추가: grades 필드만 더하고 기존 levels·equipped 는 그대로 이어받는다. */
+let relic = { levels: {}, grades: {}, equipped: null, equippedList: [] };
+try {
+  const rawRelic = localStorage.getItem(RELIC_KEY);
+  if (rawRelic) {
+    const parsedRelic = JSON.parse(rawRelic);
+    if (parsedRelic && typeof parsedRelic === 'object' && !Array.isArray(parsedRelic)) {
+      const lvMap = (parsedRelic.levels && typeof parsedRelic.levels === 'object') ? parsedRelic.levels : {};
+      const gMap = (parsedRelic.grades && typeof parsedRelic.grades === 'object') ? parsedRelic.grades : {};
+      for (const rid of RELIC_IDS) {
+        const lv = Math.floor(Number(lvMap[ rid ]));
+        relic.levels[ rid ] = (isFinite(lv) && lv > 0) ? lv : 0;
+        const g = Math.floor(Number(gMap[ rid ]));
+        relic.grades[ rid ] = (isFinite(g) && g >= 1) ? Math.min(RELIC_GRADE_MAX, g) : 1;
+      }
+      if (Array.isArray(parsedRelic.equippedList)) {
+        for (const eid of parsedRelic.equippedList) {
+          if (typeof eid === 'string' && relic.levels[ eid ] > 0 && relic.equippedList.indexOf(eid) < 0) {
+            relic.equippedList.push(eid);
+          }
+        }
+      } else if (typeof parsedRelic.equipped === 'string' && relic.levels[ parsedRelic.equipped ] > 0) {
+        relic.equippedList = [parsedRelic.equipped];
+      }
+      relic.equipped = relic.equippedList[0] || null;
+    }
+  }
+} catch (e) { relic = { levels: {}, grades: {}, equipped: null, equippedList: [] }; }
+for (const rid of RELIC_IDS) {
+  if (typeof relic.levels[ rid ] !== 'number') relic.levels[ rid ] = 0;
+  if (typeof relic.grades[ rid ] !== 'number') relic.grades[ rid ] = 1;
+}
+relic.equippedList = (relic.equippedList || []).filter(function (id) { return relic.levels[ id ] > 0; }).slice(0, 3);
+relic.equipped = relic.equippedList[0] || null;
+
+/* =================   · 업적 상태 · 영구 배율 ================= */
+
+/* ============ 🏆 업적 ============ */
+const ACH_KEY = 'ng_ach_v5';
+
+/* 수령 상태는 기존 저장값과 분리된 키에 보관 */
+let ach = { claimed: [] };
+try {
+  const rawAch = localStorage.getItem(ACH_KEY);
+  if (rawAch) {
+    const parsedAch = JSON.parse(rawAch);
+    if (parsedAch && Array.isArray(parsedAch.claimed)) {
+      ach.claimed = parsedAch.claimed.filter(function (id) {
+        return typeof id === 'string' && !!ACH_BY_ID[id];
+      });
+    }
+  }
+} catch (e) { ach = { claimed: [] }; }
+
+/* 🏆 업적 영구 배율 — 별도 저장·마이그레이션 없이 수령한 id 의 %p 를 매번 합산한다 */
+function achMiningPct() {
+  let s = 0;
+  for (const id of ach.claimed) {
+    const a = ACH_BY_ID[id];
+    if (a && a.miningPct) s += a.miningPct;
+  }
+  return Math.round(s * 10) / 10;
+}
+
+function achStatPct() {
+  let s = 0;
+  for (const id of ach.claimed) {
+    const a = ACH_BY_ID[id];
+    if (a && a.statPct) s += a.statPct;
+  }
+  return Math.round(s * 10) / 10;
+}
+
+function achMiningMult() {
+  return 1 + achMiningPct() / 100;
+}
+
+function achStatMult() {
+  return 1 + achStatPct() / 100;
+}
+
+/* ================= 저장하기 ================= */
+
+function saveAll() {
+  state.lastSavedAt = Date.now();
+  try {
+    localStorage.setItem(KEYS.state, JSON.stringify(state));
+    localStorage.setItem(KEYS.owned, JSON.stringify(owned));
+    localStorage.setItem(KEYS.pve, JSON.stringify(pve));
+  } catch (e) {}
+}
+
+/* ================= 🏺 유물 — 비용 · 등급 · 성장 곡선 · 효과 수치 ================= */
+
+function relicPullCostAt(cumLv) {
+  const n = Math.floor(Number(cumLv));
+  return RELIC_PULL_BASE_COST + Math.floor((isFinite(n) && n > 0 ? n : 0) * 0.5);
+}
+
+/* 🌟 소생하는 별 부활 횟수 — 등급이 오를수록 카드당 부활 횟수가 늘어난다.
+   일반·고급 1회 · 희귀·영웅 2회 · 전설 3회 (2026-12-10(5) 부활 HP 가 최대 HP 100% 천장에
+   막혀 고등급에서 다른 유물에 뒤처지던 문제를 횟수로 푼다). */
+const PHOENIX_REVIVES = [1, 1, 2, 2, 3];
+function phoenixRevives(grade) {
+  const g = Math.floor(Number(grade));
+  const i = (isFinite(g) && g >= 1) ? Math.min(RELIC_GRADE_MAX, g) : 1;
+  return PHOENIX_REVIVES[i - 1];
+}
+
+/* 레벨은 1~RELIC_MAX_LV 로 읽는다 (저장값이 10 을 넘어도 효과는 10 기준) */
+function relicLvClamp(lv) {
+  const n = Math.floor(Number(lv));
+  if (!isFinite(n) || n < 1) return 1;
+  return Math.min(RELIC_MAX_LV, n);
+}
+
+function relicGradeOf(id) {
+  const raw = (relic.grades && typeof relic.grades === 'object') ? relic.grades[ id ] : 1;
+  const g = Math.floor(Number(raw));
+  return (isFinite(g) && g >= 1) ? Math.min(RELIC_GRADE_MAX, g) : 1;
+}
+
+function relicGradeDef(g) {
+  const n = Math.floor(Number(g));
+  return RELIC_GRADES[ (isFinite(n) && n >= 1 ? Math.min(RELIC_GRADE_MAX, n) : 1) - 1 ];
+}
+
+function relicGradeName(id) { return relicGradeDef(relicGradeOf(id)).name; }
+
+/* 🏺 유형·발동 방식 조회 (2026-12-15 유물 목록) — 분류표에 없으면 공격·확정으로 본다.
+   kindIndex 는 유형순 정렬에 쓰는 순서값(0 공격 · 1 방어·생존 · 2 강화·지원 · 3 제어·특수). */
+function relicKindOf(id) {
+  const c = RELIC_CLASS[id];
+  return RELIC_KIND_BY_KEY[(c && c[0]) || 'attack'] || RELIC_KINDS[0];
+}
+function relicKindIndex(id) {
+  return RELIC_KINDS.indexOf(relicKindOf(id));
+}
+function relicFireOf(id) {
+  const c = RELIC_CLASS[id];
+  return RELIC_FIRES[(c && c[1]) || 'sure'] || RELIC_FIRES.sure;
+}
+
+function relicGradeBadgeHTML(id) {
+  const d = relicGradeDef(relicGradeOf(id));
+  return '<span class="rgrade ' + d.cls + '">' + d.name + '</span>';
+}
+
+/* 🧮 등급 + 레벨 → { 등급, 레벨, 누적 성장 무게(0 ~ 119.7) }.
+   lvOverride · gradeOverride 로 지금과 다른 등급/레벨의 효과도 미리 계산한다(승급 미리보기). */
+function relicEffPos(rid, lvOverride, gradeOverride) {
+  const gRaw = (gradeOverride != null) ? gradeOverride : relicGradeOf(rid);
+  const gNum = Math.floor(Number(gRaw));
+  const g = isFinite(gNum) ? Math.min(RELIC_GRADE_MAX, Math.max(1, gNum)) : 1;
+  const lvRaw = (lvOverride != null) ? lvOverride : relicEffLv(rid);
+  const lv = relicLvClamp(lvRaw || 1);
+  let w = 0;
+  for (let k = 1; k < g; k++) {
+    w += (RELIC_MAX_LV - 1) * RELIC_LV_WEIGHT[k - 1] + RELIC_PROMO_WEIGHT[k - 1];
+  }
+  return { g: g, lv: lv, w: w + (lv - 1) * RELIC_LV_WEIGHT[g - 1] };
+}
+
+/* 유물 효과 수치 — ① 확률형 10종은 RELIC_ANCHORS 세 점 보간값을 그대로 쓴다(등급 배율·0.62 미적용)
+   ② 나머지는 예전 53 step 곡선 그대로의 값(prev)에 등급 가중 배율(1 → 1.28)을 곱한 뒤 다중 슬롯 스케일(0.62)을 적용한다. */
+function relicEffVal(rid, stat, lvOverride, gradeOverride) {
+  const pos = relicEffPos(rid, lvOverride, gradeOverride);
+  const capRow = RELIC_CAP[rid] || {};
+  const cap = (capRow[stat] != null) ? capRow[stat] : Infinity;
+  const anchor = RELIC_ANCHORS[rid] && RELIC_ANCHORS[rid][stat];
+  if (anchor) {
+    const step = (pos.g - 1) * RELIC_OLD_STEP_PER_GRADE + (pos.lv - 1);
+    const mid = RELIC_MAX_LV - 1;                                                    /* 9 — 일반 Lv.10 */
+    const end = (RELIC_GRADE_MAX - 1) * RELIC_OLD_STEP_PER_GRADE + (RELIC_MAX_LV - 1); /* 53 — 전설 Lv.10 */
+    const val = (step <= mid)
+      ? anchor[0] + (anchor[1] - anchor[0]) * (step / mid)
+      : anchor[1] + (anchor[2] - anchor[1]) * ((step - mid) / (end - mid));
+    return Math.min(val, cap);
+  }
+  const curve = RELIC_CURVE[rid] && RELIC_CURVE[rid][stat];
+  if (!curve) return 0;
+  const base = curve[0];
+  const ord10 = curve[1];
+  const buff = (curve[2] != null) ? curve[2] : RELIC_GRADE_BUFF;
+  const oldStep = (pos.g - 1) * RELIC_OLD_STEP_PER_GRADE + (pos.lv - 1);
+  const prev = base + (ord10 - base) * (oldStep / (RELIC_MAX_LV - 1));
+  const ramp = (pos.g <= 1) ? 0 : Math.sqrt((pos.w - RELIC_W_ORD10) / (RELIC_W_MAX - RELIC_W_ORD10));
+  let val = prev * (1 + (buff - 1) * ramp);
+  if (rid === 'berserk' && stat === 'mult') {
+    val = 1.8 + Math.max(0, val - 1.8) * RELIC_MULTI_SCALE;
+  } else if (rid === 'berserk' && stat === 'chance') {
+    val = 0.15 + Math.max(0, val - 0.15) * RELIC_MULTI_SCALE;
+  } else {
+    val = val * RELIC_MULTI_SCALE;
+  }
+  return Math.min(val, cap);
+}
+
+/* % 표기: 소수가 필요할 때만 소수 한 자리 (12% · 14.5%) */
+function pctText(v) {
+  const n = Math.round(v * 1000) / 10;
+  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1)) + '%';
+}
+
+function relicShort(def, lv, g) {
+  const fn = RELIC_SHORT[def.id];
+  return fn ? fn(def, lv, g) : def.brief(lv, g);
+}
+
+/* 목록용 짧은 레벨 표기 — Lv.7 / Lv.10(+3) */
+function relicLvShort(id) {
+  const carry = Math.max(0, relicLv(id) - RELIC_MAX_LV);
+  return 'Lv.' + relicEffLv(id) + (carry > 0 ? '(+' + carry + ')' : '');
+}
+
+/* =================   · 보유/장착 · 도감 · 뽑기/승급 실행 ================= */
+
+/* ============ 🏺 유물 관리 ============ */
+function saveRelic() {
+  relic.equipped = (relic.equippedList && relic.equippedList[0]) || null;
+  try { localStorage.setItem(RELIC_KEY, JSON.stringify({ levels: relic.levels, grades: relic.grades, equipped: relic.equipped, equippedList: relic.equippedList })); } catch (e) {}
+}
+
+function relicLv(id) {
+  return relic.levels[id] || 0;
+}
+
+/* 효과 계산에 쓰는 레벨 — 저장값이 상한을 넘어도 Lv.10 기준으로 본다 */
+function relicEffLv(id) {
+  const lv = relicLv(id);
+  return lv > 0 ? relicLvClamp(lv) : 0;
+}
+
+/* 등급까지 합친 누적 레벨 — 승급으로 levels 가 10→1 로 내려가도 줄지 않는다 */
+function relicTotalLvOf(id) {
+  const lv = relicLv(id);
+  if (lv < 1) return 0;
+  return (relicGradeOf(id) - 1) * RELIC_MAX_LV + lv;
+}
+
+/* 다음 등급으로 올라갈 때 드는 🍗 (최고 등급이면 null) */
+function relicNextGradeCost(id) {
+  const g = relicGradeOf(id);
+  return g >= RELIC_GRADE_MAX ? null : relicGradeDef(g + 1).cost;
+}
+
+function relicCanPromote(id) {
+  return relicLv(id) >= RELIC_MAX_LV && relicGradeOf(id) < RELIC_GRADE_MAX;
+}
+
+function relicIsMaxed(id) {
+  return relicLv(id) >= RELIC_MAX_LV && relicGradeOf(id) >= RELIC_GRADE_MAX;
+}
+
+/* 뽑기 풀 = 최고 등급 Lv.10 미만인 유물 (1~4등급은 Lv.10 이후에도 계속 뽑혀 누적, 승급 시 이월) */
+function relicPullPool() {
+  return RELIC_IDS.filter(function (id) { return !relicIsMaxed(id); });
+}
+
+/* 풀이 비었거나 승급할 유물이 있으면 안내 문구 */
+function relicPoolNote() {
+  const promote = RELIC_IDS.some(function (id) { return relicCanPromote(id); });
+  if (!relicPullPool().length) {
+    return '모든 유물 최고 등급 Lv.10 달성!';
+  }
+  return promote ? '⬆️ 승급 가능한 유물이 있어요' : '';
+}
+
+/* Lv.X/10 표기 (10 초과 누적 시 +N 표시) */
+function relicLvText(id) {
+  const lv = relicLv(id);
+  if (lv > RELIC_MAX_LV && relicGradeOf(id) < RELIC_GRADE_MAX) {
+    return 'Lv.' + RELIC_MAX_LV + '/' + RELIC_MAX_LV + ' (+' + (lv - RELIC_MAX_LV) + ')';
+  }
+  return 'Lv.' + relicEffLv(id) + '/' + RELIC_MAX_LV;
+}
+function relicUnlockedSlots() {
+  const mc = Math.floor((pve && pve.maxCleared) || 0);
+  let n = 1;
+  if (mc >= 10) n += 1;
+  if (mc >= 20) n += 1;
+  return n;
+}
+
+function equippedRelicIds() {
+  const maxS = relicUnlockedSlots();
+  const list = Array.isArray(relic.equippedList) ? relic.equippedList : (relic.equipped ? [relic.equipped] : []);
+  const out = [];
+  for (const id of list) {
+    if (id && RELIC_BY_ID[id] && relicLv(id) > 0 && out.indexOf(id) < 0) out.push(id);
+    if (out.length >= maxS) break;
+  }
+  return out;
+}
+
+function equippedRelic() {
+  return equippedRelicIds()[0] || null;
+}
+
+function isRelicEquipped(id) {
+  return equippedRelicIds().indexOf(id) >= 0;
+}
+
+function relicUnlockedCount() {
+  return RELICS.filter(function (r) { return relicLv(r.id) > 0; }).length;
+}
+
+function relicCodexStats() {
+  let kinds = 0;
+  let totalLevels = 0;
+  for (const rid of RELIC_IDS) {
+    const lv = relicLv(rid);
+    if (lv > 0) {
+      kinds += 1;
+      totalLevels += relicTotalLvOf(rid);   /* 등급 승급분 포함 — 승급해도 절대 줄지 않는다 */
+    }
+  }
+  const kindBonus = kinds * RELIC_CODEX_KIND_STEP;
+  const levelBonus = totalLevels * RELIC_CODEX_LV_STEP;
+  const bonus = kindBonus + levelBonus;
+  return {
+    kinds: kinds,
+    totalLevels: totalLevels,
+    totalKinds: RELIC_IDS.length,
+    kindBonus: kindBonus,
+    levelBonus: levelBonus,
+    bonus: bonus,
+    mult: 1 + bonus
+  };
+}
+
+function relicCodexStatMult() {
+  return 1 + relicCodexStats().bonus;
+}
+
+/* ============ 📉 낮은 등급 우선 (2026-12-13) ============
+   화면 설정 하나로 켜고 끈다 — 기존 저장 키는 그대로 두고 새 키(기본 꺼짐)에만 적는다.
+   켜면 미보유·낮은 등급·낮은 레벨이 더 잘 뽑히고, 끄면 지금까지와 똑같이 완전 균등이다. */
+const RELIC_LOW_PRIO_KEY = 'ng_relic_low_prio_v1';
+let relicLowFirst = false;
+try { relicLowFirst = localStorage.getItem(RELIC_LOW_PRIO_KEY) === '1'; } catch (e) { relicLowFirst = false; }
+
+function setRelicLowFirst(on) {
+  relicLowFirst = !!on;
+  try { localStorage.setItem(RELIC_LOW_PRIO_KEY, relicLowFirst ? '1' : '0'); } catch (e) {}
+  return relicLowFirst;
+}
+
+/* 뽑기 풀 안에서의 등급 — 미보유(레벨 0)는 일반(1)보다도 낮은 0 으로 본다 */
+function relicLowEffGrade(id) {
+  const lv = relicLv(id);
+  return lv > 0 ? relicGradeOf(id) : 0;
+}
+
+/* 낮은 등급 우선 가중치 — 풀의 최고 등급(maxG)과의 차이만큼 4배씩,
+   같은 등급 안에서는 레벨이 낮을수록 조금 더(레벨 1칸당 +25%).
+   저장 레벨이 Lv.10 을 넘는 누적분은 10 으로 보고 계산해 가중치가 0 이하로 내려가지 않게 한다. */
+function relicLowWeight(id, maxG) {
+  const g = relicLowEffGrade(id);
+  const lv = Math.min(RELIC_MAX_LV, Math.max(0, relicLv(id)));
+  return Math.pow(4, maxG - g) * (1 + (RELIC_MAX_LV - lv) * 0.25);
+}
+
+/* 🎰 유물 뽑기 : 미만렙 유물 중 추첨 · 미보유면 Lv.1 해금, 보유 중이면 Lv+1
+   Lv.10 에 도달한 유물은 승급 대기/최고 등급이므로 풀에서 빠진다.
+   낮은 등급 우선이 꺼져 있으면 예전과 100% 같은 균등 추첨(난수 1회)이다. */
+function drawRelicId(pool) {
+  const p = pool || relicPullPool();
+  if (!p.length) return null;
+  if (!relicLowFirst) return p[ Math.floor(Math.random() * p.length) ];
+
+  let maxG = 0;
+  for (const id of p) {
+    const g = relicLowEffGrade(id);
+    if (g > maxG) maxG = g;
+  }
+  const weights = [];
+  let total = 0;
+  for (const id of p) {
+    const w = relicLowWeight(id, maxG);
+    weights.push(w);
+    total += w;
+  }
+  if (!(total > 0)) return p[ Math.floor(Math.random() * p.length) ];
+  let r = Math.random() * total;
+  for (let i = 0; i < p.length; i++) {
+    r -= weights[ i ];
+    if (r < 0) return p[ i ];
+  }
+  return p[ p.length - 1 ];
+}
+
+/* 1회 뽑기 비용 — 보유 유물 누적 레벨 기준 */
+function relicPullCost() { return relicPullCostAt(relicPullTotalCumLv()); }
+
+function relicPullTotalCumLv() {
+  let sum = 0;
+  for (const rid of RELIC_IDS) {
+    const lv = relicLv(rid);
+    if (lv > 0) sum += relicTotalLvOf(rid);
+  }
+  return sum;
+}
+
+/* 지금 실제로 더 뽑을 수 있는 횟수 — 최고 등급 Lv.10 미만인 유물의 남은 총 스텝 */
+function relicPullRemainingLv() {
+  let n = 0;
+  for (const rid of relicPullPool()) {
+    const g = relicGradeOf(rid);
+    if (g >= RELIC_GRADE_MAX) n += Math.max(0, RELIC_MAX_LV - relicLv(rid));
+    else n += Math.max(10, (RELIC_GRADE_MAX - g) * RELIC_MAX_LV + Math.max(0, RELIC_MAX_LV - relicLv(rid)));
+  }
+  return n;
+}
+
+/* count 회 뽑기의 회차별 비용 — 뽑을 때마다 누적 레벨이 1씩 오르므로 매회 다르다.
+   실제로 뽑을 수 있는 횟수만큼만 계산해서, 표시 금액과 차감액이 어긋나지 않게 한다. */
+function relicPullPlan(count) {
+  const n = Math.min(Math.max(0, Math.floor(Number(count) || 0)), relicPullRemainingLv());
+  const base = relicPullTotalCumLv();
+  const costs = [];
+  for (let i = 0; i < n; i++) costs.push(relicPullCostAt(base + i));
+  return costs;
+}
+
+function relicPullNeed(count) {
+  let sum = 0;
+  for (const c of relicPullPlan(count)) sum += c;
+  return sum;
+}
+
+function relicPull5Cost() { return relicPullNeed(5); }
+
+function executeRelicPull(count) {
+  if (!(count === 1 || count === 5)) return;
+  if (battle && battle.running) { toast('전투 중에는 유물을 뽑을 수 없어요'); return; }
+  const poolAtStart = relicPullPool().length;
+  if (!poolAtStart) { toast('🏺 ' + relicPoolNote()); return; }
+  if (state.chicken < relicPullNeed(count)) { toast('🍗 치킨이 부족해요'); return; }
+
+  const pulls = [];
+  let newCount = 0;
+  let spent = 0;
+  const plan = relicPullPlan(count);   /* 회차별 비용 — 표시 금액과 1🍗도 틀리지 않게 그대로 쓴다 */
+  let planned = 0;
+  for (const c of plan) planned += c;  /* 뽑기 전 표시 금액 (뽑은 뒤에는 누적 레벨이 올라 다시 못 구한다) */
+  for (let i = 0; i < count; i++) {
+    const pool = relicPullPool();   /* 뽑는 동안 Lv.10 이 되면 즉시 풀에서 빠진다 */
+    if (!pool.length) break;
+    const cost = (i < plan.length) ? plan[i]
+      : relicPullCostAt(relicPullTotalCumLv());   /* 예정에 없는 회차는 현재 누적 레벨로 */
+    if (state.chicken - spent < cost) break;
+    spent += cost;
+    const id = drawRelicId(pool);
+    const before = relicLv(id);
+    let autoEquip = false;
+    if (before < 1) {
+      relic.levels[id] = 1;
+      newCount += 1;
+      if (equippedRelicIds().length < relicUnlockedSlots() && !isRelicEquipped(id)) {
+        relic.equippedList = equippedRelicIds().concat([id]);
+        autoEquip = true;
+      }
+    } else {
+      relic.levels[id] = before + 1;
+    }
+    pulls.push({ id: id, before: before, after: relicLv(id), isNew: before < 1, autoEquip: autoEquip });
+  }
+  if (!pulls.length) { toast('🏺 ' + relicPoolNote()); return; }
+
+  /* 실제로 뽑은 만큼만 치킨을 쓴다 — 5회 중 풀이 바닥나도 치킨 손실 없음 */
+  state.chicken -= spent;
+
+  lastRelicPulls = pulls;
+  saveRelic();
+  saveAll();
+  /* 뽑기 결과 줄은 내용이 같더라도 새 뽑기니까 다시 그려서 등장 연출을 살린다 */
+  lastShopResultsHtml = null;
+  lastGachaResultsHtml = null;
+
+  const colors = [];
+  for (const p of pulls) colors.push(RELIC_BY_ID[p.id].accent);
+  colors.push('#ffffff');
+  playTone(newCount > 0 ? 900 : 700, 0.14, 'triangle', 0.09);
+  spawnParticles(colors, newCount > 0 ? 60 : 34);
+  if (newCount > 0) flashScreen();
+
+  keepScrollDuring(function () {
+    renderAll();
+    renderBoost();
+    renderRelicModal();
+  });
+  const refund = planned - spent;
+  toast('🎰 유물 ' + pulls.length + '회 뽑기 · ' +
+    (newCount > 0 ? '새 유물 ' + newCount + '종!' : '보유 유물 강화!') +
+    (refund > 0 ? ' · 미만렙 ' + poolAtStart + '종뿐이라 🍗' + refund + ' 절약' : ''));
+}
+
+/* ⬆️ 유물 등급 승급 — Lv.10 에서 등급 +1, 레벨은 Lv.1 로. 도감 누적 레벨은 그대로/상승. */
+function upgradeRelicGrade(id) {
+  const def = RELIC_BY_ID[id];
+  if (!def) return;
+  if (battle && battle.running) { toast('전투 중에는 유물을 승급할 수 없어요'); return; }
+  if (!relicCanPromote(id)) {
+    toast(relicLv(id) < RELIC_MAX_LV
+      ? 'Lv.' + RELIC_MAX_LV + ' 에서 승급할 수 있어요'
+      : '이미 최고 등급이에요');
+    return;
+  }
+  const nextG = relicGradeOf(id) + 1;
+  const gdef = relicGradeDef(nextG);
+  if ((state.chicken || 0) < gdef.cost) { toast('🍗 치킨이 부족해요 (승급 🍗' + gdef.cost + ')'); return; }
+
+  const prevLv = relicLv(id);
+  const prevGrade = relicGradeOf(id);
+  const prevGradeName = relicGradeDef(prevGrade).name;
+  const beforeVal = def.vals(RELIC_MAX_LV, prevGrade);   /* 일반 Lv.10 시점 효과 */
+  state.chicken -= gdef.cost;
+  relic.grades[id] = nextG;
+  relic.levels[id] = 1 + Math.max(0, prevLv - RELIC_MAX_LV);   /* 10 초과 누적분은 그대로 이월 */
+  const newLv = relic.levels[id];
+  const afterVal = def.vals(relicEffLv(id), nextG);
+  saveRelic();
+  saveAll();
+  lastShopResultsHtml = null;
+  lastGachaResultsHtml = null;
+
+  playTone(940, 0.16, 'triangle', 0.09);
+  spawnParticles([gdef.color, '#ffffff', '#fbbf24'], 70);
+  flashScreen();
+  keepScrollDuring(function () {
+    renderAll();
+    renderRelicModal();
+  });
+  toast('⬆️ ' + def.name + ' ' + gdef.name + ' 승급! ' + prevGradeName + ' Lv.' + RELIC_MAX_LV + ' ' + beforeVal +
+    ' → ' + gdef.name + ' Lv.' + Math.min(RELIC_MAX_LV, newLv) +
+    (newLv > RELIC_MAX_LV ? '(+' + (newLv - RELIC_MAX_LV) + ')' : '') + ' ' + afterVal);
+}
+
+function relicAction(act, id) {
+  const def = RELIC_BY_ID[id];
+  if (!def || relicLv(id) < 1) return;
+
+  if (act === 'promote') {
+    upgradeRelicGrade(id);
+    return;
+  }
+
+  if (act === 'equip') {
+    const cur = equippedRelicIds();
+    const maxS = relicUnlockedSlots();
+    if (cur.indexOf(id) >= 0) return;
+    if (cur.length >= maxS) {
+      toast('🏺 슬롯 ' + maxS + '개가 모두 찼어요 — 상단 슬롯에서 하나를 해제해 주세요');
+      return;
+    }
+    relic.equippedList = cur.concat([id]);
+    saveRelic();
+    playTone(640, 0.1, 'triangle', 0.07);
+    toast(def.icon + ' ' + def.name + ' 장착 (' + relic.equippedList.length + '/' + maxS + ')');
+  } else if (act === 'unequip') {
+    const cur = equippedRelicIds().filter(function (x) { return x !== id; });
+    relic.equippedList = cur;
+    saveRelic();
+    playTone(420, 0.1, 'triangle', 0.06);
+    toast(def.icon + ' ' + def.name + ' 해제');
+  } else {
+    return;
+  }
+
+  keepScrollDuring(function () {
+    renderAll();
+    renderRelicModal();
+  });
+}
+
+/* ================= 🗺️ 파견 — 주기 · 보상 · 배치 ================= */
+
+/* 1회 파견 보상 — 2026-12-11 열린 슬롯 수·스테이지 보상 비례 보정 (STAGE 4~50 전 구간 2시간 ≈ 1스테이지의 90~110%) */
+function dspChicken(stage) {
+  const s = Math.max(1, Math.floor(stage || 1));
+  const M = Math.max(1, Math.floor((pve && pve.maxCleared) || 1));
+  const ns = Math.max(1, dspUnlocked());
+  let wSum = 0;
+  for (let i = 0; i < ns; i++) wSum += stageFirstReward(Math.max(1, M - i));
+  const red = M < 7 ? 0.08 : (M < 12 ? 0.14 : (M < 20 ? 0.20 : 0.24));
+  const cyc2h = 7200 / (DSP_BASE_SEC * (1 - red));
+  const targetOnce = stageFirstReward(M) / cyc2h;
+  return Math.max(1, Math.round(targetOnce * stageFirstReward(s) / Math.max(1, wSum)));
+}
+
+/* 기본 주기 — 전 슬롯 30분(1,800초) 통일, 카드 등급·★ 단축률만 차감 적용 */
+function dspBaseSec() { return DSP_BASE_SEC; }
+
+/* 카드 단축률: 등급 + 강화(★) — 최대 45% */
+function dspReducePct(item) {
+  const lv = item ? (owned[item.id] || 0) : 0;
+  return Math.min(0.45, item.rank * 0.025 + Math.min(30, lv) * 0.003);
+}
+
+/* 실제 파견 주기 = 기본 30분 × (1 − 카드 단축률) × (1 − 🍖 파견 특성)
+   🛒 환생 상점 '🍖 파견 시간 단축'은 기존 주기에 그대로 곱한다 (Lv당 -1%, 최대 -10%). */
+function dspIntervalSec(stage, item) {
+  const r = item ? dspReducePct(item) : 0;
+  return Math.max(DSP_MIN_SEC, Math.round(dspBaseSec(stage) * (1 - r) * pshopDispatchMult()));
+}
+
+function dspItem(id) {
+  return ITEMS.find(function (x) { return x.id === id; }) || null;
+}
+
+function saveDispatch() {
+  try { localStorage.setItem(DSP_KEY, JSON.stringify({ slots: dispatch.slots })); } catch (e) {}
+}
+
+/* 클리어한 스테이지 수로 열리는 슬롯 수 (1·3·7·12·14) */
+function dspUnlocked() {
+  const done = achClearedStages();
+  let n = 0;
+  for (const t of DSP_UNLOCK) { if (done >= t) n++; }
+  return n;
+}
+
+/* 카드 단축률 높은 순 (같으면 등급 → 강화) */
+function dspCardRank(a, b) {
+  if (b.red !== a.red) return b.red - a.red;
+  if (b.item.rank !== a.item.rank) return b.item.rank - a.item.rank;
+  return b.lv - a.lv;
+}
+
+/* 슬롯 1개의 누적 상태 */
+function dspPending(slot, now) {
+  if (!slot || !slot.stage || !slot.cardId) return null;
+  const item = dspItem(slot.cardId);
+  if (!item || (owned[item.id] || 0) <= 0) return null;
+  const iv = dspIntervalSec(slot.stage, item) * 1000;
+  const at = slot.collectedAt || (now || Date.now());
+  const el = Math.max(0, (now || Date.now()) - at);
+  const count = Math.floor(el / iv);
+  const elapsed = el % iv;
+  const amount = dspChicken(slot.stage);
+  const banked = Math.max(0, Math.floor(slot.banked || 0));
+  return {
+    item: item,
+    intervalMs: iv,
+    count: count,
+    amount: amount,
+    banked: banked,
+    chicken: banked + count * amount,
+    full: false,                       /* 상한 없음 */
+    elapsedMs: elapsed,                /* 다음 1회분 진행 경과 */
+    remainMs: iv - elapsed,
+    progress: elapsed / iv
+  };
+}
+
+/* 수령 — 상한 없이 누적분 전액 지급 · collectedAt 을 잔여 진행 시간 기준으로 갱신 */
+function dspClaimAt(i, now) {
+  const slot = dispatch.slots[i];
+  if (!slot) return 0;
+  const t = now || Date.now();
+  const p = dspPending(slot, t);
+  if (!p || p.chicken <= 0) return 0;
+  state.chicken += p.chicken;
+  slot.banked = 0;
+  slot.collectedAt = t - p.elapsedMs;
+  return p.chicken;
+}
+
+/* 편성 교체 시 자동 수령 대신 미수령 치킨을 슬롯 보관분(banked)으로 이월 */
+function dspBankAt(i, now) {
+  const slot = dispatch.slots[i];
+  if (!slot) return 0;
+  const t = now || Date.now();
+  const p = dspPending(slot, t);
+  if (!p) return 0;
+  slot.banked = p.chicken;
+  slot.collectedAt = t - p.elapsedMs;
+  return p.chicken;
+}
+
+function dspClaimSlot(i) {
+  const got = dspClaimAt(i);
+  if (!got) { toast('아직 받을 치킨이 없어요'); return; }
+  saveDispatch();
+  saveAll();
+  playTone(820, 0.12, 'triangle', 0.08);
+  spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 26);
+  toast('🍗 파견 수령 +' + fmtChicken(got));
+  renderAll();
+}
+
+function dspClaimAll() {
+  const now = Date.now();
+  let total = 0;
+  let slots = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const got = dspClaimAt(i, now);
+    if (got > 0) { total += got; slots += 1; }
+  }
+  if (!slots) { toast('아직 받을 치킨이 없어요'); return; }
+  saveDispatch();
+  saveAll();
+  playTone(880, 0.16, 'triangle', 0.1);
+  flashScreen();
+  spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 60);
+  toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChicken(total));
+  renderAll();
+}
+
+/* 편성을 바꾸기 전에 미수령분을 먼저 받아 손실이 없게 한다 */
+function dspFlush(i) {
+  return dspClaimAt(i, Date.now());
+}
+
+function dspSetStage(i, stage) {
+  const slot = dispatch.slots[i];
+  const maxOk = Math.floor(pve.maxCleared || 0);
+  const st = Math.floor(Number(stage));
+  if (!slot || !isFinite(st) || st < 1 || st > maxOk) return;
+  const now = Date.now();
+  /* 스테이지를 바꿔도 수동 수령 전까지 치킨은 자동 지급하지 않고 미수령분과 진행 시간을 그대로 이어받는다 */
+  const prev = dspPending(slot, now);
+  const prevElapsed = prev ? prev.elapsedMs : 0;
+  const kept = dspBankAt(i, now);
+  slot.stage = st;
+  slot.collectedAt = slot.cardId ? (now - prevElapsed) : 0;
+  saveDispatch();
+  saveAll();
+  renderAll();
+  toast('STAGE ' + st + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChicken(kept) + '🍗 유지' : ''));
+}
+
+function dspSetCard(i, cardId) {
+  const slot = dispatch.slots[i];
+  const item = dspItem(cardId);
+  if (!slot || !item || (owned[item.id] || 0) <= 0) return;
+  const now = Date.now();
+  /* 카드를 바꿔도 수동 수령 전까지 치킨은 자동 지급하지 않고 미수령분과 진행 시간을 그대로 이어받는다 */
+  const targetPending = dspPending(slot, now);
+  const targetElapsed = (targetPending && targetPending.elapsedMs) || 0;
+  let movedElapsed = 0;
+  let kept = dspBankAt(i, now);
+  /* 같은 카드는 한 슬롯에만 배치 */
+  for (let j = 0; j < DSP_MAX_SLOTS; j++) {
+    if (j === i) continue;
+    const other = dispatch.slots[j];
+    if (other.cardId === cardId) {
+      const op = dspPending(other, now);
+      if (op) {
+        movedElapsed = op.elapsedMs;
+        kept += op.chicken;
+      }
+      other.stage = null;
+      other.cardId = null;
+      other.collectedAt = 0;
+      other.banked = 0;
+    }
+  }
+  slot.cardId = cardId;
+  slot.banked = kept;
+  if (!slot.stage) slot.stage = Math.max(1, Math.floor(pve.maxCleared || 1));
+  const keepElapsed = targetElapsed > 0 ? targetElapsed : movedElapsed;
+  slot.collectedAt = now - keepElapsed;   /* 이어받은 진행 시간만큼 뒤로 당겨 둔다 (없으면 지금부터 시작) */
+  saveDispatch();
+  saveAll();
+  renderAll();
+  toast(item.icon + ' ' + item.name + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChicken(kept) + '🍗 유지' : ''));
+}
+
+function dspClearSlot(i) {
+  const slot = dispatch.slots[i];
+  if (!slot) return;
+  const got = dspFlush(i);
+  slot.stage = null;
+  slot.cardId = null;
+  slot.collectedAt = 0;
+  slot.banked = 0;
+  saveDispatch();
+  saveAll();
+  renderAll();
+  renderDspPicker();
+  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' : ''));
+}
+
+/* ✨ 자동 배치: 가장 높은 클리어 스테이지부터, 단축률(등급+강화)이 가장 높은 카드부터 */
+function dspAutoPlace(isAuto) {
+  const n = dspUnlocked();
+  if (n < 1) { if (!isAuto) toast('STAGE 1 클리어 후 파견이 열려요'); return; }
+  const pool = [];
+  for (const it of ITEMS) {
+    const lv = owned[it.id] || 0;
+    if (lv > 0) pool.push({ item: it, lv: lv, red: dspReducePct(it) });
+  }
+  if (!pool.length) { if (!isAuto) toast('보유한 카드가 없어요. 먼저 뽑아 보세요!'); return; }
+  pool.sort(dspCardRank);
+
+  const maxOk = Math.max(1, Math.floor(pve.maxCleared || 1));
+  if (isAuto) {
+    let changed = false;
+    for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+      const slot = dispatch.slots[i];
+      const paired = (i < n && pool[i]) ? pool[i] : null;
+      const stage = paired ? Math.max(1, maxOk - i) : null;
+      const cardId = paired ? paired.item.id : null;
+      if (slot.stage !== stage || slot.cardId !== cardId) { changed = true; break; }
+    }
+    if (!changed) return;
+  }
+
+  const now = Date.now();
+  /* 편성을 바꿔도 수동 수령 전까지 자동 지급하지 않고 미수령분(banked)과 진행 시간을 보관한다 */
+  const prevElapsed = [];
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const p = dspPending(dispatch.slots[i], now);
+    prevElapsed[i] = p ? p.elapsedMs : 0;
+  }
+
+  let got = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const slot = dispatch.slots[i];
+    const paired = (i < n && pool[i]) ? pool[i] : null;
+    const stage = paired ? Math.max(1, maxOk - i) : null;
+    const cardId = paired ? paired.item.id : null;
+    const same = (slot.stage === stage && slot.cardId === cardId);
+    if (!cardId) {
+      got += dspClaimAt(i, now);
+      slot.stage = null;
+      slot.cardId = null;
+      slot.collectedAt = 0;
+      slot.banked = 0;
+    } else if (!same) {
+      dspBankAt(i, now);
+      slot.stage = stage;
+      slot.cardId = cardId;
+      slot.collectedAt = now - (prevElapsed[i] || 0);   /* 교체 전 진행 시간을 그대로 이어받는다 */
+    }
+  }
+  saveDispatch();
+  saveAll();
+  renderAll();
+  toast((isAuto ? '⚡ 파견 자동 교체 · ' : '✨ 파견 최강 배치 · ') + Math.min(n, pool.length) + '슬롯' +
+    (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' : ''));
+}
+
+function dspClock(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(sec).padStart(2, '0');
+  return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+}
+
+/* 수령 가능 문구 — 누적분 전액 + 다음 1회까지 남은 시간 */
+function dspReadyText(p) {
+  return '수령 가능 +' + fmtChicken(p.chicken) + '🍗 (다음까지 ' + dspClock(p.remainMs) + ')';
+}
+
+function dspDurText(sec) {
+  if (sec < 3600) return Math.max(1, Math.round(sec / 60)) + '분';
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  if (m >= 60) return (h + 1) + '시간';
+  return m ? h + '시간 ' + m + '분' : h + '시간';
+}
+
+/* 시간당 기대 수급량 */
+function dspHourly() {
+  const now = Date.now();
+  let sum = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const p = dspPending(dispatch.slots[i], now);
+    if (!p) continue;
+    sum += (3600 / (p.intervalMs / 1000)) * p.amount;
+  }
+  return sum;
+}
+
+function dspHourText(v) {
+  const n = Math.round(v * 10) / 10;
+  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
+}
+
+function dspReadyCount() {
+  const now = Date.now();
+  let n = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const p = dspPending(dispatch.slots[i], now);
+    if (p && p.chicken > 0) n += 1;
+  }
+  return n;
+}
+
+/* 지금 수령 가능한 치킨 합계 (보관분 banked + 슬롯별 count × amount 의 합) */
+function dspTotalReady(now) {
+  const t = now || Date.now();
+  let sum = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const p = dspPending(dispatch.slots[i], t);
+    if (p && p.chicken > 0) sum += p.chicken;
+  }
+  return sum;
+}
+
+/* ================= 🎴 뽑기 · 강화 — 확률 · 비용 · 스탯 ================= */
+
+/* ============ 뽑기 ============ */
+function rollFromMachine(machineKey, forcePity) {
+  const m = MACHINES[machineKey];
+  const list = forcePity
+    ? m.rates.filter(function (r) { return r.rank >= m.pityMinRank; })
+    : m.rates;
+
+  const total = list.reduce(function (s, r) { return s + r.rate; }, 0);
+  let roll = Math.random() * total;
+  let chosenRank = list[0].rank;
+  for (const r of list) {
+    roll -= r.rate;
+    if (roll <= 0) { chosenRank = r.rank; break; }
+  }
+  const pool = ITEMS.filter(function (x) { return x.rank === chosenRank; });
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function machineUnlockStage(machineKey) {
+  const m = MACHINES[machineKey];
+  return m && typeof m.unlockStage === 'number' ? m.unlockStage : 0;
+}
+
+/* pve.maxCleared >= unlockStage 이면 해금 (rookie 는 0 이라 항상 열려 있음) */
+function isMachineUnlocked(machineKey) {
+  return pve.maxCleared >= machineUnlockStage(machineKey);
+}
+
+function getMachineCost(machineKey, count) {
+  const m = MACHINES[machineKey] || MACHINES.rookie;
+  const startN = state.pulls[machineKey] || 0;
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    total += Math.round(pullUnitCost(m.cost1, startN + i));
+  }
+  return total;
+}
+
+/* 뽑기 n번째 1회 비용 — 앞 50회는 +2.5%, 그 뒤로는 +1.2% (2026-12-15 개편) */
+function pullUnitCost(cost1, n) {
+  const early = Math.min(n, PULL_COST_EARLY_PULLS);
+  const late = Math.max(0, n - PULL_COST_EARLY_PULLS);
+  return cost1 * Math.pow(PULL_COST_GROWTH_EARLY, early) * Math.pow(PULL_COST_GROWTH_LATE, late);
+}
+
+function executePull(count) {
+  if (isPulling) return;
+  if (battle && battle.running) { toast('대결 중에는 뽑기를 할 수 없어요'); return; }
+
+  const mk = state.machine;
+  if (!isMachineUnlocked(mk)) {
+    toast('🔒 STAGE ' + machineUnlockStage(mk) + ' 클리어 후 해금');
+    return;
+  }
+  const cost = getMachineCost(mk, count);
+  if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
+
+  isPulling = true;
+  state.gems -= cost;
+  state.pulls[mk] += count;
+
+  const drops = [];
+  let bestRank = 1;
+  let pityTriggered = false;
+
+  for (let i = 0; i < count; i++) {
+    state.pity[mk] += 1;
+    let force = false;
+    if (state.pity[mk] >= MACHINES[mk].pityMax) {
+      force = true;
+      state.pity[mk] = 0;
+      pityTriggered = true;
+    }
+    const item = rollFromMachine(mk, force);
+    if (item.rank > bestRank) bestRank = item.rank;
+    const prev = owned[item.id] || 0;
+    owned[item.id] = prev + 1;
+    drops.push({ item: item, isNew: prev === 0, lv: prev + 1 });
+  }
+
+  saveAll();
+  if (state.autoDeck) autoDeck(true);
+  if (state.autoDispatch && dspUnlocked() >= 1) dspAutoPlace(true);
+  renderAll();
+  playPullFx(bestRank, drops, mk, pityTriggered);
+}
+
+/* ---------- ⚔️ 스탯 강화 뽑기 ---------- */
+function statCost(count, startN) {
+  const n0 = (typeof startN === 'number') ? startN : (state.statPulls || 0);
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    total += Math.round(statUnitCost(n0 + i));
+  }
+  return total;
+}
+
+/* 스탯 강화 n번째 1회 비용 — 앞 100회는 +4%, 그 뒤로는 +3% (2026-12-15 개편) */
+function statUnitCost(n) {
+  const early = Math.min(n, STAT_COST_EARLY_PULLS);
+  const late = Math.max(0, n - STAT_COST_EARLY_PULLS);
+  return STAT_COST_BASE * Math.pow(STAT_COST_GROWTH, early) * Math.pow(STAT_COST_GROWTH_LATE, late);
+}
+
+function rollStatGrade() {
+  const total = STAT_GRADES.reduce(function (s, g) { return s + g.rate; }, 0);
+  let roll = Math.random() * total;
+  let picked = STAT_GRADES[0];
+  for (const g of STAT_GRADES) {
+    roll -= g.rate;
+    if (roll <= 0) { picked = g; break; }
+  }
+  return picked;
+}
+
+function executeStatPull(count) {
+  if (isStatPulling) return;
+  if (battle && battle.running) { toast('대결 중에는 스탯 강화를 할 수 없어요'); return; }
+
+  const cost = statCost(count);
+  if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
+
+  isStatPulling = true;
+  state.gems -= cost;
+  state.statPulls = (state.statPulls || 0) + count;
+
+  const drops = [];
+  let best = -1;
+  for (let i = 0; i < count; i++) {
+    const g = rollStatGrade();
+    const all = !!g.all;
+    const toHp = all || Math.random() < 0.5;
+    const addHp = toHp ? g.pct : 0;
+    const addAtk = (all || !toHp) ? g.pct : 0;
+    state.statHpPct = Math.round(((state.statHpPct || 0) + addHp) * 10) / 10;
+    state.statAtkPct = Math.round(((state.statAtkPct || 0) + addAtk) * 10) / 10;
+    drops.push({ grade: g, hp: addHp, atk: addAtk });
+    const gi = STAT_GRADES.indexOf(g);
+    if (gi > best) best = gi;
+  }
+
+  saveAll();
+  renderAll();
+  showStatResults(drops);
+
+  if (best >= 3 && fxEnabled) {
+    document.body.classList.remove('shake');
+    void document.body.offsetWidth;
+    document.body.classList.add('shake');
+    flashScreen();
+    spawnParticles(best >= 4 ? ['#c2686b', '#d8b06a', '#ffffff', '#b4a8d0'] : ['#d8b06a', '#ffffff', '#c2686b'], best >= 4 ? 110 : 55);
+    playTone(best >= 4 ? 988 : 780, 0.26, 'sine', 0.14);
+  } else if (best >= 3) {
+    playTone(best >= 4 ? 988 : 780, 0.26, 'sine', 0.14);
+  } else {
+    spawnParticles(['#c2686b', '#d4d4d8'], 14);
+    playTone(520, 0.08, 'triangle', 0.06);
+  }
+
+  const legendCount = drops.filter(function (d) { return d.grade.key === 'legend'; }).length;
+  const heroPct = (STAT_GRADES.find(function (g) { return g.key === 'hero'; }) || { pct: 0 }).pct;
+  const legendPct = (STAT_GRADES.find(function (g) { return g.key === 'legend'; }) || { pct: 0 }).pct;
+  if (legendCount > 0) {
+    toast('🌟 전설 강화! ❤/⚔ +' + (legendCount * legendPct) + '%');
+  } else if (best >= 3) {
+    toast('✨ 영웅 강화! ❤/⚔ +' + heroPct + '%');
+  }
+  isStatPulling = false;
+  updateStatButtons();
+}
+
+/* ================= 💰 경제 — 채굴량 · 전투력 · 배율 · 숫자 포맷 ================= */
+
+/* ============ 숫자/계산 ============ */
+function fmt(n) {
+  n = Math.floor(n);
+  if (n < 1000) return n.toLocaleString();
+  const units = ['K', 'M', 'B', 'T'];
+  let u = -1, v = n;
+  while (v >= 1000 && u < units.length - 1) {
+    v /= 1000;
+    u++;
+  }
+  return v.toFixed(v >= 100 ? 0 : 1) + units[u];
+}
+
+function fmtChicken(n) {
+  return Math.floor(n).toLocaleString();
+}
+
+function awakenOf(lv) {
+  const l = Math.max(0, Math.floor(Number(lv) || 0));
+  let cur = null;
+  let next = null;
+  for (const t of AWAKEN_TIERS) {
+    if (l >= t.min) cur = t;
+    else if (!next) next = t;
+  }
+  return {
+    lv: l,
+    cur: cur,
+    next: next,
+    tier: cur ? cur.tier : 0,
+    mult: cur ? cur.mult : 1,
+    cls: cur ? cur.cls : '',
+    icon: cur ? cur.icon : '',
+    label: cur ? cur.label : '각성 전',
+    nextNeed: next ? Math.max(0, next.min - l) : 0
+  };
+}
+
+function awakenMult(lv) {
+  return awakenOf(lv).mult;
+}
+
+function awakenBadgeHTML(lv) {
+  const a = awakenOf(lv);
+  if (!a.cur) return '<span class="awk-badge">각성 전</span>';
+  return '<span class="awk-badge ' + a.cur.cls + '">' + a.cur.icon + ' ' + a.cur.tier + '차</span>';
+}
+
+/* 카드 아래 한 줄: 다음 각성까지 남은 장수 */
+function nextAwakenHTML(lv) {
+  const a = awakenOf(lv);
+  if (!a.next) return '<div class="awk-next done">최종 각성 완료</div>';
+  const t = a.next;
+  return '<div class="awk-next">다음 ' + t.label + ' ★' + t.min + '까지 <b>' + a.nextNeed + '장</b></div>';
+}
+
+/* 다음 각성까지 진행도 (0~1) */
+function awakenProgress(lv) {
+  const a = awakenOf(lv);
+  if (!a.next) return 1;
+  const from = a.cur ? a.cur.min : 0;
+  const span = a.next.min - from;
+  if (span <= 0) return 1;
+  return Math.max(0, Math.min(1, (a.lv - from) / span));
+}
+
+function cardMult(lv) {
+  const base = 1 + Math.max(lv - 1, 0) * 0.12;
+  return base * awakenMult(lv);
+}
+
+/* 덱 전체에 적용되는 스탯 강화 배율 (⬛❤ +X% / ⚔ +Y%) */
+function statBonus() {
+  return { hp: state.statHpPct || 0, atk: state.statAtkPct || 0 };
+}
+
+function cardStats(item) {
+  const lv = owned[item.id] || 0;
+  const m = cardMult(lv);
+  const sb = statBonus();
+  return {
+    lv: lv,
+    hp: Math.round(TIER_HP[item.rank] * m * (1 + sb.hp / 100)),
+    atk: Math.round(TIER_ATK[item.rank] * m * (1 + sb.atk / 100))
+  };
+}
+
+/* 전투에 실제로 서는 스탯 — 스탯 강화 뽑기 + 🏺 유물 도감 보너스까지 반영한 아군 기준값 */
+function cardCombatStats(item) {
+  const st = cardStats(item);
+  const rm = relicCodexStatMult();
+  return {
+    lv: st.lv,
+    hp: Math.round(st.hp * rm),
+    atk: Math.round(st.atk * rm)
+  };
+}
+
+function powerOf(st) {
+  return Math.round(st.hp * 0.6 + st.atk * 7);
+}
+
+/* 초월(중복) 보너스까지 반영한 카드 1장의 초당 채굴량 */
+function itemGps(item) {
+  const lv = owned[item.id] || 0;
+  return item.gps * cardMult(lv);
+}
+
+/* 덱에 편성된 카드(최대 3장) 중 채굴량이 가장 높은 1장 */
+function deckMiner() {
+  let best = null;
+  let bestGps = 0;
+  for (const item of deckItems()) {
+    const g = itemGps(item);
+    if (g > bestGps) { bestGps = g; best = item; }
+  }
+  return { item: best, gps: bestGps };
+}
+
+function ownedCardCount() {
+  let count = 0;
+  for (const item of ITEMS) {
+    if ((owned[item.id] || 0) > 0) count++;
+  }
+  return count;
+}
+
+/* 채굴은 덱 최고 1장만: 덱이 비어 있으면 기본 1/초 */
+function baseGps() {
+  const miner = deckMiner();
+  return {
+    gps: miner.item ? miner.gps : 1,
+    count: ownedCardCount(),
+    miner: miner.item
+  };
+}
+
+function permMult() {
+  return 1 + state.boostLv * BOOST_PERM_STEP;
+}
+
+function codexStep(rank) {
+  return CODEX_RANK_STEP[rank] || CODEX_RANK_STEP[1];
+}
+
+/* 보유 카드마다 그 등급의 가중치를 적용해 합산 (★은 카드당 상한 50) */
+function collectionStats() {
+  let kinds = 0;
+  let stars = 0;
+  let kindBonus = 0;
+  let starBonus = 0;
+  const byTier = {};
+  for (const item of ITEMS) {
+    const lv = Math.floor(owned[item.id] || 0);
+    if (lv <= 0) continue;
+    const w = codexStep(item.rank);
+    const st = lv;
+    kinds += 1;
+    stars += st;
+    kindBonus += w.kind;
+    starBonus += st * w.star;
+    if (!byTier[item.rank]) {
+      byTier[item.rank] = { kinds: 0, stars: 0, kindBonus: 0, starBonus: 0 };
+    }
+    byTier[item.rank].kinds += 1;
+    byTier[item.rank].stars += st;
+    byTier[item.rank].kindBonus += w.kind;
+    byTier[item.rank].starBonus += st * w.star;
+  }
+  return {
+    kinds: kinds,
+    stars: stars,
+    totalKinds: ITEMS.length,
+    kindBonus: kindBonus,
+    starBonus: starBonus,
+    bonus: kindBonus + starBonus,
+    byTier: byTier
+  };
+}
+
+function collectionMult() {
+  return 1 + collectionStats().bonus;
+}
+
+function fmtPct(frac, digits) {
+  const d = (digits == null) ? 1 : digits;
+  const p = frac * 100;
+  return (p > 0 ? '+' : '') + p.toFixed(d) + '%';
+}
+
+/* 0.5%p 단위 퍼센트 표기 — 1%p 로 떨어지면 정수로, 아니면 소수 한 자리로 (예: +31%, +31.5%) */
+function fmtPctHalf(frac) {
+  const p = +(frac * 100).toFixed(2);
+  return (p > 0 ? '+' : '') + p + '%';
+}
+
+/* 배율 2자리 표기 — 반올림 경계(×1.315 등)에서 내림으로 어긋나지 않게 반올림한다 */
+function fmtMult2(m) {
+  return (Math.round((Number(m) || 0) * 100 + 1e-9) / 100).toFixed(2);
+}
+
+/* 등급별 배율 표기용: 필요한 소수 자리만 남긴다 (0.1 / 0.04 / 0.45 / 5.5) */
+function fmtRatePct(frac) {
+  return String(+(frac * 100).toFixed(2));
+}
+
+function calcEconomy() {
+  const base = baseGps();
+  const perm = permMult();
+  const codex = collectionStats();
+  const col = 1 + codex.bonus;
+  const prest = prestigeMiningMult();
+  const achM = achMiningMult();
+  const stage = stageMiningMult();
+  return {
+    gps: Math.round(base.gps * perm * col * prest * achM * stage),
+    base: Math.round(base.gps),
+    count: base.count,
+    perm: perm,
+    col: col,
+    prest: prest,
+    ach: achM,
+    stage: stage,
+    stagePct: stageMinePct(),
+    codex: codex
+  };
+}
+
+function offlineGain(elapsedMs) {
+  return Math.round((elapsedMs / 1000) * baseGps().gps * permMult() * collectionMult() * prestigeMiningMult() * achMiningMult() * stageMiningMult());
+}
+
+function permCost(lv) {
+  return Math.round(10 + lv * 8 + lv * lv * 2);
+}
+
+function deckItems() {
+  const out = [];
+  for (const id of pve.deck) {
+    if (!id) continue;
+    const it = ITEMS.find(function (x) { return x.id === id; });
+    if (it && (owned[it.id] || 0) > 0) out.push(it);
+  }
+  return out;
+}
+
+function deckPower() {
+  let p = 0;
+  for (const it of deckItems()) p += powerOf(cardCombatStats(it));
+  return Math.round(p * prestigeStatMult() * achStatMult());
+}
+
+function stageFirstReward(n) {
+  n = Math.max(1, Math.floor(n || 1));
+  if (n <= CHICKEN_FIRST.length) return CHICKEN_FIRST[n - 1];
+  /* 16스테이지부터: 15스테이지 보상에서 시작해 층마다 ×1.12 씩 불어난다 */
+  const last = CHICKEN_FIRST[CHICKEN_FIRST.length - 1];
+  return Math.round(last * Math.pow(1.12, n - CHICKEN_FIRST.length));
+}
+
+/* ================= 🍗 치킨 상점 ================= */
+
+function buyPerm() {
+  const lv = state.boostLv;
+  const cost = permCost(lv);
+  if (state.chicken < cost) { toast('🍗 치킨이 부족해요'); return; }
+  state.chicken -= cost;
+  state.boostLv = lv + 1;
+  saveAll();
+  playTone(760, 0.14, 'triangle', 0.09);
+  spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 30);
+  toast('🍗 치킨 채굴 보너스 ×' + permMult().toFixed(2) + ' 달성! (Lv.' + state.boostLv + ')');
+  renderAll();
+  renderBoost();
+}
+
+/* ================= 🎰 미니 슬롯 — 배당 · 정산 · 자동 스핀 ================= */
+
+/* ============ 🎰 3릴 미니 슬롯머신 ============
+   기존 저장값과 완전히 분리된 ng_slot_v5 에만 통계를 저장한다.
+   첫 스핀 전에는 키를 만들지 않는다. */
+const SLOT_KEY = 'ng_slot_v5';
+
+let slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 };
+let slotBetTier = 'basic';
+let slotSpinning = false;
+let slotPending = null;
+let slotLast = null;
+let slotTickTimer = null;
+let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x — 대결 탭과 같이 저장하지 않는다 */
+let slotAuto = false;               /* 자동 스핀 켜짐 */
+let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만 */
+
+(function loadSlot() {
+  try {
+    const raw = localStorage.getItem(SLOT_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return;
+    for (const k of ['spins', 'wins', 'jackpots', 'netGems']) {
+      const v = Number(p[k]);
+      if (isFinite(v)) slotGame[k] = Math.floor(v);
+    }
+    slotGame.spins = Math.max(0, slotGame.spins);
+    slotGame.wins = Math.max(0, slotGame.wins);
+    slotGame.jackpots = Math.max(0, slotGame.jackpots);
+  } catch (e) { slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 }; }
+})();
+
+function saveSlot() {
+  try {
+    localStorage.setItem(SLOT_KEY, JSON.stringify({
+      spins: slotGame.spins,
+      wins: slotGame.wins,
+      jackpots: slotGame.jackpots,
+      netGems: slotGame.netGems
+    }));
+  } catch (e) {}
+}
+
+function slotBetTiers() {
+  const gps = calcEconomy().gps;
+  return SLOT_BETS.map(function (t) {
+    return { key: t.key, label: t.label, amount: Math.max(t.min, Math.round(gps * t.gps)) };
+  });
+}
+
+function slotBetAmount(key) {
+  const list = slotBetTiers();
+  for (const t of list) { if (t.key === key) return t.amount; }
+  return list[1].amount;
+}
+
+function slotRoll() {
+  let total = 0;
+  for (const s of SLOT_SYMBOLS) total += s.weight;
+  let r = Math.random() * total;
+  for (const s of SLOT_SYMBOLS) {
+    r -= s.weight;
+    if (r < 0) return s.id;
+  }
+  return SLOT_SYMBOLS[0].id;
+}
+
+/* 🎰 3릴 실제 확률 (가중치에서 바로 계산) — 3개 일치 / 2개 일치 / 꽝 */
+function slotTripleProbs() {
+  let W = 0;
+  for (const s of SLOT_SYMBOLS) W += s.weight;
+  let triple = 0, pair = 0;
+  for (const s of SLOT_SYMBOLS) {
+    const p = s.weight / W;
+    triple += p * p * p;
+    pair += 3 * p * p * (1 - p);
+  }
+  return { triple: triple, pair: pair, miss: Math.max(0, 1 - triple - pair) };
+}
+
+/* 3개 일치 기호 뽑기 — 자연 잭팟과 같은 비중(w³)으로 고른다 */
+function slotRollTriple() {
+  let W = 0;
+  for (const s of SLOT_SYMBOLS) W += s.weight;
+  let total = 0;
+  for (const s of SLOT_SYMBOLS) total += Math.pow(s.weight / W, 3);
+  let r = Math.random() * total;
+  for (const s of SLOT_SYMBOLS) {
+    r -= Math.pow(s.weight / W, 3);
+    if (r < 0) return s.id;
+  }
+  return SLOT_SYMBOLS[SLOT_SYMBOLS.length - 1].id;
+}
+
+/* 🎰 3릴 결과 — 🛒 환생 상점 '🎰 슬롯 잭팟률 상향'이 있으면
+   3개 일치 확률을 정확히 +0.2%p × Lv 만큼 올린다.
+   · 차감은 '꽝'에서만 한다 → 2개 일치 확률과 전체 합(100%)이 그대로여서
+     배당 기대값이 어긋나지 않고, 이미 나온 2개 일치·잭팟은 건드리지 않는다.
+   · 꽝이 나온 판만 대상으로 (상향폭 ÷ 꽝 확률) 만큼 다시 굴려 잭팟으로 바꾼다. */
+function slotRollReels() {
+  const r0 = slotRoll(), r1 = slotRoll(), r2 = slotRoll();
+  const reels = [r0, r1, r2];
+  const boost = pshopJackpotBoost();
+  if (boost <= 0) return reels;
+  if (r0 === r1 || r1 === r2 || r0 === r2) return reels;   /* 이미 잭팟 또는 2개 일치 */
+  const miss = slotTripleProbs().miss;
+  if (miss <= 0) return reels;
+  const q = Math.min(1, boost / miss);
+  if (Math.random() >= q) return reels;
+  const id = slotRollTriple();
+  return [id, id, id];
+}
+
+/* 정산 규칙: 3개 일치(잭팟) / 2개 일치 / 꽝 */
+function slotOutcome(reels, bet) {
+  const b = Math.max(0, Math.floor(Number(bet) || 0));
+  const s0 = reels[0], s1 = reels[1], s2 = reels[2];
+  const triple = !!SLOT_BY_ID[s0] && s0 === s1 && s1 === s2;
+  let kind = 'miss', mult = 0, chicken = 0;
+  if (triple) {
+    kind = 'jackpot';
+    mult = SLOT_TRIPLE[s0] || 0;
+    chicken = SLOT_TRIPLE_CHICKEN[s0] || 0;
+  } else if (s0 === s1 || s1 === s2 || s0 === s2) {
+    kind = 'pair';
+    mult = SLOT_PAIR_MULT;
+  }
+  const win = Math.round(b * mult);
+  return { kind: kind, mult: mult, bet: b, win: win, chicken: chicken, net: win - b };
+}
+
+function slotWinFlags(reels) {
+  const s0 = reels[0], s1 = reels[1], s2 = reels[2];
+  if (s0 === s1 && s1 === s2) return [true, true, true];
+  return [s0 === s1 || s0 === s2, s0 === s1 || s1 === s2, s0 === s2 || s1 === s2];
+}
+
+/* 정산: 배당금·치킨 지급 + 누적 통계 저장 */
+function slotSettle(reels, bet) {
+  const r = slotOutcome(reels, bet);
+  state.gems += r.win;
+  if (r.chicken > 0) state.chicken += r.chicken;
+  slotGame.spins += 1;
+  if (r.win > 0) slotGame.wins += 1;
+  if (r.kind === 'jackpot') slotGame.jackpots += 1;
+  slotGame.netGems += r.net;
+  saveSlot();
+  saveAll();
+  return r;
+}
+
+/* 결과 문구(slotResultText)는 화면 쪽(ui.js)에만 있다 — 여기 있던 같은 함수는
+   ui.js 가 다시 정의해 덮어쓰던 죽은 사본이라 2026-12-16 점검에서 지웠다. */
+
+/* ============ 🔁 자동 스핀 ============
+   플래그 slotAuto 와 타이머 slotAutoTimer 하나로만 돌아간다.
+   예약 전에는 항상 기존 타이머를 지우므로 중복 실행이 없다.
+   가챠 탭이 보이지 않거나 앱이 가려지면 예약을 버리고(숨은 채로 회전 금지),
+   돌아오면 이어서 회전한다. */
+function slotAutoAble() {
+  return document.visibilityState !== 'hidden' && appTab === 'gacha';
+}
+
+function slotAutoClear() {
+  if (slotAutoTimer) { clearTimeout(slotAutoTimer); slotAutoTimer = null; }
+}
+
+function slotAutoOff(reason) {
+  const was = slotAuto;
+  slotAuto = false;
+  slotAutoClear();
+  updateSlotButtons();
+  if (was && reason === 'shortage') toast('🍔 햄버거가 부족해 자동 스핀을 멈췄어요');
+}
+
+function slotAutoSync(delay) {
+  slotAutoClear();
+  if (!slotAuto) return;
+  if (slotSpinning || !slotAutoAble()) return;
+  if (state.gems < slotBetAmount(slotBetTier)) { slotAutoOff('shortage'); return; }
+  const gap = (typeof delay === 'number') ? Math.max(0, delay) : Math.round(SLOT_AUTO_GAP / slotSpeed);
+  slotAutoTimer = setTimeout(function () {
+    slotAutoTimer = null;
+    if (!slotAuto || slotSpinning || !slotAutoAble()) return;
+    if (state.gems < slotBetAmount(slotBetTier)) { slotAutoOff('shortage'); return; }
+    slotSpin();
+  }, gap);
+}
+
+/* 🎰 배속: 1 → 2 → 3 → 1 순환. 회전 중에 눌러도 예약된 릴 정지는 그대로 두고,
+   대기 중인 자동 스핀 간격만 새 배속으로 다시 잡는다(예약은 항상 하나). */
+function slotSpeedLabel() {
+  return slotSpeed === 1 ? '▶ x1' : slotSpeed === 2 ? '▶▶ x2' : '▶▶▶ x3';
+}
+
+function slotCycleSpeed() {
+  slotSpeed = slotSpeed === 3 ? 1 : slotSpeed + 1;
+  const btn = document.getElementById('slotSpeedBtn');
+  if (btn) btn.textContent = slotSpeedLabel();
+  if (slotAuto && !slotSpinning) slotAutoSync();
+}
+
+function slotAutoToggle() {
+  if (slotAuto) { slotAutoOff(); return; }
+  slotAuto = true;
+  slotAutoSync(0);
+  updateSlotButtons();
+}
+
+/* 앱이 가려지거나 닫힐 때: 회전 중이면 즉시 정산하고 자동 스핀 예약은 버린다 */
+function slotOnSuspend() {
+  if (slotPending) slotFinish();
+  slotAutoClear();
+}
+
+function slotOnResume() {
+  if (slotAuto) slotAutoSync();
+}
+
+/* ================= 🏆 업적 — 조건 판정 · 수령 ================= */
+
+/* ---------- 🏆 업적 ---------- */
+function achTotalPulls() {
+  let n = 0;
+  for (const k of MACHINE_ORDER) n += state.pulls[k] || 0;
+  return n;
+}
+
+function achStarCount(min) {
+  let n = 0;
+  for (const it of ITEMS) {
+    if ((owned[it.id] || 0) >= min) n++;
+  }
+  return n;
+}
+
+function achClearedStages() {
+  let n = pve.maxCleared || 0;
+  for (const s of pve.cleared) {
+    if (typeof s === 'number' && s > n) n = s;
+  }
+  return n;
+}
+
+function achMaxTier() {
+  let t = 0;
+  for (const it of ITEMS) {
+    if ((owned[it.id] || 0) > 0 && it.rank > t) t = it.rank;
+  }
+  return t;
+}
+
+function achRelicKinds() {
+  let n = 0;
+  for (const rid of RELIC_IDS) {
+    if (relicLv(rid) > 0) n++;
+  }
+  return n;
+}
+
+/* 유물 레벨 합계 · 단일 최고 레벨 — 등급 승급분(등급당 +10레벨)까지 합산해 승급해도 줄지 않는다 */
+function achRelicLvSum() {
+  let n = 0;
+  for (const rid of RELIC_IDS) n += relicTotalLvOf(rid);
+  return n;
+}
+
+function achRelicMaxLv() {
+  let m = 0;
+  for (const rid of RELIC_IDS) m = Math.max(m, relicTotalLvOf(rid));
+  return m;
+}
+
+/* 보유 카드의 ★ 총합 */
+function achTotalStars() {
+  let n = 0;
+  for (const it of ITEMS) n += Math.floor(owned[it.id] || 0);
+  return n;
+}
+
+function achValue(a) {
+  if (a.metric === 'pulls') return achTotalPulls();
+  if (a.metric === 'statPulls') return state.statPulls || 0;
+  if (a.metric === 'kinds') return ownedCardCount();
+  if (a.metric === 'star5') return achStarCount(5);
+  if (a.metric === 'star10') return achStarCount(10);
+  if (a.metric === 'star20') return achStarCount(20);
+  if (a.metric === 'star30') return achStarCount(30);
+  if (a.metric === 'star50') return achStarCount(50);
+  if (a.metric === 'relicKinds') return achRelicKinds();
+  if (a.metric === 'prestiges') return prestige.count || 0;
+  if (a.metric === 'stages') return achClearedStages();
+  if (a.metric === 'tier') return achMaxTier();
+  if (a.metric === 'slotSpins') return slotGame.spins || 0;
+  if (a.metric === 'slotJackpots') return slotGame.jackpots || 0;
+  if (a.metric === 'wins') return pve.wins || 0;
+  if (a.metric === 'relicLvSum') return achRelicLvSum();
+  if (a.metric === 'relicMaxLv') return achRelicMaxLv();
+  if (a.metric === 'boostLv') return state.boostLv || 0;
+  if (a.metric === 'totalStars') return achTotalStars();
+  if (a.metric === 'gps') return calcEconomy().gps;
+  return 0;
+}
+
+function isAchClaimed(id) {
+  return ach.claimed.indexOf(id) >= 0;
+}
+
+function achReady(a) {
+  return !isAchClaimed(a.id) && achValue(a) >= a.target;
+}
+
+/* 수령 가능한 단계를 계열·단계 순서대로 (앞 단계부터 차례로 수령되도록) */
+function achReadyList() {
+  const out = [];
+  for (const g of ACH_CHAIN_ORDER) {
+    for (const a of ACH_CHAIN_STEPS[g]) {
+      if (achReady(a)) out.push(a);
+    }
+  }
+  return out;
+}
+
+/* 계열에서 지금 열린 단계 = 가장 앞선 미수령 단계 (모두 수령했으면 null) */
+function achChainOpen(group) {
+  const steps = ACH_CHAIN_STEPS[group] || [];
+  for (const a of steps) {
+    if (!isAchClaimed(a.id)) return a;
+  }
+  return null;
+}
+
+function saveAch() {
+  try { localStorage.setItem(ACH_KEY, JSON.stringify({ claimed: ach.claimed })); } catch (e) {}
+}
+
+/* 🏆 업적 보상은 지급형이 아니라 영구 배율 — 수령 기록(ach.claimed)만 쌓고 배율은 그 합으로 매번 계산한다 */
+function achPctNum(v) {
+  return String(+(Number(v) || 0).toFixed(1));
+}
+
+function achRewardText(a) {
+  const parts = [];
+  if (a.miningPct) parts.push('영구 채굴 +' + achPctNum(a.miningPct) + '%');
+  if (a.statPct) parts.push('영구 전투 +' + achPctNum(a.statPct) + '%');
+  return parts.join(' · ');
+}
+
+function claimAch(id) {
+  const a = ACH_BY_ID[id];
+  if (!a) return false;
+  if (isAchClaimed(a.id)) { toast('이미 수령한 업적이에요'); return false; }
+  if (achValue(a) < a.target) { toast('아직 조건을 채우지 못했어요'); return false; }
+
+  ach.claimed.push(a.id);
+  saveAch();
+  playTone(880, 0.16, 'triangle', 0.1);
+  spawnParticles(['#d8b06a', '#e4d2a6', '#ffffff'], 40);
+  toast('🏆 ' + a.title + ' · ' + achRewardText(a));
+  renderAll();
+  return true;
+}
+
+function claimAllAch() {
+  const list = achReadyList();
+  if (!list.length) { toast('수령할 업적 보상이 없어요'); return; }
+
+  let mp = 0;
+  let sp = 0;
+  for (const a of list) {
+    ach.claimed.push(a.id);
+    mp += a.miningPct || 0;
+    sp += a.statPct || 0;
+  }
+  saveAch();
+
+  const parts = [];
+  if (mp) parts.push('영구 채굴 +' + achPctNum(mp) + '%');
+  if (sp) parts.push('영구 전투 +' + achPctNum(sp) + '%');
+  playTone(988, 0.28, 'sine', 0.14);
+  flashScreen();
+  spawnParticles(['#d8b06a', '#e4d2a6', '#d4d4d8', '#ffffff'], 110);
+  toast('🏆 업적 ' + list.length + '개 수령 · ' + parts.join(' · '));
+  renderAll();
+}
+
+/* ================= ⚔️ 전투 — 편성 · 판정 · 유물 발동 · 연속 도전 ================= */
+
+/* 덱 슬롯 번호 → 그 자리에 선 카드 (없거나 미보유면 null) */
+function deckSlotItem(i) {
+  const id = pve.deck[i];
+  if (!id) return null;
+  const it = ITEMS.find(function (x) { return x.id === id; });
+  if (!it || (owned[it.id] || 0) <= 0) return null;
+  return it;
+}
+
+function makeFighter(item, side, idx) {
+  /* 🏺 유물 도감 전투 보너스(HP·ATK)는 아군에게만, 적 카드는 기본 스탯 그대로 */
+  const st = side === 'mine' ? cardCombatStats(item) : cardStats(item);
+  /* 💫 환생 영구 스탯 배율은 아군에게만 적용 */
+  const pm = side === 'mine' ? prestigeStatMult() : 1;
+  /* 🏆 업적 영구 전투 배율도 아군에게만 */
+  const am = side === 'mine' ? achStatMult() : 1;
+  const hp = Math.max(1, Math.round(st.hp * pm * am));
+  const atk = Math.max(1, Math.round(st.atk * pm * am));
+  return {
+    id: item.id, name: item.name, icon: item.icon, rank: item.rank,
+    lv: st.lv, hp: hp, maxHp: hp, atk: atk,
+    shield: 0, shieldUsed: false, reviveUsed: 0,
+    alive: true, side: side, idx: idx
+  };
+}
+
+function buildEnemyFighters(stageDef) {
+  const out = [];
+  let seed = ((stageDef.stage * 2654435761) ^ 0x9e3779b9) >>> 0;
+  const nextRand = function () {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed;
+  };
+  const usedPool = [];
+  const usedAdj = [];
+  for (let i = 0; i < stageDef.count; i++) {
+    const bossLast = stageDef.boss && i === stageDef.count - 1;
+    const mul = bossLast ? 1.2 : 1;
+    const hp = Math.round(TIER_HP[stageDef.tier] * stageDef.scale * (0.92 + i * 0.04) * mul);
+    const atk = Math.round(TIER_ATK[stageDef.tier] * stageDef.scale * (0.86 + i * 0.04) * mul);
+    let adjIdx = nextRand() % ENEMY_ADJ.length;
+    while (usedAdj.indexOf(adjIdx) >= 0) adjIdx = (adjIdx + 1) % ENEMY_ADJ.length;
+    usedAdj.push(adjIdx);
+    let poolIdx = nextRand() % ENEMY_POOL.length;
+    while (usedPool.indexOf(poolIdx) >= 0) poolIdx = (poolIdx + 1) % ENEMY_POOL.length;
+    usedPool.push(poolIdx);
+    const picked = ENEMY_POOL[poolIdx];
+    out.push({
+      id: 'en_' + i,
+      name: ENEMY_ADJ[adjIdx] + ' ' + picked[0] + (bossLast ? ' 👑' : ''),
+      icon: picked[1],
+      rank: stageDef.tier,
+      lv: 0,
+      hp: hp, maxHp: hp, atk: atk,
+      shield: 0, shieldUsed: false,
+      alive: true, side: 'foe', idx: i
+    });
+  }
+  return out;
+}
+
+/* ============ 전투 ============ */
+/* 연출 템포 — 답답하지 않게, 다만 타격이 읽힐 만큼만 */
+const BATTLE_OPEN_MS = 430;    /* 전투 개시 → 1턴 */
+const BATTLE_TURN_MS = 360;    /* 아군 공격 → 적 공격 */
+const BATTLE_ROUND_MS = 450;   /* 한 라운드 → 다음 라운드 */
+const AUTO_NEXT_MS = 880;      /* 연속 도전: 승리 → 다음 스테이지 */
+let battleAutoFillNote = null; /* 연속 도전 중 새 유물 칸이 채워졌을 때, 다음 전투가 시작될 때 알릴 문구 */
+
+function bHasRelic(id) { return !!(battle && battle.relics && battle.relics.indexOf(id) >= 0); }
+function bRelicLv(id) { return (battle && battle.relicMeta && battle.relicMeta[id]) ? battle.relicMeta[id].lv : 0; }
+function bRelicGrade(id) { return (battle && battle.relicMeta && battle.relicMeta[id]) ? battle.relicMeta[id].grade : 1; }
+
+/* 장착 유물의 지금 레벨·등급 수치 (신규 10종이 여러 수치를 쓰므로 짧게) */
+function bRelicVal(id, stat) {
+  const def = RELIC_BY_ID[id];
+  if (!def || typeof def[stat] !== 'function') return 0;
+  return def[stat](bRelicLv(id), bRelicGrade(id));
+}
+
+/* 🔥 꺼지지 않는 불꽃 : 5턴부터 아군이 가하는 모든 피해 배율 (공격·유물 피해 공통) */
+function allyDmgMult() {
+  if (bHasRelic('torch') && battle && battle.round >= TORCH_FROM_TURN) return 1 + bRelicVal('torch', 'pct');
+  return 1;
+}
+
+/* 아군 ATK 다시 계산 — 기준 ATK × (종 중첩) × (계승석 중첩) × (혼돈 이번 턴 증폭).
+   종·계승석·혼돈이 서로 덮어쓰지 않도록 한 곳에서만 ATK 를 만든다. */
+function recalcAllyAtk(f) {
+  if (!f) return;
+  const base = (f.baseAtk != null) ? f.baseAtk : f.atk;
+  let mult = 1;
+  if (bHasRelic('horn')) mult *= 1 + bRelicVal('horn', 'pct') * (battle.hornStacks || 0);
+  if (bHasRelic('heirloom')) mult *= 1 + bRelicVal('heirloom', 'pct') * (f.heirloomStacks || 0);
+  mult *= (f.chaosMult || 1);
+  f.atk = Math.max(1, Math.round(base * mult));
+  syncFighterDom(f);
+}
+
+function startBattle() {
+  if (battle && battle.running) return;
+
+  const cards = deckItems();
+  if (!cards.length) {
+    toast('먼저 가챠로 카드를 뽑고 덱을 편성해 주세요');
+    return;
+  }
+
+  const st = getStage(pve.stage);
+  const eqIds = equippedRelicIds();
+  const relicMeta = {};
+  for (const eqId of eqIds) {
+    relicMeta[eqId] = { lv: relicLv(eqId), grade: relicGradeOf(eqId) };
+  }
+  battle = {
+    my: cards.map(function (c, i) { return makeFighter(c, 'mine', i); }),
+    en: buildEnemyFighters(st),
+    round: 1,
+    running: true,
+    timer: null,
+    speed: battleSpeed,
+    relic: eqIds[0] || null,
+    relics: eqIds,
+    relicMeta: relicMeta,
+    relicLv: eqIds[0] ? relicLv(eqIds[0]) : 0,
+    relicGrade: eqIds[0] ? relicGradeOf(eqIds[0]) : 1,
+    frozenPct: 0,
+    hornStacks: 0,
+    torchOn: false
+  };
+
+  /* 👑 황제 왕관 : 전투 시작 시 아군 덱 전체 HP·ATK 증가 */
+  if (bHasRelic('crown')) relicCrown();
+
+  /* 🏹 돌격 화살 : 전투 시작 시 1번(선봉) 카드의 HP·ATK 집중 증가 (기준 ATK 를 잡기 전에) */
+  const bannerPct = bHasRelic('banner') ? relicBanner() : 0;
+
+  /* 🔔 황금 진군종 : 중첩 상승의 기준이 되는 전투 시작 ATK (왕관 배율이 붙은 뒤 값) */
+  for (const f of battle.my) f.baseAtk = f.atk;
+
+  /* 🔰 수호 엠블럼 : 전투 시작 시 아군 전원 보호막 */
+  const aegisPct = bHasRelic('aegis') ? relicAegis() : 0;
+
+  saveAll();
+  renderBattle();
+
+  const log = document.getElementById('battleLog');
+  log.innerHTML = '';
+  logLine('⚔️ STAGE ' + st.stage + ' 전투 개시!');
+  logLine('🔷 출전: ' + cards.map(function (c) { return c.name; }).join(', '));
+  for (const eqId of eqIds) {
+    const def = RELIC_BY_ID[eqId];
+    logLine('🏺 ' + def.icon + ' ' + def.name + ' [' + relicGradeName(eqId) + '] ' + relicLvText(eqId) + ' 장착');
+  }
+  if (bHasRelic('crown')) {
+    logLine('👑 황제 왕관 → 아군 HP·ATK +' +
+      pctText(RELIC_BY_ID.crown.pct(bRelicLv('crown'), bRelicGrade('crown'))));
+    relicPulse('crown', '아군 HP·ATK +' + pctText(RELIC_BY_ID.crown.pct(bRelicLv('crown'), bRelicGrade('crown'))));
+    for (const f of battle.my) goldPulse(f);
+  }
+  if (bHasRelic('banner')) {
+    const van = battle.my[0];
+    logLine('🏹 돌격 화살 → ' + (van ? van.name : '선봉') + ' HP·ATK +' + pctText(bannerPct));
+    relicPulse('banner', '선봉 HP·ATK +' + pctText(bannerPct));
+    if (van) goldPulse(van);
+  }
+  if (bHasRelic('aegis')) {
+    logLine('🔰 수호 엠블럼 → 아군 전원 보호막 ' + pctText(aegisPct) + ' 부여');
+    relicPulse('aegis', '아군 보호막 ' + pctText(aegisPct));
+    playTone(720, 0.1, 'sine', 0.05);
+  }
+  playTone(440, 0.08, 'triangle', 0.06);
+
+  /* ⚡ 번개 오브 : 전투 시작 시 적 전체 포격 */
+  if (bHasRelic('lightning')) {
+    relicLightning();
+    if (checkBattleEnd()) return;
+  }
+
+  battle.timer = setTimeout(stepBattle, BATTLE_OPEN_MS / battle.speed);
+}
+
+function stepBattle() {
+  if (!battle || !battle.running) return;
+
+  /* 🐍 맹독 살무사 : 턴 시작마다 독 지속 피해 */
+  if (bHasRelic('venom')) {
+    relicVenomTick();
+    if (checkBattleEnd()) return;
+  }
+
+  /* ❄️ 서리 눈꽃 : 3턴마다 냉기 */
+  if (bHasRelic('hourglass') && battle.round % HOURGLASS_EVERY === 0) {
+    relicHourglass();
+    if (checkBattleEnd()) return;
+  }
+
+  /* ☄️ 유성 조각 : 4턴마다 적 전체 유성 */
+  if (bHasRelic('meteor') && battle.round % METEOR_EVERY === 0) {
+    relicMeteor();
+    if (checkBattleEnd()) return;
+  }
+
+  /* 🔥 꺼지지 않는 불꽃 : 5턴 진입을 한 번만 알린다 */
+  if (bHasRelic('torch') && !battle.torchOn && battle.round >= TORCH_FROM_TURN) {
+    battle.torchOn = true;
+    logLine('🔥 꺼지지 않는 불꽃 → ' + TORCH_FROM_TURN + '턴부터 아군 전원 피해 +' +
+      pctText(bRelicVal('torch', 'pct')));
+    relicPulse('torch', '아군 피해 +' + pctText(bRelicVal('torch', 'pct')));
+  }
+
+  /* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 ATK 증폭 */
+  if (bHasRelic('chaos')) relicChaosTick();
+
+  /* 🔔 황금 진군종 : 매 턴 아군 ATK 누적 상승 */
+  if (bHasRelic('horn')) relicHornTick();
+
+  attackOnce('mine');
+  if (checkBattleEnd()) return;
+
+  battle.timer = setTimeout(function () {
+    if (!battle || !battle.running) return;
+    attackOnce('foe');
+    if (checkBattleEnd()) return;
+    /* 🌿 푸른 치유초 : 턴 종료 시 아군 전원 회복 */
+    if (bHasRelic('regen')) relicRegenTick();
+    /* 🕯️ 희망 촛불 : 턴 종료 시 확률로 아군 전원 추가 회복 */
+    if (bHasRelic('lantern')) relicLanternTick();
+    /* 🧪 혼돈 시약 : 이번 턴 증폭은 턴이 끝나면 풀린다 */
+    if (bHasRelic('chaos')) relicChaosClear();
+    battle.round += 1;
+    const rt = document.getElementById('roundText');
+    if (rt) rt.textContent = 'ROUND ' + battle.round;
+    battle.timer = setTimeout(stepBattle, BATTLE_ROUND_MS / battle.speed);
+  }, BATTLE_TURN_MS / battle.speed);
+}
+
+function markDead(f, bySide, freq) {
+  if (!f || f.hp > 0 || !f.alive) return false;
+
+  /* 🌟 소생하는 별 : 아군 카드가 쓰러질 때마다 등급별 최대 횟수까지 (일반·고급 1 · 희귀·영웅 2 · 전설 3회) */
+  if (f.side === 'mine' && battle && bHasRelic('phoenix')) {
+    const maxRev = RELIC_BY_ID.phoenix.revives(bRelicLv('phoenix'), bRelicGrade('phoenix'));
+    const used = f.reviveUsed || 0;
+    if (used < maxRev) {
+      f.reviveUsed = used + 1;
+      const pct = RELIC_BY_ID.phoenix.pct(bRelicLv('phoenix'), bRelicGrade('phoenix'));
+      f.hp = Math.max(1, Math.round(f.maxHp * pct));
+      f.alive = true;
+      const revTxt = '(' + f.reviveUsed + '/' + maxRev + '회)';
+      const rel = fighterDom(f);
+      if (rel) rel.classList.remove('dead');
+      syncFighterDom(f);
+      spawnFloat(f, '🌟 +' + fmt(f.hp), 'heal');
+      relicPulse('phoenix', '최대 HP ' + Math.round(pct * 100) + '% 부활 ' + revTxt);
+      goldPulse(f);
+      logLine('🌟 소생하는 별 → ' + f.name + ' 최대 HP ' + Math.round(pct * 100) + '% 부활 ' + revTxt);
+      playTone(980, 0.14, 'sine', 0.06);
+      return false;
+    }
+  }
+
+  f.alive = false;
+  const el = fighterDom(f);
+  if (el) el.classList.add('dead');
+  logLine('💀 ' + f.name + ' 쓰러졌다!');
+  spawnParticles(bySide === 'mine' ? ['#d8b06a', '#ffffff', '#c2686b'] : ['#d4d4d8', '#b4a8d0'], 24);
+  playTone(freq || 620, 0.08, 'square', 0.05);
+
+  /* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP의 N% 폭발 */
+  if (f.side === 'mine' && battle && bHasRelic('ember')) relicEmber(f);
+  /* 💠 영혼 계승석 : 쓰러진 카드 대신 남은 아군 전원 ATK 증가 */
+  if (f.side === 'mine' && battle && bHasRelic('heirloom')) relicHeirloom(f);
+  return true;
+}
+
+/* ⚡ 번개 오브 : 전투 시작 시 적 전체에게 덱 총 ATK의 N% */
+function relicLightning() {
+  if (!battle) return;
+  const totalAtk = battle.my.reduce(function (s, f) { return s + f.atk; }, 0);
+  const pct = RELIC_BY_ID.lightning.pct(bRelicLv('lightning'), bRelicGrade('lightning'));
+  const dmg = Math.max(1, Math.round(totalAtk * pct * allyDmgMult()));
+  const targets = battle.en.filter(function (f) { return f.alive; });
+  if (!targets.length) return;
+  relicPulse('lightning', '적 전체 ' + fmt(dmg));
+  for (const target of targets) {
+    target.hp = Math.max(0, target.hp - dmg);
+    syncFighterDom(target);
+    spawnFloat(target, '⚡ -' + fmt(dmg), 'relic');
+    goldPulse(target);
+  }
+  logLine('⚡ 번개 오브 → 적 전체 ' + fmt(dmg) + ' 번개 피해');
+  playTone(1180, 0.1, 'square', 0.06);
+  arenaKick();
+  for (const target of targets) markDead(target, 'mine', 980);
+}
+
+/* ❄️ 서리 눈꽃 : 3턴마다 냉기 피해 + 적 다음 공격 감소 */
+function relicHourglass() {
+  if (!battle) return;
+  const totalAtk = battle.my.reduce(function (s, f) { return s + f.atk; }, 0);
+  const dmg = Math.max(1, Math.round(totalAtk * RELIC_BY_ID.hourglass.pct(bRelicLv('hourglass'), bRelicGrade('hourglass')) * allyDmgMult()));
+  const freezePct = RELIC_BY_ID.hourglass.freeze(bRelicLv('hourglass'), bRelicGrade('hourglass'));
+  const target = battle.en.find(function (f) { return f.alive; });
+  if (!target) return;
+  target.hp = Math.max(0, target.hp - dmg);
+  battle.frozenPct = freezePct;
+  syncFighterDom(target);
+  spawnFloat(target, '❄️ -' + fmt(dmg), 'frost');
+  relicPulse('hourglass', fmt(dmg) + ' 냉기');
+  goldPulse(target);
+  logLine('❄️ 서리 눈꽃 → ' + target.name + ' ' + fmt(dmg) + ' 냉기 · 적 다음 공격 -' +
+    Math.round(freezePct * 100) + '%');
+  playTone(520, 0.12, 'sine', 0.05);
+  markDead(target, 'mine', 760);
+}
+
+/* 👑 황제 왕관 : 전투 시작 시 아군 덱 전체 HP·ATK 증가 */
+function relicCrown() {
+  if (!battle) return 0;
+  const pct = RELIC_BY_ID.crown.pct(bRelicLv('crown'), bRelicGrade('crown'));
+  for (const f of battle.my) {
+    const maxHp = Math.max(1, Math.round(f.maxHp * (1 + pct)));
+    f.maxHp = maxHp;
+    f.hp = maxHp;
+    f.atk = Math.max(1, Math.round(f.atk * (1 + pct)));
+  }
+  return pct;
+}
+
+/* 🏹 돌격 화살 : 전투 시작 시 1번(선봉) 카드의 HP·ATK 집중 증가 */
+function relicBanner() {
+  if (!battle) return 0;
+  const van = battle.my.find(function (f) { return f.alive; });
+  if (!van) return 0;
+  const pct = RELIC_BY_ID.banner.pct(bRelicLv('banner'), bRelicGrade('banner'));
+  van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
+  van.hp = van.maxHp;
+  van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+  syncFighterDom(van);
+  spawnFloat(van, '🏹 HP·ATK +' + pctText(pct), 'relic');
+  return pct;
+}
+
+/* 보호막 → HP 순으로 피해 적용 (신규 유물 공통) */
+function relicDeal(target, amount) {
+  if (!target) return 0;
+  const abs = Math.min(target.shield || 0, amount);
+  if (abs > 0) target.shield = (target.shield || 0) - abs;
+  const hpDmg = amount - abs;
+  target.hp = Math.max(0, target.hp - hpDmg);
+  return hpDmg;
+}
+
+/* 🔰 수호 엠블럼 : 전투 시작 시 아군 전원에게 최대 HP의 N% 보호막 */
+function relicAegis() {
+  if (!battle) return 0;
+  const pct = RELIC_BY_ID.aegis.pct(bRelicLv('aegis'), bRelicGrade('aegis'));
+  for (const f of battle.my) {
+    const amt = Math.max(1, Math.round(f.maxHp * pct));
+    f.shield = (f.shield || 0) + amt;
+    syncFighterDom(f);
+    spawnFloat(f, '🔰 +' + fmt(amt), 'shield');
+  }
+  return pct;
+}
+
+/* ☄️ 유성 조각 : 4턴마다 적 전체에게 덱 총 ATK의 N% */
+function relicMeteor() {
+  if (!battle) return 0;
+  const totalAtk = battle.my.reduce(function (s, f) { return s + f.atk; }, 0);
+  const pct = RELIC_BY_ID.meteor.pct(bRelicLv('meteor'), bRelicGrade('meteor'));
+  const dmg = Math.max(1, Math.round(totalAtk * pct * allyDmgMult()));
+  const targets = battle.en.filter(function (f) { return f.alive; });
+  if (!targets.length) return 0;
+  relicPulse('meteor', '적 전체 ' + fmt(dmg));
+  for (const target of targets) {
+    relicDeal(target, dmg);
+    syncFighterDom(target);
+    spawnFloat(target, '☄️ -' + fmt(dmg), 'relic');
+    goldPulse(target);
+  }
+  logLine('☄️ 유성 조각 → 적 전체 ' + fmt(dmg) + ' 유성 피해');
+  playTone(880, 0.1, 'triangle', 0.05);
+  arenaKick();
+  for (const target of targets) markDead(target, 'mine', 860);
+  return dmg;
+}
+
+/* 🔔 황금 진군종 : 매 턴 아군 전원 ATK 누적 상승 (최대 5중첩) */
+function relicHornTick() {
+  if (!battle) return 0;
+  if ((battle.hornStacks || 0) >= HORN_MAX) return 0;
+  const pct = RELIC_BY_ID.horn.pct(bRelicLv('horn'), bRelicGrade('horn'));
+  battle.hornStacks = (battle.hornStacks || 0) + 1;
+  for (const f of battle.my) recalcAllyAtk(f);
+  relicPulse('horn', '아군 ATK +' + pctText(pct * battle.hornStacks) + ' (' + battle.hornStacks + '/' + HORN_MAX + ')');
+  logLine('🔔 황금 진군종 → 아군 ATK +' + pctText(pct) + ' · ' + battle.hornStacks + '/' + HORN_MAX +
+    '중첩 (합계 +' + pctText(pct * battle.hornStacks) + ')');
+  playTone(600, 0.08, 'triangle', 0.04);
+  return pct;
+}
+
+/* 🌿 푸른 치유초 : 매 턴 종료 시 살아 있는 아군 전원 회복 */
+function relicRegenTick() {
+  if (!battle) return 0;
+  const pct = RELIC_BY_ID.regen.pct(bRelicLv('regen'), bRelicGrade('regen'));
+  let healed = 0;
+  for (const f of battle.my) {
+    if (!f.alive || f.hp >= f.maxHp) continue;
+    const amt = Math.min(f.maxHp - f.hp, Math.max(1, Math.round(f.maxHp * pct)));
+    if (amt <= 0) continue;
+    f.hp += amt;
+    healed += amt;
+    syncFighterDom(f);
+    spawnFloat(f, '🌿 +' + fmt(amt), 'heal');
+  }
+  if (healed > 0) {
+    relicPulse('regen', '아군 +' + fmt(healed));
+    logLine('🌿 푸른 치유초 → 아군 전원 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ')');
+    playTone(660, 0.08, 'sine', 0.04);
+  }
+  return healed;
+}
+
+/* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP의 N% 폭발 */
+function relicEmber(f) {
+  if (!battle || !f) return 0;
+  const pct = RELIC_BY_ID.ember.pct(bRelicLv('ember'), bRelicGrade('ember'));
+  const dmg = Math.max(1, Math.round(f.maxHp * pct * allyDmgMult()));
+  const targets = battle.en.filter(function (t) { return t.alive; });
+  if (!targets.length) return 0;
+  relicPulse('ember', '폭발 ' + fmt(dmg));
+  for (const t of targets) {
+    relicDeal(t, dmg);
+    syncFighterDom(t);
+    spawnFloat(t, '💣 -' + fmt(dmg), 'relic');
+    goldPulse(t);
+  }
+  logLine('💣 시한 자폭탄 → ' + f.name + ' 폭발! 적 전체 ' + fmt(dmg) + ' 피해');
+  playTone(300, 0.12, 'sawtooth', 0.05);
+  for (const t of targets) markDead(t, 'mine', 720);
+  return dmg;
+}
+
+/* 🕯️ 희망 촛불 : 매 턴 종료 시 확률로 살아 있는 아군 전원 회복 */
+function relicLanternTick() {
+  if (!battle) return 0;
+  const chance = RELIC_BY_ID.lantern.chance(bRelicLv('lantern'), bRelicGrade('lantern'));
+  if (Math.random() >= chance) return 0;
+  const pct = RELIC_BY_ID.lantern.pct(bRelicLv('lantern'), bRelicGrade('lantern'));
+  let healed = 0;
+  let hit = 0;
+  for (const f of battle.my) {
+    if (!f.alive || f.hp >= f.maxHp) continue;
+    const amt = Math.min(f.maxHp - f.hp, Math.max(1, Math.round(f.maxHp * pct)));
+    if (amt <= 0) continue;
+    f.hp += amt;
+    healed += amt;
+    hit += 1;
+    syncFighterDom(f);
+    spawnFloat(f, '🕯️ +' + fmt(amt), 'heal');
+  }
+  relicPulse('lantern', '아군 +' + fmt(healed));
+  if (hit > 0) {
+    logLine('🕯️ 희망 촛불 → 아군 ' + hit + '명 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ')');
+  }
+  playTone(760, 0.09, 'sine', 0.04);
+  return healed;
+}
+
+/* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 전원 ATK 증폭 */
+function relicChaosTick() {
+  if (!battle) return 0;
+  const chance = RELIC_BY_ID.chaos.chance(bRelicLv('chaos'), bRelicGrade('chaos'));
+  if (Math.random() >= chance) return 0;
+  const pct = RELIC_BY_ID.chaos.pct(bRelicLv('chaos'), bRelicGrade('chaos'));
+  for (const f of battle.my) {
+    if (!f.alive) continue;
+    f.chaosMult = 1 + pct;
+    recalcAllyAtk(f);
+    spawnFloat(f, '🧪 ATK +' + pctText(pct), 'relic');
+  }
+  relicPulse('chaos', '이번 턴 ATK +' + pctText(pct));
+  logLine('🧪 혼돈 시약 → 이번 턴 아군 전원 ATK +' + pctText(pct));
+  playTone(560, 0.1, 'triangle', 0.05);
+  return pct;
+}
+
+/* 🧪 혼돈 시약 : 이번 턴 증폭 해제 */
+function relicChaosClear() {
+  if (!battle) return;
+  for (const f of battle.my) {
+    if (!f.chaosMult) continue;
+    f.chaosMult = 1;
+    recalcAllyAtk(f);
+  }
+}
+
+/* 💠 영혼 계승석 : 아군 카드가 쓰러질 때 살아 있는 아군 전원 ATK 증가 */
+function relicHeirloom(dead) {
+  if (!battle) return 0;
+  const pct = RELIC_BY_ID.heirloom.pct(bRelicLv('heirloom'), bRelicGrade('heirloom'));
+  let n = 0;
+  let capped = false;
+  for (const f of battle.my) {
+    if (!f.alive) continue;
+    const cur = f.heirloomStacks || 0;
+    if (cur >= HEIRLOOM_MAX) { capped = true; continue; }
+    f.heirloomStacks = cur + 1;
+    recalcAllyAtk(f);
+    spawnFloat(f, '💠 ATK +' + pctText(pct), 'relic');
+    goldPulse(f);
+    n += 1;
+  }
+  if (n > 0) {
+    relicPulse('heirloom', '아군 ATK +' + pctText(pct));
+    logLine('💠 영혼 계승석 → ' + (dead ? dead.name : '아군') + '의 의지! 살아 있는 아군 ' + n +
+      '명 ATK +' + pctText(pct) + (capped ? ' (최대 ' + HEIRLOOM_MAX + '중첩)' : ''));
+    playTone(820, 0.12, 'triangle', 0.05);
+  }
+  return n;
+}
+
+/* ⚙️ 가속 톱니바퀴 : 매 2턴마다 아군 선봉이 위력 N% 추가 공격 1회 */
+function relicClockwork() {
+  if (!battle) return 0;
+  const vanguard = battle.my.find(function (f) { return f.alive; });
+  const target = battle.en.find(function (f) { return f.alive; });
+  if (!vanguard || !target) return 0;
+  const pow = RELIC_BY_ID.clockwork.pow(bRelicLv('clockwork'), bRelicGrade('clockwork'));
+  const dmg = Math.max(1, Math.round(vanguard.atk * pow * (0.9 + Math.random() * 0.2) * allyDmgMult()));
+  const absorbed = Math.min(target.shield || 0, dmg);
+  relicDeal(target, dmg);
+  syncFighterDom(target);
+  spawnFloat(target, '⚙️ -' + fmt(dmg), 'relic');
+  relicPulse('clockwork', fmt(dmg) + ' 추가 공격');
+  goldPulse(target);
+  logLine('⚙️ 가속 톱니바퀴 → ' + vanguard.name + ' 추가 공격! ' + target.name + ' -' + fmt(dmg) +
+    (absorbed ? ' 🛡' + fmt(absorbed) + ' 흡수' : ''));
+  playTone(900, 0.08, 'square', 0.05);
+  markDead(target, 'mine', 900);
+  return dmg;
+}
+
+/* 🐍 맹독 살무사 : 턴 시작마다 중첩된 독 지속 피해 */
+function relicVenomTick() {
+  if (!battle) return;
+  const totalAtk = battle.my.reduce(function (s, f) { return s + f.atk; }, 0);
+  const pct = RELIC_BY_ID.venom.pct(bRelicLv('venom'), bRelicGrade('venom'));
+  let ticked = 0;
+  for (const f of battle.en) {
+    if (!f.alive || !((f.poison || 0) > 0)) continue;
+    const dmg = Math.max(1, Math.round(totalAtk * pct * f.poison));
+    f.hp = Math.max(0, f.hp - dmg);
+    syncFighterDom(f);
+    spawnFloat(f, '🐍 -' + fmt(dmg), 'frost');
+    logLine('🐍 맹독 살무사 → ' + f.name + ' 독 ' + f.poison + '중첩 · ' + fmt(dmg) + ' 지속 피해');
+    ticked++;
+    markDead(f, 'mine', 700);
+  }
+  if (ticked) playTone(420, 0.1, 'sawtooth', 0.04);
+}
+
+function attackOnce(side) {
+  if (!battle || !battle.running) return;
+  const atkList = side === 'mine' ? battle.my : battle.en;
+  const defList = side === 'mine' ? battle.en : battle.my;
+  const attacker = atkList.find(function (f) { return f.alive; });
+  const defender = defList.find(function (f) { return f.alive; });
+  if (!attacker || !defender) return;
+
+  const isMine = side === 'mine';
+
+  /* 🌀 신기루 소용돌이 : 아군 카드가 공격받을 때 확률로 그 공격을 완전히 회피 (피해 0) */
+  if (!isMine && bHasRelic('cloak') &&
+      Math.random() < RELIC_BY_ID.cloak.chance(bRelicLv('cloak'), bRelicGrade('cloak'))) {
+    const aEl = fighterDom(attacker);
+    if (aEl) {
+      aEl.classList.remove('attacking');
+      void aEl.offsetWidth;
+      aEl.classList.add('attacking');
+      setTimeout(function () { aEl.classList.remove('attacking'); }, 340);
+    }
+    spawnFloat(defender, '🌀 회피', 'relic');
+    relicPulse('cloak', '완전 회피');
+    logLine('🌀 신기루 소용돌이 → ' + defender.name + ' ' + attacker.name + '의 공격 완전 회피 (피해 0)');
+    playTone(1240, 0.07, 'sine', 0.04);
+    return;
+  }
+
+  /* 💫 아찔한 별빛 : 기절 중인 적은 이번 턴 행동 불가 */
+  if (!isMine && (attacker.stun || 0) > 0) {
+    attacker.stun -= 1;
+    syncFighterDom(attacker);
+    spawnFloat(attacker, '💫 기절', 'relic');
+    logLine('💫 ' + attacker.name + ' 기절 — 이번 턴 공격 불가');
+    playTone(320, 0.08, 'square', 0.04);
+    return;
+  }
+
+  /* 💥 광폭 일격 : 아군 공격 치명타 확률/배율 교체 */
+  const berserkOn = isMine && bHasRelic('berserk');
+  const critRate = berserkOn
+    ? RELIC_BY_ID.berserk.chance(bRelicLv('berserk'), bRelicGrade('berserk'))
+    : 0.15;
+  const critMult = berserkOn ? RELIC_BY_ID.berserk.mult(bRelicLv('berserk'), bRelicGrade('berserk')) : 1.8;
+  const crit = Math.random() < critRate;
+  let dmg = Math.max(1, Math.round(attacker.atk * (0.9 + Math.random() * 0.2) * (crit ? critMult : 1)));
+
+  let frozen = false;
+  if (!isMine && battle.frozenPct > 0) {
+    dmg = Math.max(1, Math.round(dmg * (1 - battle.frozenPct)));
+    battle.frozenPct = 0;
+    frozen = true;
+  }
+
+  /* 🎯 백발백중 과녁 : 확률 정밀 타격 — 그 공격의 피해 증가 */
+  let sniperHit = false;
+  if (isMine && bHasRelic('sniper') &&
+      Math.random() < RELIC_BY_ID.sniper.chance(bRelicLv('sniper'), bRelicGrade('sniper'))) {
+    dmg = Math.max(1, Math.round(dmg * (1 + RELIC_BY_ID.sniper.bonus(bRelicLv('sniper'), bRelicGrade('sniper')))));
+    sniperHit = true;
+  }
+
+  /* 🪓 처형자 도끼 : HP 50% 이하인 적을 공격할 때 피해 증가 */
+  let execHit = false;
+  if (isMine && bHasRelic('executioner') && defender.hp <= defender.maxHp * EXECUTION_HP) {
+    dmg = Math.max(1, Math.round(dmg * (1 + RELIC_BY_ID.executioner.pct(bRelicLv('executioner'), bRelicGrade('executioner')))));
+    execHit = true;
+  }
+
+  /* 🧱 난공불락 성벽 : 아군이 받는 모든 피해 고정 감소 */
+  let fortCut = false;
+  if (!isMine && bHasRelic('fortress')) {
+    dmg = Math.max(1, Math.round(dmg * (1 - RELIC_BY_ID.fortress.pct(bRelicLv('fortress'), bRelicGrade('fortress')))));
+    fortCut = true;
+  }
+
+  /* 🔥 꺼지지 않는 불꽃 : 5턴부터 아군이 가하는 피해 확정 증가 */
+  let torchHit = false;
+  if (isMine) {
+    const tMult = allyDmgMult();
+    if (tMult > 1) {
+      dmg = Math.max(1, Math.round(dmg * tMult));
+      torchHit = true;
+    }
+  }
+
+  /* 🧿 푸른 수호안 : 피격 시 확률로 피해 대폭 경감 (+ 아군 전원 소량 보호막) */
+  let eyeCut = 0;
+  if (!isMine && bHasRelic('eyeguard') &&
+      Math.random() < RELIC_BY_ID.eyeguard.chance(bRelicLv('eyeguard'), bRelicGrade('eyeguard'))) {
+    const red = RELIC_BY_ID.eyeguard.red(bRelicLv('eyeguard'), bRelicGrade('eyeguard'));
+    const before = dmg;
+    dmg = Math.max(1, Math.round(dmg * (1 - red)));
+    eyeCut = Math.max(0, before - dmg);
+  }
+
+  /* 🛡 보호막이 피해를 먼저 흡수 */
+  let absorbed = 0;
+  if ((defender.shield || 0) > 0) {
+    absorbed = Math.min(defender.shield, dmg);
+    defender.shield -= absorbed;
+  }
+  const hpDmg = dmg - absorbed;
+  defender.hp = Math.max(0, defender.hp - hpDmg);
+
+  const aEl = fighterDom(attacker);
+  if (aEl) {
+    aEl.classList.remove('attacking');
+    void aEl.offsetWidth;
+    aEl.classList.add('attacking');
+    setTimeout(function () { aEl.classList.remove('attacking'); }, 340);
+  }
+
+  syncFighterDom(defender);
+  hitFx(defender, crit);
+
+  spawnFloat(defender, '-' + fmt(dmg), crit ? 'crit' : (frozen ? 'frost' : ''));
+  if (absorbed) {
+    setTimeout(function () {
+      if (defender.alive || defender.hp >= 0) spawnFloat(defender, '🛡 ' + fmt(absorbed), 'shield');
+    }, 130);
+  }
+
+  logLine((isMine ? '🔷' : '🔺') + ' ' + attacker.name + ' → ' + defender.name +
+    (crit ? (berserkOn ? ' 💥치명타!' : ' 💥크리!') : '') +
+    (frozen ? ' ❄️빙결' : '') + (sniperHit ? ' 🎯정밀' : '') + (execHit ? ' 🪓처형' : '') +
+    (torchHit ? ' 🔥역전' : '') + (eyeCut > 0 ? ' 🧿경감' : '') +
+    (fortCut ? ' 🧱경감' : '') + ' -' + fmt(dmg) +
+    (absorbed ? ' 🛡' + fmt(absorbed) + ' 흡수' : ''));
+
+  /* 🧿 푸른 수호안 : 경감이 터지면 아군 전원에게 소량 보호막 */
+  if (eyeCut > 0) {
+    const sp = RELIC_BY_ID.eyeguard.shield(bRelicLv('eyeguard'), bRelicGrade('eyeguard'));
+    let shieldSum = 0;
+    for (const ally of battle.my) {
+      if (!ally.alive) continue;
+      const amt = Math.max(1, Math.round(ally.maxHp * sp));
+      ally.shield = (ally.shield || 0) + amt;
+      shieldSum += amt;
+      syncFighterDom(ally);
+      spawnFloat(ally, '🧿 +' + fmt(amt), 'shield');
+    }
+    relicPulse('eyeguard', '피해 -' + fmt(eyeCut) + ' · 보호막 +' + fmt(shieldSum));
+    logLine('🧿 푸른 수호안 → 피해 ' + fmt(eyeCut) + ' 경감 · 아군 전원 보호막 +' + fmt(shieldSum));
+    playTone(700, 0.1, 'sine', 0.05);
+  }
+
+  /* 💎 거울빛 보석 : 아군 피격 시 입은 피해의 N% 를 공격한 적에게 반사 */
+  if (!isMine && bHasRelic('mirror') && hpDmg > 0 && attacker.alive) {
+    const reflectPct = RELIC_BY_ID.mirror.pct(bRelicLv('mirror'), bRelicGrade('mirror'));
+    const reflect = Math.max(1, Math.round(hpDmg * reflectPct));
+    attacker.hp = Math.max(0, attacker.hp - reflect);
+    syncFighterDom(attacker);
+    spawnFloat(attacker, '💎 -' + fmt(reflect), 'relic');
+    relicPulse('mirror', fmt(reflect) + ' 반사');
+    goldPulse(attacker);
+    logLine('💎 거울빛 보석 → ' + attacker.name + ' ' + fmt(reflect) + ' 반사');
+    markDead(attacker, 'mine', 900);
+  }
+
+  /* 🛡 강철 방패 : 아군 카드 HP가 40% 이하로 처음 떨어질 때 (카드당 1회) */
+  if (!isMine && bHasRelic('shield') && defender.alive && defender.hp > 0 &&
+      !defender.shieldUsed && defender.hp <= defender.maxHp * SHIELD_TRIGGER) {
+    const amt = Math.max(1, Math.round(defender.maxHp * RELIC_BY_ID.shield.pct(bRelicLv('shield'), bRelicGrade('shield'))));
+    defender.shield = (defender.shield || 0) + amt;
+    defender.shieldUsed = true;
+    syncFighterDom(defender);
+    spawnFloat(defender, '🛡 +' + fmt(amt), 'shield');
+    relicPulse('shield', '+' + fmt(amt));
+    goldPulse(defender);
+    logLine('🛡️ 강철 방패 → ' + defender.name + ' 보호막 ' + fmt(amt));
+    playTone(640, 0.1, 'sine', 0.05);
+  }
+
+  /* 🩸 선혈 방울 : 아군이 가한 피해의 N% 만큼 자기 HP 회복 */
+  if (isMine && bHasRelic('grail') && attacker.alive) {
+    const healPct = RELIC_BY_ID.grail.pct(bRelicLv('grail'), bRelicGrade('grail'));
+    const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(dmg * healPct));
+    if (heal > 0) {
+      attacker.hp += heal;
+      syncFighterDom(attacker);
+      spawnFloat(attacker, '🩸 +' + fmt(heal), 'heal');
+      goldPulse(attacker);
+      logLine('🩸 선혈 방울 → ' + attacker.name + ' +' + fmt(heal));
+    }
+  }
+
+  /* 🐍 맹독 살무사 : 아군 공격 시 적에게 독 중첩 부여 */
+  if (isMine && bHasRelic('venom') && defender.alive) {
+    defender.poison = Math.min(VENOM_MAX, (defender.poison || 0) + 1);
+    syncFighterDom(defender);
+    logLine('🐍 맹독 살무사 → ' + defender.name + ' 독 ' + defender.poison + '중첩' +
+      (defender.poison >= VENOM_MAX ? ' (최대)' : ''));
+  }
+
+  /* 💫 아찔한 별빛 : 아군 공격 시 확률로 적 1턴 기절 */
+  if (isMine && bHasRelic('hammer') && defender.alive &&
+      Math.random() < RELIC_BY_ID.hammer.chance(bRelicLv('hammer'), bRelicGrade('hammer'))) {
+    defender.stun = 1;
+    syncFighterDom(defender);
+    spawnFloat(defender, '💫 기절', 'relic');
+    relicPulse('hammer', '1턴 기절');
+    logLine('💫 아찔한 별빛 → ' + defender.name + ' 1턴 기절');
+    playTone(720, 0.08, 'square', 0.04);
+  }
+
+  /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해 */
+  if (isMine && bHasRelic('scythe') && defender.alive &&
+      Math.random() < RELIC_BY_ID.scythe.chance(bRelicLv('scythe'), bRelicGrade('scythe'))) {
+    const cutPct = RELIC_BY_ID.scythe.pct(bRelicLv('scythe'), bRelicGrade('scythe'));
+    const cut = Math.max(1, Math.round(defender.hp * cutPct));
+    relicDeal(defender, cut);
+    syncFighterDom(defender);
+    spawnFloat(defender, '💀 -' + fmt(cut), 'relic');
+    relicPulse('scythe', '현재 HP ' + pctText(cutPct) + ' · ' + fmt(cut));
+    goldPulse(defender);
+    logLine('💀 절명 해골 → ' + defender.name + ' 현재 HP ' + pctText(cutPct) + ' 추가 피해 -' + fmt(cut));
+    playTone(240, 0.14, 'sawtooth', 0.06);
+    markDead(defender, 'mine', 860);
+  }
+
+  /* ⚔️ 연격 쌍검 : 확률로 같은 적(쓰러졌으면 다음 적)을 한 번 더 타격 */
+  if (isMine && bHasRelic('twinsword') &&
+      Math.random() < RELIC_BY_ID.twinsword.chance(bRelicLv('twinsword'), bRelicGrade('twinsword'))) {
+    const t2 = defender.alive ? defender : battle.en.find(function (f) { return f.alive; });
+    if (t2) {
+      const d2 = Math.max(1, Math.round(dmg * TWINSWORD_HIT));
+      relicDeal(t2, d2);
+      syncFighterDom(t2);
+      spawnFloat(t2, '⚔️ -' + fmt(d2), 'relic');
+      relicPulse('twinsword', fmt(d2) + ' 추가 타격');
+      goldPulse(t2);
+      logLine('⚔️ 연격 쌍검 → ' + attacker.name + ' 추가 타격! ' + t2.name + ' -' + fmt(d2));
+      playTone(960, 0.08, 'square', 0.05);
+      markDead(t2, 'mine', 880);
+    }
+  }
+
+  /* ✨ 도약 섬광 : 확률로 다른 적 1체에 그 피해의 N% 전이 */
+  if (isMine && bHasRelic('chainring') &&
+      Math.random() < RELIC_BY_ID.chainring.chance(bRelicLv('chainring'), bRelicGrade('chainring'))) {
+    let other = null;
+    for (const f of battle.en) {
+      if (!f.alive || f === defender) continue;
+      other = f;
+      break;
+    }
+    if (other) {
+      const cPct = RELIC_BY_ID.chainring.pct(bRelicLv('chainring'), bRelicGrade('chainring'));
+      const cDmg = Math.max(1, Math.round(dmg * cPct));
+      relicDeal(other, cDmg);
+      syncFighterDom(other);
+      spawnFloat(other, '✨ -' + fmt(cDmg), 'relic');
+      relicPulse('chainring', fmt(cDmg) + ' 전이');
+      goldPulse(other);
+      logLine('✨ 도약 섬광 → ' + other.name + ' ' + fmt(cDmg) + ' 전이 (피해의 ' + pctText(cPct) + ')');
+      playTone(1060, 0.07, 'triangle', 0.04);
+      markDead(other, 'mine', 900);
+    }
+  }
+
+  /* 🌪️ 몰아치는 돌풍 : 매 3턴마다 살아 있는 아군 전원이 연속 공격 1회 */
+  if (isMine && bHasRelic('gale') && battle.round % GALE_EVERY === 0) {
+    const galePow = RELIC_BY_ID.gale.pow(bRelicLv('gale'), bRelicGrade('gale'));
+    let galeHit = 0;
+    for (const ally of battle.my) {
+      if (!ally.alive) continue;
+      const galeTarget = battle.en.find(function (f) { return f.alive; });
+      if (!galeTarget) break;
+      const gDmg = Math.max(1, Math.round(ally.atk * galePow * (0.9 + Math.random() * 0.2) * allyDmgMult()));
+      const gAbs = Math.min(galeTarget.shield || 0, gDmg);
+      if (gAbs > 0) galeTarget.shield -= gAbs;
+      galeTarget.hp = Math.max(0, galeTarget.hp - (gDmg - gAbs));
+      syncFighterDom(galeTarget);
+      spawnFloat(galeTarget, '🌪️ -' + fmt(gDmg), 'relic');
+      goldPulse(galeTarget);
+      logLine('🌪️ 몰아치는 돌풍 → ' + ally.name + ' 연속 공격! ' + galeTarget.name + ' -' + fmt(gDmg) +
+        (gAbs ? ' 🛡' + fmt(gAbs) + ' 흡수' : ''));
+      markDead(galeTarget, 'mine', 900);
+      galeHit++;
+    }
+    if (galeHit) {
+      relicPulse('gale', galeHit + '회 연속');
+      playTone(1040, 0.09, 'square', 0.05);
+    }
+  }
+
+  /* ⚙️ 가속 톱니바퀴 : 매 2턴마다 아군 선봉 추가 공격 */
+  if (isMine && bHasRelic('clockwork') && battle.round % CLOCKWORK_EVERY === 0) {
+    relicClockwork();
+  }
+
+  markDead(defender, side, crit ? 880 : 620);
+}
+
+function checkBattleEnd() {
+  if (!battle) return true;
+  const myAlive = battle.my.some(function (f) { return f.alive; });
+  const enAlive = battle.en.some(function (f) { return f.alive; });
+  if (!enAlive) { finishBattle(true); return true; }
+  if (!myAlive) { finishBattle(false); return true; }
+  return false;
+}
+
+/* ============ 🏺 10·20 스테이지 첫 클리어 — 늘어난 유물 칸 즉시 채움 ============
+   유물 칸은 STAGE 10·20 최고 클리어에서 1→2→3 으로 열린다.
+   ⚡ 자동 배치가 켜져 있으면, 이미 장착한 유물은 그대로 두고 새로 열린 빈 칸만
+   다음 스테이지 기준 최적 유물로 채운다 (전투 중 여부와 상관없이 즉시).
+   반환값은 이번에 새로 장착한 유물 id 배열. */
+function fillUnlockedRelicSlots(maxS, nextStage) {
+  if (!state.autoDeck) return [];
+  const cur = equippedRelicIds();
+  if (cur.length >= maxS) return [];
+  if (!RELIC_IDS.some(function (rid) { return relicLv(rid) > 0; })) return [];
+  const cards = deckItems();
+  if (!cards.length) return [];
+  const best = autoPickRelics(cards, getStage(nextStage), maxS);
+  const next = cur.slice();
+  for (const bid of best) {
+    if (next.length >= maxS) break;
+    if (next.indexOf(bid) < 0) next.push(bid);
+  }
+  if (next.length === cur.length) return [];
+  relic.equippedList = next;
+  saveRelic();
+  return next.slice(cur.length);
+}
+
+function finishBattle(win) {
+  if (!battle) return;
+  battle.running = false;
+  battle.autoStopPending = false;
+  clearTimeout(battle.timer);
+
+  const stageNum = pve.stage;
+  let reward = 0;
+  let firstClear = false;
+  let unlockedFill = [];
+
+  if (win) {
+    pve.wins += 1;
+    if (pve.cleared.indexOf(stageNum) < 0) {
+      firstClear = true;
+      pve.cleared.push(stageNum);
+      reward = stageFirstReward(stageNum);
+      state.chicken += reward;
+      logLine('🏆 승리! +' + fmtChicken(reward) + ' 🍗');
+    } else {
+      logLine('🏆 승리! (이미 클리어한 스테이지)');
+    }
+    if (stageNum > pve.maxCleared) {
+      const slotsBefore = relicUnlockedSlots();
+      pve.maxCleared = stageNum;
+      const slotsAfter = relicUnlockedSlots();
+      if (slotsAfter > slotsBefore) unlockedFill = fillUnlockedRelicSlots(slotsAfter, stageNum + 1);
+      if (state.autoDispatch) dspAutoPlace(true);
+    }
+    pve.stage = stageNum + 1;
+    spawnParticles(['#d8b06a', '#d4d4d8', '#b4a8d0', '#ffffff'], 120);
+    playTone(988, 0.3, 'sine', 0.14);
+    flashScreen();
+    const rt = document.getElementById('roundText');
+    if (rt) rt.textContent = 'WIN';
+  } else {
+    pve.losses += 1;
+    logLine('💀 패배… 덱을 강화해 다시 도전하자.');
+    playTone(180, 0.35, 'sawtooth', 0.08);
+    const rt = document.getElementById('roundText');
+    if (rt) rt.textContent = 'LOSE';
+  }
+
+  saveAll();
+
+  /* 🔁 연속 도전: 이기면 결과 모달 없이 짧게 알리고 바로 다음 스테이지,
+     지면 멈춘다 — 단 ♻️ 패배시 재도전이 켜져 있으면 같은 스테이지에 다시 도전한다 */
+  if (battleAuto) {
+    if (win) {
+      battleAutoRetries = 0;
+      battleAutoStreak += 1;
+      toast('🏆 STAGE ' + stageNum + ' 클리어' +
+        (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') + ' · 다음 스테이지');
+      /* 새 유물 칸은 토스트를 짧게 유지하려고 다음 전투가 시작될 때 따로 알린다 */
+      battleAutoFillNote = unlockedFill.length
+        ? '🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착'
+        : null;
+      updateAutoBattleUI();
+      if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
+      battleAutoTimer = setTimeout(function () {
+        battleAutoTimer = null;
+        if (!battleAuto) { battleAutoFillNote = null; return; }
+        renderAll();
+        if (battleAutoFillNote) { toast(battleAutoFillNote); battleAutoFillNote = null; }
+        battleAutoStep();
+      }, AUTO_NEXT_MS);
+      return;
+    }
+    if (battleRetryOnLose) {
+      battleAutoRetries += 1;
+      battleAutoStreak = 0;
+      toast('💀 패배 · STAGE ' + stageNum + ' 재도전 (' + battleAutoRetries + '회째)');
+      updateAutoBattleUI();
+      if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
+      battleAutoTimer = setTimeout(function () {
+        battleAutoTimer = null;
+        if (!battleAuto) { battleAutoFillNote = null; return; }
+        renderAll();
+        battleAutoStep();
+      }, AUTO_NEXT_MS);
+      return;
+    }
+    battleAutoOff('lose');
+    setTimeout(function () {
+      showResult(false, 0, false, stageNum);
+      renderAll();
+    }, 460);
+    return;
+  }
+
+  /* 정지를 눌러 이번 판이 끝나기를 기다리던 중이었다면, 판이 끝나자마자 버튼·안내 띠를 원래대로 돌린다 */
+  updateAutoBattleUI();
+  setTimeout(function () {
+    showResult(win, reward, firstClear, stageNum, unlockedFill);
+    renderAll();
+  }, 750);
+}
+
+/* ============ 🔁 연속 도전 ============
+   전투 1판이 끝나면 결과 모달 없이 짧게 알리고 곧바로 다음 스테이지로 넘어간다.
+   상태 플래그 battleAuto 와 예약 타이머 battleAutoTimer 하나로만 돌아가며,
+   예약 전에 항상 기존 예약을 지우므로 중복 실행이 없다.
+   패배·탭 이동·화면 가림·카드 없음에서 바로 멈추고,
+   수동 정지는 진행 중인 전투를 끝까지 마친 뒤 다음 판부터 멈춘다. */
+function battleAutoAble() {
+  return appTab === 'battle' && document.visibilityState !== 'hidden';
+}
+
+function battleAutoStep() {
+  if (!battleAuto) return;
+  if (!battleAutoAble()) { battleAutoOff('tab'); return; }
+  if (!deckItems().length) { battleAutoOff('deck'); return; }
+  if (battle && battle.running) return;   /* 중복 방지 */
+  startBattle();
+  updateAutoBattleUI();
+}
+
+/* ⏹ 정지를 눌러 진행 중인 전투가 끝나기를 기다리는 상태인지.
+   battleAuto 는 이미 false 이고, 그 전투만 끝까지 진행한 뒤 다음 판은 시작하지 않는다. */
+function battleAutoStopPending() {
+  return !battleAuto && !!(battle && battle.running && battle.autoStopPending);
+}
+
+function battleAutoOff(reason) {
+  const was = battleAuto;
+  battleAuto = false;
+  if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
+  /* 수동 정지(manual)는 진행 중인 전투를 끊지 않고 끝까지 두고 다음 판부터 멈춘다.
+     탭 이동·화면 가림·패배·카드 없음은 기존처럼 진행 중인 전투를 즉시 취소한다. */
+  const keepBattle = reason === 'manual' && !!(battle && battle.running);
+  if (battle && battle.running) {
+    if (keepBattle) {
+      battle.autoStopPending = true;
+    } else {
+      clearTimeout(battle.timer);
+      battle.running = false;
+      battle = null;
+      renderArena();
+    }
+  }
+  battleAutoRetries = 0;
+  battleAutoStreak = 0;
+  updateAutoBattleUI();
+  updateFightButtonUI();
+  if (!was && !keepBattle) return;
+  const msg = {
+    manual: keepBattle ? '⏹ 이번 전투가 끝나면 멈출게요' : '⏹ 연속 도전을 멈췄어요',
+    lose: '💀 패배 — 연속 도전을 멈췄어요',
+    tab: '연속 도전을 멈췄어요 (다른 탭으로 이동)',
+    hide: '연속 도전을 멈췄어요 (화면이 가려짐)',
+    deck: '출전할 카드가 없어 연속 도전을 멈췄어요'
+  }[reason];
+  if (msg) toast(msg);
+}
+
+function autoBattleToggle() {
+  if (battleAutoStopPending()) {
+    /* 이미 정지 대기 중 — 다시 눌러도 진행 중인 전투는 그대로 끝까지 진행하고 다음 판은 이어지지 않는다 */
+    toast('⏹ 이번 전투가 끝나면 멈출게요');
+    return;
+  }
+  if (battleAuto) { battleAutoOff('manual'); return; }
+  if (!deckItems().length) { toast('먼저 가챠로 카드를 뽑고 덱을 편성해 주세요'); return; }
+  battleAuto = true;
+  battleAutoStreak = 0;
+  battleAutoRetries = 0;
+  updateAutoBattleUI();
+  battleAutoStep();
+}
+
+function assignDeck(slot, itemId) {
+  if (slot < 0 || slot > 2) return;
+  for (let i = 0; i < 3; i++) {
+    if (i !== slot && pve.deck[i] === itemId) pve.deck[i] = null;
+  }
+  pve.deck[slot] = itemId;
+  saveAll();
+  closeModal('deckPicker');
+  renderAll();
+}
+
+/* ================= 🤖 자동 편성 — 유물 시뮬레이션 · 최강 덱 ================= */
+
+/* ============ 🏺 최적 유물 자동 장착 ============
+   「최강 자동 편성」이 덱을 세운 뒤, 보유(레벨 1 이상) 유물을 하나씩 실제 전투 공식
+   (makeFighter · buildEnemyFighters · attackOnce · 유물 효과)으로 시뮬레이션해
+   현재 덱 + 현재 스테이지에서 가장 유리한 1종을 고른다.
+   확률 효과(치명타·번개·빙결 등)는 고정 시드 난수로 여러 판 돌린 기대값으로 공정하게 반영하고,
+   판정은 기대 승률 → 잔여 HP 비율 → 적 격파도(패배 시 승리 근접도) → 소요 라운드 순이다.
+   같은 입력이면 항상 같은 결론이 난다. */
+const AUTO_RELIC_SIMS = 48;        /* 유물 1종당 시뮬레이션 판 수 */
+const AUTO_RELIC_MAX_ROUNDS = 400; /* 무한 전투 방지 상한 */
+
+/* 고정 시드 PRNG (mulberry32) */
+function autoRelicRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* 실제 전투 1판을 DOM 없이 그대로 재현 — attackOnce / stepBattle / markDead 와 같은 순서·수식 */
+function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
+  const def = RELIC_BY_ID[rid];
+  const my = cards.map(function (c, i) { return makeFighter(c, 'mine', i); });
+  const en = buildEnemyFighters(stageDef);
+  let frozenPct = 0;
+  let round = 1;
+  let hornStacks = 0;
+  let baseAtk = my.map(function (f) { return f.atk; });
+  /* 2026-12-13 신규 유물 — 혼돈(이번 턴 ATK 증폭) · 계승석(쓰러질 때마다 중첩) */
+  const chaosMult = my.map(function () { return 1; });
+  const heirStacks = my.map(function () { return 0; });
+
+  /* 아군 ATK 다시 계산 — 생전 시뮬도 같은 합성식(종 × 계승석 × 혼돈)을 쓴다 */
+  function recalcAtk() {
+    for (let i = 0; i < my.length; i++) {
+      let mult = 1;
+      if (rid === 'horn') mult *= (1 + def.pct(lv) * hornStacks);
+      if (rid === 'heirloom') mult *= (1 + def.pct(lv) * heirStacks[i]);
+      mult *= chaosMult[i];
+      my[i].atk = Math.max(1, Math.round(baseAtk[i] * mult));
+    }
+  }
+
+  function totalAtk() {
+    let sum = 0;
+    for (const f of my) sum += f.atk;
+    return sum;
+  }
+  function firstAlive(list) {
+    for (const f of list) { if (f.alive) return f; }
+    return null;
+  }
+  function allDead(list) {
+    for (const f of list) { if (f.alive) return false; }
+    return true;
+  }
+  function hpRatio() {
+    let hp = 0, max = 0;
+    for (const f of my) { hp += Math.max(0, f.hp); max += f.maxHp; }
+    return max > 0 ? hp / max : 0;
+  }
+  /* 적을 얼마나 쓰러뜨렸는가 (1 = 전멸) — 지는 판에서도 "승리에 얼마나 가까웠는지" */
+  function crushRatio() {
+    let hp = 0, max = 0;
+    for (const f of en) { hp += Math.max(0, f.hp); max += f.maxHp; }
+    return max > 0 ? 1 - hp / max : 1;
+  }
+  function kill(f) {
+    if (!f || f.hp > 0 || !f.alive) return false;
+    if (f.side === 'mine' && rid === 'phoenix') {
+      const maxRev = def.revives(lv);
+      if ((f.reviveUsed || 0) < maxRev) {
+        f.reviveUsed = (f.reviveUsed || 0) + 1;
+        f.hp = Math.max(1, Math.round(f.maxHp * def.pct(lv)));
+        f.alive = true;
+        return false;
+      }
+    }
+    f.alive = false;
+    /* 💠 영혼 계승석 : 쓰러진 카드 대신 남은 아군 ATK 증가 (최대 3중첩) */
+    if (f.side === 'mine' && rid === 'heirloom') {
+      for (let i = 0; i < my.length; i++) {
+        if (!my[i].alive) continue;
+        if (heirStacks[i] >= HEIRLOOM_MAX) continue;
+        heirStacks[i] += 1;
+      }
+      recalcAtk();
+    }
+    /* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP 의 N% 폭발 */
+    if (f.side === 'mine' && rid === 'ember') {
+      const boom = Math.max(1, Math.round(f.maxHp * def.pct(lv)));
+      for (const g of en) {
+        if (!g.alive) continue;
+        deal(g, boom);
+        kill(g);
+      }
+    }
+    return true;
+  }
+  function deal(target, amount) {
+    const abs = Math.min(target.shield || 0, amount);
+    if (abs > 0) target.shield = (target.shield || 0) - abs;
+    const hpDmg = amount - abs;
+    target.hp = Math.max(0, target.hp - hpDmg);
+    return hpDmg;
+  }
+
+  /* 👑 황제 왕관 : 전투 시작 시 아군 덱 전체 HP·ATK 증가 */
+  if (rid === 'crown') {
+    const pct = def.pct(lv);
+    for (const f of my) {
+      const maxHp = Math.max(1, Math.round(f.maxHp * (1 + pct)));
+      f.maxHp = maxHp;
+      f.hp = maxHp;
+      f.atk = Math.max(1, Math.round(f.atk * (1 + pct)));
+    }
+  }
+  /* 🏹 돌격 화살 : 전투 시작 시 1번(선봉) 카드 HP·ATK 집중 증가 */
+  if (rid === 'banner') {
+    const van = firstAlive(my);
+    if (van) {
+      const pct = def.pct(lv);
+      van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
+      van.hp = van.maxHp;
+      van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+    }
+  }
+  /* 기준 ATK 는 전투 시작 증가(왕관·화살)가 끝난 뒤 값 */
+  baseAtk = my.map(function (f) { return f.atk; });
+
+  /* ⚡ 번개 오브 : 전투 시작 시 적 전체 포격 */
+  if (rid === 'lightning') {
+    const dmg = Math.max(1, Math.round(totalAtk() * def.pct(lv)));
+    for (const f of en) {
+      if (!f.alive) continue;
+      deal(f, dmg);
+      kill(f);
+    }
+  }
+  /* 🔰 수호 엠블럼 : 전투 시작 시 아군 전원에게 최대 HP 의 N% 보호막 */
+  if (rid === 'aegis') {
+    const pct = def.pct(lv);
+    for (const f of my) f.shield = (f.shield || 0) + Math.max(1, Math.round(f.maxHp * pct));
+  }
+  if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: 0 };
+
+  while (round <= AUTO_RELIC_MAX_ROUNDS) {
+    /* 🐍 맹독 살무사 : 턴 시작마다 독 지속 피해 */
+    if (rid === 'venom') {
+      const pct = def.pct(lv);
+      const ta = totalAtk();
+      for (const f of en) {
+        if (!f.alive || !((f.poison || 0) > 0)) continue;
+        deal(f, Math.max(1, Math.round(ta * pct * f.poison)));
+        kill(f);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+    /* ❄️ 서리 눈꽃 : 3턴마다 냉기 + 적 다음 공격 감소 */
+    if (rid === 'hourglass' && round % HOURGLASS_EVERY === 0) {
+      const target = firstAlive(en);
+      if (target) {
+        deal(target, Math.max(1, Math.round(totalAtk() * def.pct(lv))));
+        frozenPct = def.freeze(lv);
+        kill(target);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+
+    /* ☄️ 유성 조각 : 4턴마다 적 전체 */
+    if (rid === 'meteor' && round % METEOR_EVERY === 0) {
+      const dmgM = Math.max(1, Math.round(totalAtk() * def.pct(lv)));
+      for (const f of en) {
+        if (!f.alive) continue;
+        deal(f, dmgM);
+        kill(f);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+
+    /* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 ATK 증폭 */
+    if (rid === 'chaos' && rnd() < def.chance(lv)) {
+      for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + def.pct(lv);
+      recalcAtk();
+    }
+
+    /* 🔔 황금 진군종 : 매 턴 아군 ATK 누적 상승 (최대 5중첩) */
+    if (rid === 'horn' && hornStacks < HORN_MAX) {
+      hornStacks += 1;
+      recalcAtk();
+    }
+
+    /* 🔷 아군 공격 */
+    const attacker = firstAlive(my);
+    const defender = firstAlive(en);
+    if (attacker && defender) {
+      const berserkOn = rid === 'berserk';
+      const critRate = berserkOn ? def.chance(lv) : 0.15;
+      const critMult = berserkOn ? def.mult(lv) : 1.8;
+      const crit = rnd() < critRate;
+      let dmg = Math.max(1, Math.round(attacker.atk * (0.9 + rnd() * 0.2) * (crit ? critMult : 1)));
+
+      /* 🎯 백발백중 과녁 : 확률 정밀 타격 — 피해 증가 */
+      if (rid === 'sniper' && rnd() < def.chance(lv)) {
+        dmg = Math.max(1, Math.round(dmg * (1 + def.bonus(lv))));
+      }
+      /* 🪓 처형자 도끼 : HP 50% 이하 적 공격 시 피해 증가 */
+      if (rid === 'executioner' && defender.hp <= defender.maxHp * EXECUTION_HP) {
+        dmg = Math.max(1, Math.round(dmg * (1 + def.pct(lv))));
+      }
+      /* 🔥 꺼지지 않는 불꽃 : 5턴부터 아군이 가하는 피해 증가 */
+      if (rid === 'torch' && round >= TORCH_FROM_TURN) {
+        dmg = Math.max(1, Math.round(dmg * (1 + def.pct(lv))));
+      }
+      deal(defender, dmg);
+
+      /* 🩸 선혈 방울 : 가한 피해의 N% 자기 HP 회복 */
+      if (rid === 'grail' && attacker.alive) {
+        const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(dmg * def.pct(lv)));
+        if (heal > 0) attacker.hp += heal;
+      }
+      /* 🐍 맹독 살무사 : 공격 시 독 1중첩 */
+      if (rid === 'venom' && defender.alive) {
+        defender.poison = Math.min(VENOM_MAX, (defender.poison || 0) + 1);
+      }
+      /* 🌪️ 몰아치는 돌풍 : 매 3턴째 아군 전원 연속 공격 */
+      if (rid === 'gale' && round % GALE_EVERY === 0) {
+        for (const ally of my) {
+          if (!ally.alive) continue;
+          const galeTarget = firstAlive(en);
+          if (!galeTarget) break;
+          const gDmg = Math.max(1, Math.round(ally.atk * def.pow(lv) * (0.9 + rnd() * 0.2)));
+          deal(galeTarget, gDmg);
+          kill(galeTarget);
+        }
+      }
+      /* 💫 아찔한 별빛 : 확률로 적 1턴 기절 */
+      if (rid === 'hammer' && defender.alive && rnd() < def.chance(lv)) {
+        defender.stun = 1;
+      }
+      /* ⚙️ 가속 톱니바퀴 : 매 2턴마다 선봉 추가 공격 */
+      if (rid === 'clockwork' && round % CLOCKWORK_EVERY === 0) {
+        const van = firstAlive(my);
+        const tgt = firstAlive(en);
+        if (van && tgt) {
+          deal(tgt, Math.max(1, Math.round(van.atk * def.pow(lv) * (0.9 + rnd() * 0.2))));
+          kill(tgt);
+        }
+      }
+      /* 💀 절명 해골 : 확률로 적 현재 HP 의 N% 추가 피해 */
+      if (rid === 'scythe' && defender.alive && rnd() < def.chance(lv)) {
+        deal(defender, Math.max(1, Math.round(defender.hp * def.pct(lv))));
+        kill(defender);
+      }
+      /* ⚔️ 연격 쌍검 : 확률로 한 번 더 타격 */
+      if (rid === 'twinsword' && rnd() < def.chance(lv)) {
+        const t2 = defender.alive ? defender : firstAlive(en);
+        if (t2) {
+          deal(t2, Math.max(1, Math.round(dmg * TWINSWORD_HIT)));
+          kill(t2);
+        }
+      }
+      /* ✨ 도약 섬광 : 확률로 다른 적 1체에 피해 전이 */
+      if (rid === 'chainring' && rnd() < def.chance(lv)) {
+        let other = null;
+        for (const g of en) { if (g.alive && g !== defender) { other = g; break; } }
+        if (other) {
+          deal(other, Math.max(1, Math.round(dmg * def.pct(lv))));
+          kill(other);
+        }
+      }
+      kill(defender);
+    }
+    if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+
+    /* 🔺 적 공격 */
+    const foe = firstAlive(en);
+    const mine = firstAlive(my);
+    if (foe && mine) {
+      /* 💫 기절 중인 적은 이번 턴 행동 불가 */
+      if ((foe.stun || 0) > 0) {
+        foe.stun -= 1;
+      } else if (rid === 'cloak' && rnd() < def.chance(lv)) {
+        /* 🌀 신기루 소용돌이 : 완전 회피 — 피해 없음 */
+      } else {
+      const crit = rnd() < 0.15;
+      let dmg = Math.max(1, Math.round(foe.atk * (0.9 + rnd() * 0.2) * (crit ? 1.8 : 1)));
+      if (frozenPct > 0) {
+        dmg = Math.max(1, Math.round(dmg * (1 - frozenPct)));
+        frozenPct = 0;
+      }
+      /* 🧱 난공불락 성벽 : 아군이 받는 모든 피해 고정 감소 */
+      if (rid === 'fortress') {
+        dmg = Math.max(1, Math.round(dmg * (1 - def.pct(lv))));
+      }
+      /* 🧿 푸른 수호안 : 확률로 피해 경감 + 아군 전원 소량 보호막 */
+      if (rid === 'eyeguard' && rnd() < def.chance(lv)) {
+        dmg = Math.max(1, Math.round(dmg * (1 - def.red(lv))));
+        const sp = def.shield(lv);
+        for (const f of my) {
+          if (!f.alive) continue;
+          f.shield = (f.shield || 0) + Math.max(1, Math.round(f.maxHp * sp));
+        }
+      }
+      const hpDmg = deal(mine, dmg);
+
+      /* 💎 거울빛 보석 : 피격 피해의 N% 반사 */
+      if (rid === 'mirror' && hpDmg > 0 && foe.alive) {
+        deal(foe, Math.max(1, Math.round(hpDmg * def.pct(lv))));
+        kill(foe);
+      }
+      /* 🛡 강철 방패 : HP 40% 이하 첫 순간 보호막 */
+      if (rid === 'shield' && mine.alive && mine.hp > 0 && !mine.shieldUsed &&
+          mine.hp <= mine.maxHp * SHIELD_TRIGGER) {
+        mine.shield = (mine.shield || 0) + Math.max(1, Math.round(mine.maxHp * def.pct(lv)));
+        mine.shieldUsed = true;
+      }
+      kill(mine);
+      }
+    }
+    /* 🌿 푸른 치유초 : 턴 종료 시 아군 전원 회복 */
+    if (rid === 'regen') {
+      for (const f of my) {
+        if (!f.alive) continue;
+        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * def.pct(lv))));
+      }
+    }
+    /* 🕯️ 희망 촛불 : 턴 종료 시 확률로 아군 전원 회복 */
+    if (rid === 'lantern' && rnd() < def.chance(lv)) {
+      const lPct = def.pct(lv);
+      for (const f of my) {
+        if (!f.alive) continue;
+        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * lPct)));
+      }
+    }
+    /* 🧪 혼돈 시약 : 이번 턴 증폭은 턴이 끝나면 풀린다 */
+    if (rid === 'chaos') {
+      let dirty = false;
+      for (let i = 0; i < my.length; i++) {
+        if (chaosMult[i] !== 1) { chaosMult[i] = 1; dirty = true; }
+      }
+      if (dirty) recalcAtk();
+    }
+    if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    if (allDead(my)) return { win: false, hp: 0, crush: crushRatio(), rounds: round };
+    round += 1;
+  }
+  return { win: false, hp: 0, crush: crushRatio(), rounds: AUTO_RELIC_MAX_ROUNDS };
+}
+
+/* 유물 1종의 기대 성적 (승률 · 평균 잔여 HP · 적 격파도 · 평균 라운드) */
+function autoRelicStats(rid, cards, stageDef) {
+  const lv = relicLv(rid);
+  if (lv < 1) return null;
+  let wins = 0, hpSum = 0, crushSum = 0, roundSum = 0;
+  for (let i = 0; i < AUTO_RELIC_SIMS; i++) {
+    const seed = (0x9E3779B1 ^ Math.imul(i + 1, 0x85EBCA6B)) >>> 0;
+    const out = autoRelicSimBattle(rid, lv, cards, stageDef, autoRelicRng(seed));
+    roundSum += out.rounds;
+    crushSum += out.crush;
+    if (out.win) { wins += 1; hpSum += out.hp; }
+  }
+  return {
+    id: rid,
+    winRate: wins / AUTO_RELIC_SIMS,
+    hp: wins > 0 ? hpSum / wins : 0,
+    crush: crushSum / AUTO_RELIC_SIMS,
+    rounds: roundSum / AUTO_RELIC_SIMS
+  };
+}
+
+/* 승률 → 잔여 HP → 적 격파도(지는 판의 승리 근접도) → 라운드 순으로 더 나은 쪽 */
+function autoRelicBetter(a, b) {
+  if (!b) return true;
+  if (a.winRate > b.winRate + 1e-9) return true;
+  if (a.winRate < b.winRate - 1e-9) return false;
+  if (a.hp > b.hp + 1e-9) return true;
+  if (a.hp < b.hp - 1e-9) return false;
+  if (a.crush > b.crush + 1e-9) return true;
+  if (a.crush < b.crush - 1e-9) return false;
+  return a.rounds < b.rounds - 1e-9;
+}
+
+/* 보유 유물 중 현재 스테이지 기준 상위 maxSlots 종 선택 */
+function autoPickRelics(cards, stageDef, maxSlots) {
+  if (!cards || !cards.length) return [];
+  const rows = [];
+  for (const rid of RELIC_IDS) {
+    if (relicLv(rid) < 1) continue;
+    const row = autoRelicStats(rid, cards, stageDef);
+    if (row) rows.push(row);
+  }
+  rows.sort(function (a, b) {
+    if (autoRelicBetter(a, b)) return -1;
+    if (autoRelicBetter(b, a)) return 1;
+    return 0;
+  });
+  return rows.slice(0, Math.max(1, maxSlots || 1)).map(function (r) { return r.id; });
+}
+
+/* ================= ⚡ 자동 편성 — 5가지 구성 선택 =================
+   「✨ 최강 편성」을 누르면 5가지 유물 구성 후보를 한 번에 계산해 선택 창을 띄운다.
+   후보마다 실제 전투 순서(makeFighter · buildEnemyFighters · attackOnce · markDead 와 같은 수식)를
+   그대로 옮긴 시뮬레이터로 '유물 3종 조합'을 평가한다 — 유물 1종씩 따로 보던 예전 방식과 달리
+   조합끼리 겹치는 효과(왕관 + 종, 불꽃 + 질풍 등)까지 반영된다.
+   판정은 기대 승률 → 잔여 HP 비율 → 적 격파도 → 소요 라운드 순이고, 고정 시드라 같은 조건이면 같은 결론이 난다.
+   비용을 묶으려고 ① 유물 1종을 먼저 가볍게 평가해 후보를 줄이고 ② 그 후보 안에서 한 칸씩 최적을 더해 간다. */
+const AUTO_BUILD_SLOTS = 3;          /* 최대 유물 3슬롯 (실제 해금 칸 수까지만 쓴다) */
+const AUTO_BUILD_CAND = 12;          /* 조합 탐색에 올릴 1차 평가 상위 종수 */
+const AUTO_BUILD_SINGLE_SIMS = 10;   /* 유물 1종 1차 평가 판 수 */
+const AUTO_BUILD_COMBO_SIMS = 20;    /* 조합 1개 평가 판 수 */
+const AUTO_BUILD_MAX_ROUNDS = 400;   /* 무한 전투 방지 상한 */
+const AUTO_BUILD_WEAK_WIN = 0.75;    /* 확정 안정형 승률이 이보다 낮으면 '확률 역전' 쪽 */
+const AUTO_BUILD_WEAK_POWER = 0.75;  /* 적 전투력 대비 이보다 밀리면 한 번 더 본다 */
+
+/* 확률 발동형 10종 — 나머지 20종은 100% 확정 발동 */
+const AUTO_CHANCE_RELICS = ['berserk', 'sniper', 'hammer', 'cloak', 'twinsword',
+                            'scythe', 'chainring', 'lantern', 'chaos', 'eyeguard'];
+/* 생존·장기전형 풀 — 보호막·회복·부활·피감·반사·독·꺼지지 않는 불꽃 */
+const AUTO_SURVIVAL_RELICS = ['shield', 'aegis', 'grail', 'regen', 'phoenix', 'fortress', 'mirror',
+                              'eyeguard', 'venom', 'torch', 'hourglass', 'lantern', 'heirloom'];
+/* 속전속결형 풀 — 전투 시작 피해·선봉 강화·추가타·초반 연타 */
+const AUTO_BURST_RELICS = ['lightning', 'banner', 'clockwork', 'gale', 'twinsword', 'sniper',
+                           'meteor', 'crown', 'executioner', 'ember'];
+
+/* 5가지 구성 — 화면에 보이는 순서 그대로 (혼합 최강형이 반드시 1번째) */
+const AUTO_BUILD_STYLES = [
+  { id: 'mixed', icon: '⚖️', name: '혼합 최강형', desc: '확률·확정 가리지 않고 승률이 가장 높은 3종' },
+  { id: 'safe', icon: '⚙️', name: '확정 안정형', desc: '100% 확정 발동 20종에서 최적 3종' },
+  { id: 'chance', icon: '🎲', name: '확률 돌파형', desc: '확률 발동 10종으로 한 방 역전을 노리는 3종' },
+  { id: 'survival', icon: '🛡️', name: '생존 · 장기전형', desc: '보호막·회복·부활로 버티는 장기전 3종' },
+  { id: 'burst', icon: '⚡', name: '속전속결형', desc: '전투 시작 폭딜·추가타로 턴을 줄이는 3종' }
+];
+
+/* ============ ⚡ 마지막으로 [적용]한 자동 편성 구성 ============
+   기존 저장값 11종과 별개인 ng_autobuild_v1 에 구성 ID 하나만 저장한다.
+   창을 다시 열면 이 구성이 선택 상태 + '선택됨' 표시로 되살아난다. */
+const AUTO_BUILD_KEY = 'ng_autobuild_v1';
+
+function autoBuildStyleValid(id) {
+  if (typeof id !== 'string') return false;
+  for (const style of AUTO_BUILD_STYLES) {
+    if (style.id === id) return true;
+  }
+  return false;
+}
+
+let autoBuildStyle = null;
+try {
+  const rawAB = localStorage.getItem(AUTO_BUILD_KEY);
+  if (autoBuildStyleValid(rawAB)) autoBuildStyle = rawAB;
+} catch (e) { autoBuildStyle = null; }
+
+function saveAutoBuildStyle(id) {
+  autoBuildStyle = autoBuildStyleValid(id) ? id : null;
+  try {
+    if (autoBuildStyle) localStorage.setItem(AUTO_BUILD_KEY, autoBuildStyle);
+    else localStorage.removeItem(AUTO_BUILD_KEY);
+  } catch (e) {}
+}
+
+function autoBuildStylePool(styleId) {
+  if (styleId === 'mixed') return RELIC_IDS.slice();
+  if (styleId === 'chance') return AUTO_CHANCE_RELICS.slice();
+  if (styleId === 'survival') return AUTO_SURVIVAL_RELICS.slice();
+  if (styleId === 'burst') return AUTO_BURST_RELICS.slice();
+  return RELIC_IDS.filter(function (rid) { return AUTO_CHANCE_RELICS.indexOf(rid) < 0; });
+}
+
+/* 실제 전투 1판을 DOM 없이 재현 — 장착 유물 여러 개의 효과를 동시에 적용한다.
+   attackOnce / stepBattle / markDead 의 순서를 그대로 따르므로 실제 대결과 판정이 어긋나지 않는다. */
+function autoBuildSimBattle(rids, cards, stageDef, rnd) {
+  const has = function (id) { return rids.indexOf(id) >= 0; };
+  const val = function (id, stat) {
+    const d = RELIC_BY_ID[id];
+    return (d && typeof d[stat] === 'function') ? d[stat](relicLv(id), relicGradeOf(id)) : 0;
+  };
+  const my = cards.map(function (c, i) { return makeFighter(c, 'mine', i); });
+  const en = buildEnemyFighters(stageDef);
+  let round = 1;
+  let frozenPct = 0;
+  let hornStacks = 0;
+  let baseAtk = my.map(function (f) { return f.atk; });
+  const chaosMult = my.map(function () { return 1; });
+  const heirStacks = my.map(function () { return 0; });
+
+  /* 🔥 꺼지지 않는 불꽃 — 5턴부터 아군이 가하는 모든 피해 배율 */
+  function allyMult() {
+    return (has('torch') && round >= TORCH_FROM_TURN) ? 1 + val('torch', 'pct') : 1;
+  }
+  /* 아군 ATK 다시 계산 — 종 × 계승석 × 혼돈을 한 곳에서 합성 */
+  function recalcAtk() {
+    for (let i = 0; i < my.length; i++) {
+      let mult = 1;
+      if (has('horn')) mult *= (1 + val('horn', 'pct') * hornStacks);
+      if (has('heirloom')) mult *= (1 + val('heirloom', 'pct') * heirStacks[i]);
+      mult *= chaosMult[i];
+      my[i].atk = Math.max(1, Math.round(baseAtk[i] * mult));
+    }
+  }
+  function totalAtk() {
+    let sum = 0;
+    for (const f of my) sum += f.atk;
+    return sum;
+  }
+  function firstAlive(list) {
+    for (const f of list) { if (f.alive) return f; }
+    return null;
+  }
+  function allDead(list) {
+    for (const f of list) { if (f.alive) return false; }
+    return true;
+  }
+  function hpRatio() {
+    let hp = 0, max = 0;
+    for (const f of my) { hp += Math.max(0, f.hp); max += f.maxHp; }
+    return max > 0 ? hp / max : 0;
+  }
+  function crushRatio() {
+    let hp = 0, max = 0;
+    for (const f of en) { hp += Math.max(0, f.hp); max += f.maxHp; }
+    return max > 0 ? 1 - hp / max : 1;
+  }
+  /* 보호막 → HP 순으로 피해 적용, 실제 HP 피해를 돌려준다 (거울빛 보석 기준) */
+  function deal(target, amount) {
+    if (!target) return 0;
+    const abs = Math.min(target.shield || 0, amount);
+    if (abs > 0) target.shield = (target.shield || 0) - abs;
+    const hpDmg = amount - abs;
+    target.hp = Math.max(0, target.hp - hpDmg);
+    return hpDmg;
+  }
+  function kill(f) {
+    if (!f || f.hp > 0 || !f.alive) return false;
+    /* 🌟 소생하는 별 */
+    if (f.side === 'mine' && has('phoenix')) {
+      const maxRev = RELIC_BY_ID.phoenix.revives(relicLv('phoenix'), relicGradeOf('phoenix'));
+      if ((f.reviveUsed || 0) < maxRev) {
+        f.reviveUsed = (f.reviveUsed || 0) + 1;
+        f.hp = Math.max(1, Math.round(f.maxHp * val('phoenix', 'pct')));
+        f.alive = true;
+        return false;
+      }
+    }
+    f.alive = false;
+    /* 💣 시한 자폭탄 — 쓰러진 카드 최대 HP 의 N% 폭발 */
+    if (f.side === 'mine' && has('ember')) {
+      const boom = Math.max(1, Math.round(f.maxHp * val('ember', 'pct') * allyMult()));
+      for (const g of en) {
+        if (!g.alive) continue;
+        deal(g, boom);
+        kill(g);
+      }
+    }
+    /* 💠 영혼 계승석 — 남은 아군 ATK 증가 (최대 3중첩) */
+    if (f.side === 'mine' && has('heirloom')) {
+      for (let i = 0; i < my.length; i++) {
+        if (!my[i].alive || heirStacks[i] >= HEIRLOOM_MAX) continue;
+        heirStacks[i] += 1;
+      }
+      recalcAtk();
+    }
+    return true;
+  }
+
+  /* 👑 황제 왕관 · 🏹 돌격 화살 — 전투 시작 아군 강화 */
+  if (has('crown')) {
+    const pct = val('crown', 'pct');
+    for (const f of my) {
+      f.maxHp = Math.max(1, Math.round(f.maxHp * (1 + pct)));
+      f.hp = f.maxHp;
+      f.atk = Math.max(1, Math.round(f.atk * (1 + pct)));
+    }
+  }
+  if (has('banner')) {
+    const van = firstAlive(my);
+    if (van) {
+      const pct = val('banner', 'pct');
+      van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
+      van.hp = van.maxHp;
+      van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+    }
+  }
+  baseAtk = my.map(function (f) { return f.atk; });
+
+  /* 🔰 수호 엠블럼 — 전투 시작 보호막 */
+  if (has('aegis')) {
+    const pct = val('aegis', 'pct');
+    for (const f of my) f.shield = (f.shield || 0) + Math.max(1, Math.round(f.maxHp * pct));
+  }
+  /* ⚡ 번개 오브 — 전투 시작 적 전체 포격 */
+  if (has('lightning')) {
+    const dmg = Math.max(1, Math.round(totalAtk() * val('lightning', 'pct')));
+    for (const f of en) {
+      if (!f.alive) continue;
+      deal(f, dmg);
+      kill(f);
+    }
+  }
+  if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: 0 };
+
+  function attackOnce(side) {
+    const isMine = side === 'mine';
+    const attacker = firstAlive(isMine ? my : en);
+    const defender = firstAlive(isMine ? en : my);
+    if (!attacker || !defender) return;
+
+    /* 🌀 신기루 소용돌이 — 피격 확률 완전 회피 */
+    if (!isMine && has('cloak') && rnd() < val('cloak', 'chance')) return;
+    /* 💫 아찔한 별빛 — 기절한 적은 행동 불가 */
+    if (!isMine && (attacker.stun || 0) > 0) { attacker.stun -= 1; return; }
+
+    const berserkOn = isMine && has('berserk');
+    const critRate = berserkOn ? val('berserk', 'chance') : 0.15;
+    const critMult = berserkOn ? val('berserk', 'mult') : 1.8;
+    const crit = rnd() < critRate;
+    let dmg = Math.max(1, Math.round(attacker.atk * (0.9 + rnd() * 0.2) * (crit ? critMult : 1)));
+
+    /* ❄️ 서리 눈꽃 — 적 다음 공격 감소 */
+    if (!isMine && frozenPct > 0) {
+      dmg = Math.max(1, Math.round(dmg * (1 - frozenPct)));
+      frozenPct = 0;
+    }
+    /* 🎯 백발백중 과녁 */
+    if (isMine && has('sniper') && rnd() < val('sniper', 'chance')) {
+      dmg = Math.max(1, Math.round(dmg * (1 + val('sniper', 'bonus'))));
+    }
+    /* 🪓 처형자 도끼 */
+    if (isMine && has('executioner') && defender.hp <= defender.maxHp * EXECUTION_HP) {
+      dmg = Math.max(1, Math.round(dmg * (1 + val('executioner', 'pct'))));
+    }
+    /* 🧱 난공불락 성벽 */
+    if (!isMine && has('fortress')) {
+      dmg = Math.max(1, Math.round(dmg * (1 - val('fortress', 'pct'))));
+    }
+    /* 🔥 꺼지지 않는 불꽃 */
+    if (isMine && allyMult() > 1) dmg = Math.max(1, Math.round(dmg * allyMult()));
+    /* 🧿 푸른 수호안 — 경감 + 아군 전원 보호막 */
+    if (!isMine && has('eyeguard') && rnd() < val('eyeguard', 'chance')) {
+      dmg = Math.max(1, Math.round(dmg * (1 - val('eyeguard', 'red'))));
+      const sp = val('eyeguard', 'shield');
+      for (const a of my) {
+        if (!a.alive) continue;
+        a.shield = (a.shield || 0) + Math.max(1, Math.round(a.maxHp * sp));
+      }
+    }
+    const hpDmg = deal(defender, dmg);
+
+    /* 💎 거울빛 보석 */
+    if (!isMine && has('mirror') && hpDmg > 0 && attacker.alive) {
+      deal(attacker, Math.max(1, Math.round(hpDmg * val('mirror', 'pct'))));
+      kill(attacker);
+    }
+    /* 🛡 강철 방패 — HP 40% 이하 첫 순간 보호막 */
+    if (!isMine && has('shield') && defender.alive && defender.hp > 0 &&
+        !defender.shieldUsed && defender.hp <= defender.maxHp * SHIELD_TRIGGER) {
+      defender.shield = (defender.shield || 0) + Math.max(1, Math.round(defender.maxHp * val('shield', 'pct')));
+      defender.shieldUsed = true;
+    }
+    /* 🩸 선혈 방울 */
+    if (isMine && has('grail') && attacker.alive) {
+      const heal = Math.min(attacker.maxHp - attacker.hp, Math.round(dmg * val('grail', 'pct')));
+      if (heal > 0) attacker.hp += heal;
+    }
+    /* 🐍 맹독 살무사 — 공격 시 독 1중첩 */
+    if (isMine && has('venom') && defender.alive) {
+      defender.poison = Math.min(VENOM_MAX, (defender.poison || 0) + 1);
+    }
+    /* 💫 아찔한 별빛 */
+    if (isMine && has('hammer') && defender.alive && rnd() < val('hammer', 'chance')) {
+      defender.stun = 1;
+    }
+    /* 💀 절명 해골 */
+    if (isMine && has('scythe') && defender.alive && rnd() < val('scythe', 'chance')) {
+      deal(defender, Math.max(1, Math.round(defender.hp * val('scythe', 'pct'))));
+      kill(defender);
+    }
+    /* ⚔️ 연격 쌍검 */
+    if (isMine && has('twinsword') && rnd() < val('twinsword', 'chance')) {
+      const t2 = defender.alive ? defender : firstAlive(en);
+      if (t2) {
+        deal(t2, Math.max(1, Math.round(dmg * TWINSWORD_HIT)));
+        kill(t2);
+      }
+    }
+    /* ✨ 도약 섬광 */
+    if (isMine && has('chainring') && rnd() < val('chainring', 'chance')) {
+      let other = null;
+      for (const g of en) { if (g.alive && g !== defender) { other = g; break; } }
+      if (other) {
+        deal(other, Math.max(1, Math.round(dmg * val('chainring', 'pct'))));
+        kill(other);
+      }
+    }
+    /* 🌪️ 몰아치는 돌풍 — 3턴마다 아군 전원 연속 공격 */
+    if (isMine && has('gale') && round % GALE_EVERY === 0) {
+      const pow = val('gale', 'pow');
+      for (const ally of my) {
+        if (!ally.alive) continue;
+        const t = firstAlive(en);
+        if (!t) break;
+        deal(t, Math.max(1, Math.round(ally.atk * pow * (0.9 + rnd() * 0.2) * allyMult())));
+        kill(t);
+      }
+    }
+    /* ⚙️ 가속 톱니바퀴 — 2턴마다 선봉 추가 공격 */
+    if (isMine && has('clockwork') && round % CLOCKWORK_EVERY === 0) {
+      const van = firstAlive(my);
+      const t = firstAlive(en);
+      if (van && t) {
+        deal(t, Math.max(1, Math.round(van.atk * val('clockwork', 'pow') * (0.9 + rnd() * 0.2) * allyMult())));
+        kill(t);
+      }
+    }
+    kill(defender);
+  }
+
+  while (round <= AUTO_BUILD_MAX_ROUNDS) {
+    /* 🐍 맹독 살무사 — 턴 시작 지속 피해 */
+    if (has('venom')) {
+      const pct = val('venom', 'pct');
+      const ta = totalAtk();
+      for (const f of en) {
+        if (!f.alive || !((f.poison || 0) > 0)) continue;
+        deal(f, Math.max(1, Math.round(ta * pct * f.poison)));
+        kill(f);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+    /* ❄️ 서리 눈꽃 — 3턴마다 */
+    if (has('hourglass') && round % HOURGLASS_EVERY === 0) {
+      const target = firstAlive(en);
+      if (target) {
+        deal(target, Math.max(1, Math.round(totalAtk() * val('hourglass', 'pct') * allyMult())));
+        frozenPct = val('hourglass', 'freeze');
+        kill(target);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+    /* ☄️ 유성 조각 — 4턴마다 적 전체 */
+    if (has('meteor') && round % METEOR_EVERY === 0) {
+      const dmg = Math.max(1, Math.round(totalAtk() * val('meteor', 'pct') * allyMult()));
+      for (const f of en) {
+        if (!f.alive) continue;
+        deal(f, dmg);
+        kill(f);
+      }
+      if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    }
+    /* 🧪 혼돈 시약 — 이번 턴 ATK 증폭 */
+    if (has('chaos') && rnd() < val('chaos', 'chance')) {
+      for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + val('chaos', 'pct');
+      recalcAtk();
+    }
+    /* 🔔 황금 진군종 — 매 턴 누적 */
+    if (has('horn') && hornStacks < HORN_MAX) {
+      hornStacks += 1;
+      recalcAtk();
+    }
+
+    attackOnce('mine');
+    if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    attackOnce('foe');
+    if (allDead(my)) return { win: false, hp: 0, crush: crushRatio(), rounds: round };
+
+    /* 🌿 푸른 치유초 */
+    if (has('regen')) {
+      const pct = val('regen', 'pct');
+      for (const f of my) {
+        if (!f.alive) continue;
+        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+      }
+    }
+    /* 🕯️ 희망 촛불 — 확률 회복 */
+    if (has('lantern') && rnd() < val('lantern', 'chance')) {
+      const pct = val('lantern', 'pct');
+      for (const f of my) {
+        if (!f.alive) continue;
+        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+      }
+    }
+    /* 🧪 혼돈 증폭 해제 */
+    if (has('chaos')) {
+      let dirty = false;
+      for (let i = 0; i < my.length; i++) {
+        if (chaosMult[i] !== 1) { chaosMult[i] = 1; dirty = true; }
+      }
+      if (dirty) recalcAtk();
+    }
+    if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
+    if (allDead(my)) return { win: false, hp: 0, crush: crushRatio(), rounds: round };
+    round += 1;
+  }
+  return { win: false, hp: 0, crush: crushRatio(), rounds: AUTO_BUILD_MAX_ROUNDS };
+}
+
+/* 유물 조합 1개의 기대 성적 (승률 · 평균 잔여 HP · 적 격파도 · 평균 라운드) */
+function autoBuildComboStats(rids, cards, stageDef, sims) {
+  const n = sims || AUTO_BUILD_COMBO_SIMS;
+  let wins = 0, hpSum = 0, crushSum = 0, roundSum = 0;
+  for (let i = 0; i < n; i++) {
+    const seed = (0x9E3779B1 ^ Math.imul(i + 1, 0x85EBCA6B)) >>> 0;
+    const out = autoBuildSimBattle(rids, cards, stageDef, autoRelicRng(seed));
+    roundSum += out.rounds;
+    crushSum += out.crush;
+    if (out.win) { wins += 1; hpSum += out.hp; }
+  }
+  return {
+    winRate: wins / n,
+    hp: wins > 0 ? hpSum / wins : 0,
+    crush: crushSum / n,
+    rounds: roundSum / n
+  };
+}
+
+function autoBuildBetter(a, b) {
+  if (!b) return true;
+  if (a.winRate > b.winRate + 1e-9) return true;
+  if (a.winRate < b.winRate - 1e-9) return false;
+  if (a.hp > b.hp + 1e-9) return true;
+  if (a.hp < b.hp - 1e-9) return false;
+  if (a.crush > b.crush + 1e-9) return true;
+  if (a.crush < b.crush - 1e-9) return false;
+  return a.rounds < b.rounds - 1e-9;
+}
+
+/* 보유 카드 중 전투력 상위 3장 — 자동 편성이 세울 덱 */
+function autoBuildTopCards() {
+  return ITEMS.filter(function (it) { return (owned[it.id] || 0) > 0; })
+    .map(function (it) { return { item: it, st: cardStats(it) }; })
+    .sort(function (a, b) { return powerOf(b.st) - powerOf(a.st); })
+    .slice(0, 3)
+    .map(function (row) { return row.item; });
+}
+
+/* 현재 스테이지 적 3명(보스 포함)의 전투력 합 — 아군과 같은 powerOf 식 */
+function autoBuildEnemyPower(stageDef) {
+  let p = 0;
+  for (const f of buildEnemyFighters(stageDef)) p += powerOf({ hp: f.maxHp, atk: f.atk });
+  return Math.round(p);
+}
+
+/* 한 칸씩 최적 유물을 더해 가며 조합을 만든다.
+   테마 풀 후보를 먼저 다 쓰고, 3칸이 안 차면 다른 보유 유물 후보로 빈 칸을 채운다. */
+function autoBuildBestCombo(poolCand, fillCand, cards, stageDef, slots, cache) {
+  const chosen = [];
+  let stats = null;
+  cache = cache || {};
+  function score(list) {
+    const key = list.join('|');
+    if (!cache[key]) cache[key] = autoBuildComboStats(list, cards, stageDef);
+    return cache[key];
+  }
+  while (chosen.length < slots) {
+    const list = (chosen.length < poolCand.length) ? poolCand : fillCand;
+    let bestRid = null, bestStats = null;
+    for (const rid of list) {
+      if (chosen.indexOf(rid) >= 0) continue;
+      const s = score(chosen.concat([rid]));
+      if (!bestStats || autoBuildBetter(s, bestStats)) { bestRid = rid; bestStats = s; }
+    }
+    if (!bestRid) break;
+    chosen.push(bestRid);
+    stats = bestStats;
+  }
+  return { relics: chosen, stats: stats };
+}
+
+/* 5가지 구성 후보 + 추천 배지 + 덱/적 전투력 — 선택 창이 쓰는 한 묶음 */
+function autoBuildPlan() {
+  const cards = autoBuildTopCards();
+  if (!cards.length) return null;
+  const st = getStage(pve.stage);
+  const slots = Math.max(1, Math.min(AUTO_BUILD_SLOTS, relicUnlockedSlots()));
+  const ownedIds = RELIC_IDS.filter(function (rid) { return relicLv(rid) > 0; });
+  if (!ownedIds.length) return null;
+
+  let myPower = 0;
+  for (const c of cards) myPower += powerOf(cardCombatStats(c));
+  myPower = Math.round(myPower * prestigeStatMult() * achStatMult());
+  const enemyPower = autoBuildEnemyPower(st);
+
+  /* ① 유물 1종 가벼운 평가 — 모든 구성이 같은 점수를 공유한다 */
+  const single = {};
+  for (const rid of ownedIds) single[rid] = autoBuildComboStats([rid], cards, st, AUTO_BUILD_SINGLE_SIMS);
+  const rank = ownedIds.slice().sort(function (a, b) {
+    if (autoBuildBetter(single[a], single[b])) return -1;
+    if (autoBuildBetter(single[b], single[a])) return 1;
+    return 0;
+  });
+
+  /* ② 구성별 조합 — 1차 상위 후보 안에서 한 칸씩 더한다 (구성이 겹치는 조합은 한 번만 계산) */
+  const comboCache = {};
+  const options = [];
+  for (const style of AUTO_BUILD_STYLES) {
+    const pool = autoBuildStylePool(style.id);
+    const inPool = rank.filter(function (rid) { return pool.indexOf(rid) >= 0; });
+    const others = rank.filter(function (rid) { return pool.indexOf(rid) < 0; });
+    const combo = autoBuildBestCombo(inPool.slice(0, AUTO_BUILD_CAND),
+                                     others.slice(0, AUTO_BUILD_CAND), cards, st, slots, comboCache);
+    options.push({
+      id: style.id,
+      icon: style.icon,
+      name: style.name,
+      desc: style.desc,
+      relics: combo.relics,
+      stats: combo.stats,
+      poolOwned: inPool.length,
+      filled: combo.relics.filter(function (rid) { return pool.indexOf(rid) < 0; }).length
+    });
+  }
+
+  /* ③ 추천 배지 — 확정 안정형으로 버틸 수 있으면 확정, 못 버티면 확률 역전 */
+  const safeOpt = options[1];
+  const chanceOpt = options[2];
+  const safeWin = safeOpt && safeOpt.stats ? safeOpt.stats.winRate : 0;
+  const chanceWin = chanceOpt && chanceOpt.stats ? chanceOpt.stats.winRate : 0;
+  const powerRatio = enemyPower > 0 ? (myPower / enemyPower) : 2;
+  const weak = (safeWin < AUTO_BUILD_WEAK_WIN) ||
+               (powerRatio < AUTO_BUILD_WEAK_POWER && safeWin < 0.90);
+  const canChance = !!(chanceOpt && chanceOpt.poolOwned >= 1 && chanceOpt.relics.length);
+  /* 확률 구성이 시뮬에서 더 나쁘면 추천하지 않는다 — 배지와 실제 승률이 어긋나면 고를 수가 없다 */
+  const chanceWorth = chanceWin >= safeWin - (1.5 / AUTO_BUILD_COMBO_SIMS);
+  let recommend = 'safe';
+  let reason = '안정적인 확정 유물로 무난하게 이길 수 있어요';
+  if (weak && canChance && chanceWorth) {
+    recommend = 'chance';
+    reason = '적이 강해 확률 역전을 노리는 구성을 추천해요';
+  } else if (weak) {
+    reason = canChance
+      ? '적이 강하지만 확정 유물 쪽 승률이 더 높아요'
+      : '적이 강하지만 확률 유물이 없어 확정 유물로 버텨요';
+  }
+
+  return {
+    cards: cards,
+    stage: st,
+    slots: slots,
+    myPower: myPower,
+    enemyPower: enemyPower,
+    powerRatio: powerRatio,
+    recommend: recommend,
+    reason: reason,
+    options: options,
+    safeWin: safeWin,
+    chanceWin: chanceWin,
+    weak: weak,
+    sig: autoBuildSignature()
+  };
+}
+
+/* 계획을 세운 뒤 저장값이 바뀌었는지 비교하는 지문 (스테이지 · 덱 · 유물 레벨) */
+function autoBuildSignature(ownedIds) {
+  const lv = (ownedIds || RELIC_IDS).map(function (rid) { return rid + relicLv(rid) + ':' + relicGradeOf(rid); }).join(',');
+  return 's' + pve.stage + '|d' + pve.deck.join(',') + '|r' + lv;
+}
+
+/* 선택한 구성을 실제로 장착 — 최강 카드 3장 + 그 구성의 유물들 */
+function autoBuildApply(plan, styleId) {
+  if (battle && battle.running) { toast('전투 중에는 덱을 바꿀 수 없어요'); return null; }
+  if (!plan) return null;
+  const opt = plan.options.filter(function (o) { return o.id === styleId; })[0];
+  if (!opt) return null;
+
+  const nextDeck = [
+    plan.cards[0] ? plan.cards[0].id : null,
+    plan.cards[1] ? plan.cards[1].id : null,
+    plan.cards[2] ? plan.cards[2].id : null
+  ];
+  pve.deck = nextDeck;
+  relic.equippedList = opt.relics.slice();
+  saveRelic();
+  saveAutoBuildStyle(styleId);
+  saveAll();
+  renderAll();
+
+  const names = opt.relics.map(function (rid) {
+    return RELIC_BY_ID[rid].icon + ' ' + RELIC_BY_ID[rid].name;
+  }).join(' · ');
+  toast('✨ ' + opt.name + ' 편성 완료 · 🏺 ' + names);
+  return opt;
+}
+
+function autoDeck(isAuto) {
+  if (battle && battle.running) { if (!isAuto) toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
+  const top = ITEMS.filter(function (it) { return (owned[it.id] || 0) > 0; })
+    .map(function (it) { return { item: it, st: cardStats(it) }; })
+    .sort(function (a, b) { return powerOf(b.st) - powerOf(a.st); })
+    .slice(0, 3);
+  if (!top.length) { if (!isAuto) toast('보유한 카드가 없어요. 먼저 뽑아 보세요!'); return; }
+  const nextDeck = [
+    top[0] ? top[0].item.id : null,
+    top[1] ? top[1].item.id : null,
+    top[2] ? top[2].item.id : null
+  ];
+  const deckChanged = pve.deck[0] !== nextDeck[0] || pve.deck[1] !== nextDeck[1] || pve.deck[2] !== nextDeck[2];
+  pve.deck = nextDeck;
+
+  /* 🏺 새로 편성한 덱 + 현재 스테이지 기준 최적 유물 조합 (자동 편성 시엔 빈 슬롯만 채워 사용자 조합 유지) */
+  const maxS = relicUnlockedSlots();
+  const beforeList = equippedRelicIds();
+  const cards = deckItems();
+  const bestList = autoPickRelics(cards, getStage(pve.stage), maxS);
+  let nextList = beforeList.slice();
+  if (isAuto) {
+    for (const bid of bestList) {
+      if (nextList.length >= maxS) break;
+      if (nextList.indexOf(bid) < 0) nextList.push(bid);
+    }
+  } else if (bestList.length) {
+    nextList = bestList;
+  }
+  const relicChanged = nextList.join(',') !== beforeList.join(',');
+  if (relicChanged) {
+    relic.equippedList = nextList;
+    saveRelic();
+  }
+
+  if (isAuto && !deckChanged && !relicChanged) return;
+
+  saveAll();
+  renderAll();
+
+  const shownList = equippedRelicIds();
+  if (isAuto) {
+    toast('⚡ 더 강한 조합으로 덱 자동 교체!');
+  } else if (shownList.length) {
+    const names = shownList.map(function (id) { return RELIC_BY_ID[id].icon + ' ' + RELIC_BY_ID[id].name; }).join(' · ');
+    toast('✨ 최강 덱 편성 완료 · 🏺 ' + names);
+  } else {
+    toast('✨ 최강 카드 3장으로 덱을 편성했어요');
+  }
+}
