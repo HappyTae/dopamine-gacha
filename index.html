@@ -623,6 +623,16 @@
             <button type="button" class="btn btn-1 cloud-btn" id="cloudImportNoBtn">취소</button>
           </div>
         </div>
+        <div class="cloud-file-row" id="cloudBackupRow" hidden>
+          <button type="button" class="btn cloud-btn" id="cloudRestoreBackupBtn">↩️ 직전 세이브 복구</button>
+        </div>
+        <div class="cloud-confirm" id="cloudRestoreConfirm" hidden>
+          <div class="cloud-confirm-text" id="cloudRestoreSummary"></div>
+          <div class="cloud-btn-row">
+            <button type="button" class="btn btn-1 cloud-btn" id="cloudRestoreNoBtn">취소</button>
+            <button type="button" class="btn btn-10 cloud-btn" id="cloudRestoreYesBtn">복구하기</button>
+          </div>
+        </div>
         <div class="cloud-msg" id="cloudFileMsg"></div>
         </div>
       </div>
@@ -683,6 +693,6 @@
   <script src="data.js?v=20261220-1"></script>
   <script src="engine.js?v=20261220-1"></script>
   <script src="ui.js?v=20261220-1"></script>
-  <script src="cloud.js?v=20261220-2"></script>
+  <script src="cloud.js?v=20261220-3"></script>
 </body>
 </html>

@@ -29,6 +29,7 @@
   var SESSION_KEY = 'dg_cloud_session_v1';   /* { access_token, refresh_token, expires_at, email, user_id } */
   var META_KEY = 'dg_cloud_meta_v1';         /* { savedAt, email, conflict } */
   var NOTICE_KEY = 'dg_cloud_notice_v1';     /* 새로고침 뒤 한 번 보여 줄 안내 */
+  var PREV_BACKUP_KEY = 'dg_cloud_backup_v1'; /* 덮어쓰기 직전 세이브 양방향 자동 백업 */
 
   var AUTO_SAVE_MS = 10000;                  /* 게임 상태 변경 후 자동 저장까지 10초 디바운스 */
   var SAVE_KEY_PREFIX = 'ng_';
@@ -256,6 +257,33 @@
 
   function writeMeta(m) {
     try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+
+  function readPrevBackup() {
+    var b = null;
+    try { b = safeParse(localStorage.getItem(PREV_BACKUP_KEY)); } catch (e) {}
+    if (!b || typeof b !== 'object' || !b.values || typeof b.values !== 'object') return null;
+    var vals = extractSaveValues({ values: b.values });
+    if (!vals) return null;
+    return {
+      savedAt: b.savedAt || null,
+      label: b.label || '직전 세이브',
+      values: vals
+    };
+  }
+
+  function savePrevBackup(values, label) {
+    if (!values || !summarizeSave(values).has) return false;
+    try {
+      localStorage.setItem(PREV_BACKUP_KEY, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        label: label || '직전 세이브',
+        values: values
+      }));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   /* ================= 로컬 저장 감지 (10초 디바운스) ================= */
@@ -844,6 +872,8 @@
   }
 
   function loadCloudNow(values, updatedAt) {
+    var prevLocal = collectLocalValues();
+    savePrevBackup(prevLocal, '이전 로컬 세이브');
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.savedAt = updatedAt || cloud.meta.savedAt || null;
     cloud.meta.email = (cloud.session && cloud.session.email) || cloud.meta.email || '';
@@ -896,12 +926,15 @@
 
   async function resolveConflictLocal() {
     if (!cloud.session) return;
+    if (cloud.pendingConflict && cloud.pendingConflict.cloudValues) {
+      savePrevBackup(cloud.pendingConflict.cloudValues, '이전 클라우드 세이브');
+    }
     clearConflict();
     setPanelBusy(true);
     setMsg('cloudMsg', '이 기기의 세이브를 클라우드에 올리는 중…', '');
     var r = await enqueueSave({});
     setPanelBusy(false);
-    if (r.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요.', 'ok');
+    if (r.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요. (이전 클라우드 세이브는 직전 백업에 보관됨)', 'ok');
     else if (r.noSession) setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err');
     else setMsg('cloudMsg', cloudErrorText(r), 'err');
   }
@@ -966,7 +999,49 @@
     var vals = cloud.pendingImport.values;
     cloud.pendingImport = null;
     hideConfirm('cloudImportConfirm');
+    savePrevBackup(collectLocalValues(), '이전 로컬 세이브');
     applySaveValues(vals);
+  }
+
+  function promptRestoreBackup() {
+    var backup = readPrevBackup();
+    if (!backup) {
+      hideConfirm('cloudRestoreConfirm');
+      setMsg('cloudFileMsg', '복구할 직전 백업이 아직 없어요.', '');
+      renderCloudUI();
+      return;
+    }
+    var sum = summarizeSave(backup.values);
+    var box = el('cloudRestoreSummary');
+    if (box) {
+      box.innerHTML =
+        '<div class="cloud-cmp-row"><span class="cloud-cmp-k">↩️ ' + String(backup.label || '직전 세이브').replace(/[<>&]/g, '') + '</span>' +
+        '<span class="cloud-cmp-t">' + (backup.savedAt ? timeText(Date.parse(backup.savedAt)) : '') + '</span></div>' +
+        '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
+        '<div class="cloud-warn">지금 이 기기의 세이브를 이 백업으로 되돌립니다. (현재 세이브는 다시 직전 백업으로 남아요.)</div>';
+    }
+    showConfirm('cloudRestoreConfirm');
+    setMsg('cloudFileMsg', '', '');
+  }
+
+  function confirmRestoreBackup() {
+    var backup = readPrevBackup();
+    hideConfirm('cloudRestoreConfirm');
+    if (!backup) {
+      setMsg('cloudFileMsg', '복구할 직전 백업이 없어요.', 'err');
+      renderCloudUI();
+      return;
+    }
+    var cur = collectLocalValues();
+    savePrevBackup(cur, '복구 직전 세이브');
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.conflict = false;
+    writeMeta(cloud.meta);
+    cloud.pendingConflict = null;
+    cloud.pendingConflictPick = null;
+    cloud.holdAutoSave = false;
+    setNotice('직전 세이브를 복구했어요.');
+    applySaveValues(backup.values);
   }
 
   /* ================= 화면 그리기 ================= */
@@ -1000,6 +1075,14 @@
 
     var conflict = el('cloudConflict');
     if (conflict) conflict.hidden = !(logged && cloud.pendingConflict);
+
+    var backupRow = el('cloudBackupRow');
+    var backupBtn = el('cloudRestoreBackupBtn');
+    var backup = readPrevBackup();
+    if (backupRow) backupRow.hidden = !backup;
+    if (backupBtn && backup) {
+      backupBtn.textContent = '↩️ 직전 세이브 복구 (' + (backup.label || '백업') + ')';
+    }
   }
 
   /* ================= 이벤트 연결 ================= */
@@ -1039,6 +1122,9 @@
     on('cloudImportInput', 'change', onImportFileChange);
     on('cloudImportYesBtn', 'click', confirmImport);
     on('cloudImportNoBtn', 'click', function () { cloud.pendingImport = null; hideConfirm('cloudImportConfirm'); });
+    on('cloudRestoreBackupBtn', 'click', promptRestoreBackup);
+    on('cloudRestoreYesBtn', 'click', confirmRestoreBackup);
+    on('cloudRestoreNoBtn', 'click', function () { hideConfirm('cloudRestoreConfirm'); });
 
     /* ⚙️ 환경설정을 열 때마다 최신 상태를 다시 그린다 (ui.js 리스너 뒤에 붙는다) */
     on('settingsBtn', 'click', function () {
