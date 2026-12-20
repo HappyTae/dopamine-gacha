@@ -50,6 +50,9 @@
     timer: null,             /* 10초 디바운스 타이머 */
     saveChain: Promise.resolve(),
     refreshPromise: null,    /* 동시 토큰 갱신 중복 방지 */
+    syncChecked: false,      /* 이번 실행에서 클라우드 최신 여부를 확인했는지 */
+    checkingRemote: false,   /* 원격 최신 여부 확인 중 */
+    lastRemoteCheckAt: 0,    /* 마지막 원격 최신 확인 시각 */
     holdAutoSave: false,     /* 세이브 선택 대기 중에는 자동 저장을 멈춘다 */
     pendingConflict: null,   /* { cloudValues, cloudUpdatedAt } */
     pendingConflictPick: null, /* 'cloud' | 'local' 최종 확인 대기 */
@@ -310,10 +313,11 @@
     if (cloud.suppress) return;
     cloud.dirty = true;
     if (!cloud.session) { renderCloudUI(); return; }
-    if (cloud.holdAutoSave) { renderCloudUI(); return; }   /* 세이브 선택을 기다리는 중 */
+    if (cloud.holdAutoSave || !cloud.syncChecked) { renderCloudUI(); return; }   /* 확인 전·선택 대기 중엔 자동 저장 보류 */
     if (cloud.timer) clearTimeout(cloud.timer);
     cloud.timer = setTimeout(function () {
       cloud.timer = null;
+      if (cloud.holdAutoSave || !cloud.syncChecked) return;
       enqueueSave({ keepalive: false, silent: true });     /* 자동 업서트 */
     }, AUTO_SAVE_MS);
     renderCloudUI();
@@ -532,7 +536,7 @@
 
   /* 화면이 가려지거나 페이지를 나갈 때 저장 시도 */
   function flushOnHide() {
-    if (!cloud.session || cloud.holdAutoSave) return;
+    if (!cloud.session || cloud.holdAutoSave || !cloud.syncChecked) return;
     if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
     try { upsertCloudSave({ keepalive: true }); } catch (e) {}
   }
@@ -688,8 +692,10 @@
     cloud.session = null;
     clearStoredSession();
     cloud.pendingConflict = null;
+    cloud.pendingConflictPick = null;
     cloud.pendingCloudLoad = null;
     cloud.holdAutoSave = false;
+    cloud.syncChecked = false;
     if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.conflict = false;
@@ -774,6 +780,7 @@
 
     /* 클라우드에 세이브가 없음 → 이 기기 세이브를 바로 올린다 (없으면 그냥 둔다) */
     if (!cloudValues || !cloudSum.has) {
+      cloud.syncChecked = true;
       if (localSum.has) {
         clearConflict();
         setMsg('cloudMsg', '이 기기의 세이브를 클라우드에 처음 저장하는 중…', '');
@@ -797,6 +804,7 @@
 
     /* 둘 다 같음 → 안내만 */
     if (sameValues(localValues, cloudValues)) {
+      cloud.syncChecked = true;
       cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false };
       writeMeta(cloud.meta);
       clearConflict();
@@ -805,7 +813,88 @@
     }
 
     /* 둘 다 있는데 다름 → 덮어쓰기 전에 선택 안내 */
+    cloud.syncChecked = true;
     showConflict(localSum, cloudSum, cloudValues, r.row.updated_at);
+  }
+
+  /* 앱을 열거나 다른 기기/탭에서 돌아왔을 때 클라우드에 더 최신 세이브가 있는지 먼저 확인한다.
+     더 최신 세이브가 있으면 자동 저장을 멈추고 선택창을 띄워 덮어쓰기 사고를 막는다. */
+  async function checkCloudOnResume(force) {
+    if (!cloud.session || cloud.recoverySession || cloud.pendingConflict || cloud.checkingRemote) return;
+    var now = Date.now();
+    if (!force && now - cloud.lastRemoteCheckAt < 30000) return;
+    cloud.checkingRemote = true;
+    cloud.lastRemoteCheckAt = now;
+    try {
+      var r = await fetchCloudSave();
+      if (!cloud.session) return;
+      if (!r.ok) {
+        /* 오프라인/일시 오류 — 덮어쓰기 방지를 위해 syncChecked 는 false 유지 */
+        renderCloudUI();
+        return;
+      }
+      if (!r.row) {
+        cloud.syncChecked = true;
+        renderCloudUI();
+        return;
+      }
+      var cloudValues = extractSaveValues(r.row.save_data);
+      if (!cloudValues) {
+        cloud.syncChecked = true;
+        renderCloudUI();
+        return;
+      }
+      var localValues = collectLocalValues();
+      var localSum = summarizeSave(localValues);
+      var cloudSum = summarizeSave(cloudValues);
+      var serverMs = Date.parse(r.row.updated_at || '') || 0;
+      var knownMs = Date.parse((cloud.meta && cloud.meta.savedAt) || '') || 0;
+
+      if (!cloudSum.has) {
+        cloud.syncChecked = true;
+        renderCloudUI();
+        return;
+      }
+
+      if (!localSum.has) {
+        cloud.meta = { savedAt: r.row.updated_at || null, email: cloud.session.email || '', conflict: false };
+        writeMeta(cloud.meta);
+        cloud.syncChecked = true;
+        setNotice('클라우드의 최신 세이브를 불러왔어요.');
+        applySaveValues(cloudValues);
+        return;
+      }
+
+      if (sameValues(localValues, cloudValues)) {
+        cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false };
+        writeMeta(cloud.meta);
+        cloud.syncChecked = true;
+        if (cloud.holdAutoSave) clearConflict();
+        else renderCloudUI();
+        return;
+      }
+
+      /* 서버가 이 기기가 마지막으로 알고 있던 시각보다 더 최신이거나, 충돌 대기 상태면 자동 저장 중단 + 선택창 */
+      if (cloud.holdAutoSave || !knownMs || serverMs > knownMs + 2000) {
+        if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+        cloud.syncChecked = true;
+        cloud.meta = cloud.meta || readMeta();
+        cloud.meta.savedAt = r.row.updated_at || cloud.meta.savedAt || null;
+        showConflict(localSum, cloudSum, cloudValues, r.row.updated_at);
+        var modal = el('settingsModal');
+        if (modal && !modal.classList.contains('show')) {
+          var sbtn = el('settingsBtn');
+          if (sbtn) sbtn.click();
+        }
+        toastSafe('☁️ 다른 기기의 더 최신 세이브가 있어 자동 저장을 멈췄어요');
+        return;
+      }
+
+      cloud.syncChecked = true;
+      renderCloudUI();
+    } finally {
+      cloud.checkingRemote = false;
+    }
   }
 
   /* 새로고침 뒤에도 '선택 대기'가 남아 있으면 다시 비교 화면을 띄운다 */
@@ -834,6 +923,7 @@
     var r = await enqueueSave({});
     setPanelBusy(false);
     if (r.ok) {
+      cloud.syncChecked = true;
       if (cloud.holdAutoSave) clearConflict();   /* '지금 저장'은 로컬을 쓰겠다는 선택 */
       setMsg('cloudMsg', '☁️ 클라우드에 저장했어요. (' + timeText(Date.now()) + ')', 'ok');
       toastSafe('☁️ 클라우드에 저장했어요');
@@ -1141,9 +1231,11 @@
       if (cloud.session && cloud.meta && cloud.meta.conflict && !cloud.pendingConflict) recheckConflict();
     });
 
-    /* 화면을 가리거나 페이지를 나갈 때 저장 시도 (ui.js 리스너가 saveAll 을 먼저 부른다) */
+    /* 화면을 가리거나 페이지를 나갈 때 저장 시도 (ui.js 리스너가 saveAll 을 먼저 부른다)
+       반대로 다시 돌아오면 다른 기기의 더 최신 세이브가 있는지 먼저 확인한다. */
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') flushOnHide();
+      else if (document.visibilityState === 'visible') checkCloudOnResume(false);
     });
     window.addEventListener('pagehide', function () { flushOnHide(); });
   }
@@ -1155,6 +1247,7 @@
     cloud.session = readSession();
     cloud.meta = readMeta();
     cloud.holdAutoSave = !!(cloud.session && cloud.meta.conflict);
+    cloud.syncChecked = false;
     var rec = parseRecoveryFromHash();
     if (rec) cloud.recoverySession = rec;
     bindUI();
@@ -1175,7 +1268,8 @@
     try { notice = localStorage.getItem(NOTICE_KEY); localStorage.removeItem(NOTICE_KEY); } catch (e) {}
     if (notice) setTimeout(function () { toastSafe('☁️ ' + notice); }, 700);
 
-    if (cloud.holdAutoSave) recheckConflict();
+    if (cloud.session && !rec) checkCloudOnResume(true);
+    else if (cloud.holdAutoSave) recheckConflict();
   }
 
   boot();
