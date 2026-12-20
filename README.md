@@ -13,16 +13,18 @@
 | `index.html` | 페이지와 환경설정 모달(☁️ 클라우드 세이브 섹션 포함) |
 | `data.js` · `engine.js` · `ui.js` · `styles.css` | 게임 본체 (피클 미니앱과 같은 코드) |
 | `cloud.js` · `cloud.css` | 로그인·자동 저장·불러오기·세이브 파일 백업/복원 |
-| `supabase-setup.sql` | Supabase SQL Editor에 한 번 실행하는 표·권한·정책 설정 |
+| `supabase-setup.sql` | Supabase SQL Editor에 한 번 실행하는 표·권한·정책 설정 (`gacha_saves`) |
+| `supabase-backups.sql` | (선택) 서버 세이브 스냅샷 백업 표 `gacha_save_backups` 설정 — 실행 전에도 게임은 그대로 동작 |
 | `*.mp3` | 배경음악 12곡 · 효과음 6종 |
 
 ## 처음 한 번만 하면 되는 Supabase 설정
 
 1. Supabase 대시보드 → **SQL Editor** → New query
 2. `supabase-setup.sql` 내용을 붙여 넣고 **Run**
-3. (선택) 회원가입 뒤 이메일 인증 메일을 받지 않고 바로 쓰고 싶으면
+3. (선택) 서버 백업 기록까지 쓰려면 `supabase-backups.sql` 내용도 같은 방법으로 한 번 **Run**
+4. (선택) 회원가입 뒤 이메일 인증 메일을 받지 않고 바로 쓰고 싶으면
    **Authentication → Providers → Email → Confirm email** 을 끄세요.
-4. (보안) 공개 페이지에는 **Publishable key**만 씁니다.
+5. (보안) 공개 페이지에는 **Publishable key**만 씁니다.
    Supabase 대시보드의 **Secret key**는 비밀번호 같은 값이라 코드·파일 어디에도 넣으면 안 됩니다.
 
 ## 세이브 백업 파일 형식 (`gacha-save-backup` v1)

@@ -5,6 +5,65 @@
    · BGM 12곡·효과음 6종과 환경설정 버튼, 파티클·토스트, 부팅 시퀀스.
    ============================================================ */
 
+/* ================= 🛡️ 전역 오류 안내 (2026-12-20) =================
+   진짜 런타임 JS 오류일 때만 30초에 한 번 토스트로 알린다.
+   외부 스크립트·네트워크 실패·ResizeObserver 경고처럼 사소한 것은 무시하고,
+   게임 세이브 데이터(localStorage 의 ng_*)는 절대 건드리지 않는다. */
+(function installGlobalErrorGuard() {
+  const ERROR_COOLDOWN_MS = 30000;
+  const ERROR_TOAST_MSG = '일시적 오류가 발생했어요. 진행이 멈추면 새로고침해 주세요.';
+  let lastErrorToastAt = 0;
+
+  function isExternalScript(source) {
+    if (!source) return false;
+    try {
+      const u = new URL(source, location.href);
+      return u.origin !== location.origin;
+    } catch (e) { return false; }
+  }
+
+  function showErrorToast() {
+    const now = Date.now();
+    if (now - lastErrorToastAt < ERROR_COOLDOWN_MS) return;
+    lastErrorToastAt = now;
+    try {
+      if (typeof toast === 'function') { toast(ERROR_TOAST_MSG); return; }
+    } catch (e) {}
+    try {
+      const box = document.getElementById('toast');
+      if (box) {
+        box.textContent = ERROR_TOAST_MSG;
+        box.classList.add('show');
+        setTimeout(function () { box.classList.remove('show'); }, 2500);
+      } else if (window.console && console.warn) {
+        console.warn(ERROR_TOAST_MSG);
+      }
+    } catch (e) {}
+  }
+
+  window.addEventListener('error', function (ev) {
+    if (!ev || (ev.target && ev.target !== window)) return;   /* 이미지·스크립트 로드 실패는 무시 */
+    const message = String(ev.message || '');
+    if (!message) return;
+    if (/ResizeObserver/i.test(message)) return;
+    if (/^Script error\.?$/i.test(message)) return;           /* 교차 출처 스크립트 */
+    if (isExternalScript(ev.filename)) return;                /* 외부 CDN 등 */
+    if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(message)) return;
+    showErrorToast();
+  });
+
+  window.addEventListener('unhandledrejection', function (ev) {
+    const reason = ev ? ev.reason : null;
+    const name = String((reason && reason.name) || '');
+    const message = String((reason && reason.message) || reason || '');
+    if (name === 'AbortError' || /AbortError/i.test(message)) return;
+    if (/ResizeObserver/i.test(message)) return;
+    if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(message)) return;
+    if (/^Script error\.?$/i.test(message)) return;
+    showErrorToast();
+  });
+})();
+
 /* ================= 화면 상태 — 탭 · 필터 · 잠금 플래그 ================= */
 
 let activeFilter = 0;

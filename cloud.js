@@ -30,6 +30,9 @@
   var META_KEY = 'dg_cloud_meta_v1';         /* { savedAt, email, conflict } */
   var NOTICE_KEY = 'dg_cloud_notice_v1';     /* 새로고침 뒤 한 번 보여 줄 안내 */
   var PREV_BACKUP_KEY = 'dg_cloud_backup_v1'; /* 덮어쓰기 직전 세이브 양방향 자동 백업 */
+  var BACKUP_TABLE = 'gacha_save_backups';   /* 서버 세이브 스냅샷 표 (supabase-backups.sql) */
+  var DAILY_BACKUP_KEY = 'dg_cloud_daily_v1'; /* { userId, date } 하루 1회 daily 스냅샷 표시 (ng_ 아님) */
+  var BACKUP_KEEP = 5;                        /* 사용자당 최근 5개만 유지 */
 
   var AUTO_SAVE_MS = 10000;                  /* 게임 상태 변경 후 자동 저장까지 10초 디바운스 */
   var SAVE_KEY_PREFIX = 'ng_';
@@ -49,6 +52,14 @@
     dirty: false,            /* 마지막 클라우드 저장 뒤 이 기기 세이브가 바뀜 */
     timer: null,             /* 10초 디바운스 타이머 */
     saveChain: Promise.resolve(),
+    backupChain: Promise.resolve(),
+    backupTable: null,        /* true | false | null(아직 확인 전) — 서버 백업 표 사용 가능 여부 */
+    backups: [],              /* 최근 서버 백업 목록 (최신순) */
+    backupsLoaded: false,
+    backupsLoading: false,
+    backupsError: false,
+    backupsOpen: false,
+    pendingBackupRestore: null,
     refreshPromise: null,    /* 동시 토큰 갱신 중복 방지 */
     syncChecked: false,      /* 이번 실행에서 클라우드 최신 여부를 확인했는지 */
     checkingRemote: false,   /* 원격 최신 여부 확인 중 */
@@ -289,6 +300,259 @@
     }
   }
 
+  /* ================= ☁️ 서버 세이브 스냅샷 백업 (gacha_save_backups) =================
+     · 하루 1회 첫 클라우드 저장(daily) · 덮어쓰기 직전 기존 클라우드 세이브(before_overwrite)를
+       서버에 최근 BACKUP_KEEP(5)개까지 보관하고 오래된 것은 자동으로 지운다.
+     · supabase-backups.sql 을 아직 실행하지 않았어도(표 없음 404/PGRST205) 게임·로그인·
+       기존 자동 저장은 그대로 작동하고, backupTable=false 로 조용히 표시만 한다. */
+
+  function backupPath(qs) {
+    return '/rest/v1/' + BACKUP_TABLE + (qs ? '?' + qs : '');
+  }
+
+  function isBackupTableMissing(r) {
+    if (!r) return false;
+    var d = r.data || {};
+    var code = String(d.code || '');
+    var msg = String(d.message || d.msg || '');
+    if (code === 'PGRST205' || code === '42P01') return true;
+    if (/could not find the table.*gacha_save_backups|relation "public\.gacha_save_backups" does not exist/i.test(msg)) return true;
+    if (r.status === 404 && !msg) return true;
+    return false;
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[<>&"]/g, function (ch) {
+      return ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '&' ? '&amp;' : '&quot;';
+    });
+  }
+
+  function markBackupTableMissing() {
+    cloud.backupTable = false;
+    cloud.backups = [];
+    cloud.backupsLoaded = false;
+    cloud.backupsError = false;
+    renderBackupsUI();
+  }
+
+  function buildPayloadFromValues(values) {
+    if (!values || typeof values !== 'object') return null;
+    if (values.values && typeof values.values === 'object' && !Array.isArray(values.values)) values = values.values;
+    var out = {};
+    var keys = Object.keys(values);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (typeof k !== 'string' || k.indexOf(SAVE_KEY_PREFIX) !== 0) continue;
+      if (values[k] === null || values[k] === undefined) continue;
+      out[k] = String(values[k]);
+    }
+    if (!Object.keys(out).length) return null;
+    return {
+      app: BACKUP_APP,
+      kind: BACKUP_KIND,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      count: Object.keys(out).length,
+      values: out
+    };
+  }
+
+  function readDailyBackupMark() {
+    try { return safeParse(localStorage.getItem(DAILY_BACKUP_KEY)) || null; } catch (e) { return null; }
+  }
+
+  function writeDailyBackupMark(userId, date) {
+    try { localStorage.setItem(DAILY_BACKUP_KEY, JSON.stringify({ userId: userId, date: date })); } catch (e) {}
+  }
+
+  function todayStamp() {
+    var d = new Date();
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+  }
+
+  function reasonLabel(reason) {
+    if (reason === 'before_overwrite') return '덮어쓰기 직전';
+    if (reason === 'daily') return '하루 1회';
+    if (reason === 'manual') return '직접 백업';
+    return '자동';
+  }
+
+  async function pruneBackups(targetUser) {
+    var uid = encodeURIComponent(targetUser);
+    var r = await restCall(backupPath('user_id=eq.' + uid + '&select=id&order=created_at.desc,id.desc&limit=100'));
+    if (isBackupTableMissing(r)) { markBackupTableMissing(); return; }
+    if (!r.ok || !Array.isArray(r.data) || r.data.length <= BACKUP_KEEP) return;
+    var extra = [];
+    for (var i = BACKUP_KEEP; i < r.data.length; i++) {
+      var id = r.data[i] && r.data[i].id;
+      if (id !== null && id !== undefined && /^[0-9]+$/.test(String(id))) extra.push(String(id));
+    }
+    if (!extra.length) return;
+    await restCall(backupPath('user_id=eq.' + uid + '&id=in.(' + extra.join(',') + ')'), {
+      method: 'DELETE',
+      headers: { 'Prefer': 'return=minimal' }
+    });
+  }
+
+  async function insertBackup(values, reason, targetUser) {
+    if (!cloud.session || cloud.session.user_id !== targetUser) return { ok: false, noSession: true };
+    if (cloud.backupTable === false) return { ok: false, missing: true };
+    var payload = buildPayloadFromValues(values);
+    if (!payload) return { ok: false, empty: true };
+    var sum = summarizeSave(payload.values);
+    if (!sum.has) return { ok: false, empty: true };
+    var summary = { maxCleared: sum.maxCleared, prestige: sum.prestige, gems: sum.gems, cards: sum.cards };
+    var r = await restCall(backupPath(''), {
+      method: 'POST',
+      headers: { 'Prefer': 'return=minimal' },
+      body: { user_id: targetUser, save_data: payload, reason: reason || 'auto', summary: summary }
+    });
+    if (isBackupTableMissing(r)) { markBackupTableMissing(); return { ok: false, missing: true }; }
+    if (!r.ok) return r;
+    cloud.backupTable = true;
+    await pruneBackups(targetUser);
+    if (cloud.backupsOpen) fetchBackups();
+    return { ok: true };
+  }
+
+  function enqueueBackup(values, reason) {
+    var targetUser = cloud.session ? cloud.session.user_id : null;
+    if (!targetUser) return Promise.resolve({ ok: false, noSession: true });
+    var run = function () {
+      if (!cloud.session || cloud.session.user_id !== targetUser) return Promise.resolve({ ok: false, noSession: true });
+      if (cloud.backupTable === false) return Promise.resolve({ ok: false, missing: true });
+      return insertBackup(values, reason, targetUser).catch(function () { return { ok: false, network: true }; });
+    };
+    cloud.backupChain = cloud.backupChain.then(run, run);
+    return cloud.backupChain;
+  }
+
+  /* 하루 1회 첫 클라우드 저장 시 daily 스냅샷 */
+  function maybeDailyBackup(values) {
+    if (!cloud.session || !cloud.syncChecked || cloud.backupTable === false) return;
+    var uid = cloud.session.user_id;
+    var today = todayStamp();
+    var mark = readDailyBackupMark();
+    if (mark && mark.userId === uid && mark.date === today) return;
+    enqueueBackup(values, 'daily').then(function (res) {
+      if (!res || !res.ok) return;
+      writeDailyBackupMark(uid, today);
+      if (cloud.backupsOpen) fetchBackups();
+    });
+  }
+
+  async function fetchBackups() {
+    if (!cloud.session) { cloud.backups = []; cloud.backupsLoaded = false; renderBackupsUI(); return; }
+    if (cloud.backupTable === false) { renderBackupsUI(); return; }
+    var targetUser = cloud.session.user_id;
+    var uid = encodeURIComponent(targetUser);
+    cloud.backupsLoading = true;
+    cloud.backupsError = false;
+    renderBackupsUI();
+    var r = await restCall(backupPath('user_id=eq.' + uid + '&select=id,reason,summary,created_at&order=created_at.desc,id.desc&limit=' + BACKUP_KEEP));
+    if (!cloud.session || cloud.session.user_id !== targetUser) return;
+    cloud.backupsLoading = false;
+    if (isBackupTableMissing(r)) { markBackupTableMissing(); return; }
+    if (!r.ok) { cloud.backupsError = true; renderBackupsUI(); return; }
+    cloud.backupTable = true;
+    cloud.backups = Array.isArray(r.data) ? r.data : [];
+    cloud.backupsLoaded = true;
+    renderBackupsUI();
+  }
+
+  async function promptServerBackupRestore(id) {
+    if (!cloud.session) return;
+    var safeId = String(id == null ? '' : id).replace(/[^0-9]/g, '');
+    if (!safeId) return;
+    cloud.pendingBackupRestore = null;
+    hideConfirm('cloudServerRestoreConfirm');
+    var targetUser = cloud.session.user_id;
+    var uid = encodeURIComponent(targetUser);
+    setMsg('cloudFileMsg', '서버 백업을 확인하는 중…', '');
+    var r = await restCall(backupPath('user_id=eq.' + uid + '&id=eq.' + safeId + '&select=id,reason,summary,created_at,save_data&limit=1'));
+    if (!cloud.session || cloud.session.user_id !== targetUser) return;
+    if (isBackupTableMissing(r)) { markBackupTableMissing(); setMsg('cloudFileMsg', '', ''); return; }
+    if (!r.ok) {
+      setMsg('cloudFileMsg', r.noSession ? '로그인이 만료됐어요. 다시 로그인해 주세요.' : cloudErrorText(r), 'err');
+      return;
+    }
+    var row = Array.isArray(r.data) ? r.data[0] : null;
+    var vals = row ? extractSaveValues(row.save_data) : null;
+    if (!vals) { setMsg('cloudFileMsg', '이 백업을 읽을 수 없어요.', 'err'); return; }
+    var sum = summarizeSave(vals);
+    cloud.pendingBackupRestore = { id: safeId, values: vals, reason: row.reason || '', createdAt: row.created_at || null };
+    var box = el('cloudServerRestoreSummary');
+    if (box) {
+      box.innerHTML =
+        '<div class="cloud-cmp-row"><span class="cloud-cmp-k">☁️ 서버 백업 · ' + escHtml(reasonLabel(row.reason)) + '</span>' +
+        '<span class="cloud-cmp-t">' + escHtml(timeText(Date.parse(row.created_at || ''))) + '</span></div>' +
+        '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
+        '<div class="cloud-warn">지금 이 기기의 세이브가 이 시점으로 되돌아갑니다. 지금 세이브는 기기 직전 백업(dg_cloud_backup_v1)에 보관돼요.</div>';
+    }
+    showConfirm('cloudServerRestoreConfirm');
+    setMsg('cloudFileMsg', '', '');
+    renderBackupsUI();
+  }
+
+  function confirmServerBackupRestore() {
+    var pending = cloud.pendingBackupRestore;
+    cloud.pendingBackupRestore = null;
+    hideConfirm('cloudServerRestoreConfirm');
+    if (!pending || !pending.values) { renderBackupsUI(); return; }
+    var cur = collectLocalValues();
+    savePrevBackup(cur, '서버 백업 복구 직전 세이브');
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.conflict = false;
+    writeMeta(cloud.meta);
+    cloud.pendingConflict = null;
+    cloud.pendingConflictPick = null;
+    cloud.holdAutoSave = false;
+    setNotice('서버 백업 시점으로 복구했어요.');
+    applySaveValues(pending.values);
+  }
+
+  function renderBackupsUI() {
+    var row = el('cloudServerBackupRow');
+    var panel = el('cloudServerBackupPanel');
+    var btn = el('cloudServerBackupBtn');
+    var logged = !!cloud.session;
+    if (row) row.hidden = !logged;
+    if (!logged) {
+      cloud.backupsOpen = false;
+      cloud.pendingBackupRestore = null;
+    }
+    if (panel) panel.hidden = !logged || !cloud.backupsOpen;
+    if (btn) btn.setAttribute('aria-expanded', (logged && cloud.backupsOpen) ? 'true' : 'false');
+    var confirmBox = el('cloudServerRestoreConfirm');
+    if (confirmBox) confirmBox.hidden = !(logged && cloud.pendingBackupRestore);
+    if (!logged || !cloud.backupsOpen) return;
+
+    var status = el('cloudServerBackupStatus');
+    if (status) {
+      if (cloud.backupTable === false) status.textContent = '⚠️ 서버 백업 SQL 미적용 — Supabase SQL Editor에서 supabase-backups.sql을 실행해 주세요.';
+      else if (cloud.backupsLoading && !cloud.backups.length) status.textContent = '서버 백업 기록을 불러오는 중…';
+      else if (cloud.backupsError) status.textContent = '서버 백업 기록을 불러오지 못했어요. 연결을 확인해 주세요.';
+      else if (cloud.backupTable === null) status.textContent = '서버 백업 기록을 불러오는 중…';
+      else if (!cloud.backups.length) status.textContent = '아직 서버 백업 기록이 없어요. 클라우드에 저장하면 자동으로 남아요.';
+      else status.textContent = '최근 ' + cloud.backups.length + '개 (최신순) — 누르면 그 시점 복구를 확인해요.';
+    }
+    var list = el('cloudServerBackupList');
+    if (!list) return;
+    if (cloud.backupTable === false || !cloud.backups.length) { list.innerHTML = ''; return; }
+    var html = '';
+    for (var i = 0; i < cloud.backups.length; i++) {
+      var b = cloud.backups[i] || {};
+      var s = b.summary || {};
+      var whenMs = Date.parse(b.created_at || '');
+      var rid = String(b.id == null ? '' : b.id).replace(/[^0-9]/g, '');
+      html += '<button type="button" class="cloud-backup-item" data-backup-id="' + rid + '">' +
+        '<span class="cbi-top"><b>' + escHtml(timeText(whenMs)) + '</b><span class="cbi-reason">' + escHtml(reasonLabel(b.reason)) + '</span></span>' +
+        '<span class="cbi-meta">STAGE ' + Math.floor(Number(s.maxCleared) || 0) + ' · 💫 ' + Math.floor(Number(s.prestige) || 0) + '회</span>' +
+        '</button>';
+    }
+    list.innerHTML = html;
+  }
+
   /* ================= 로컬 저장 감지 (10초 디바운스) ================= */
 
   function installLocalWriteHook() {
@@ -520,6 +784,7 @@
       writeMeta(cloud.meta);
       cloud.dirty = false;
       renderCloudUI();
+      maybeDailyBackup(payload.values);   /* 하루 1회 첫 클라우드 저장이면 서버 스냅샷 남김 */
     }
     return r;
   }
@@ -696,12 +961,19 @@
     cloud.pendingCloudLoad = null;
     cloud.holdAutoSave = false;
     cloud.syncChecked = false;
+    cloud.backups = [];
+    cloud.backupsLoaded = false;
+    cloud.backupsLoading = false;
+    cloud.backupsError = false;
+    cloud.backupsOpen = false;
+    cloud.pendingBackupRestore = null;
     if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.conflict = false;
     writeMeta(cloud.meta);
     hideConfirm('cloudLoadConfirm');
     hideConfirm('cloudImportConfirm');
+    hideConfirm('cloudServerRestoreConfirm');
     setPanelBusy(false);
     setMsg('cloudAuthMsg', '', '');
     setMsg('cloudMsg', '로그아웃했어요. 이 기기의 세이브는 그대로 남아 있어요.', '');
@@ -920,6 +1192,11 @@
     if (!cloud.session) return;
     setPanelBusy(true);
     setMsg('cloudMsg', '클라우드에 저장하는 중…', '');
+    var overwrittenCloudValues = (cloud.holdAutoSave && cloud.pendingConflict && cloud.pendingConflict.cloudValues) ? cloud.pendingConflict.cloudValues : null;
+    if (overwrittenCloudValues) {
+      savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
+      try { await enqueueBackup(overwrittenCloudValues, 'before_overwrite'); } catch (e) {}
+    }
     var r = await enqueueSave({});
     setPanelBusy(false);
     if (r.ok) {
@@ -1016,12 +1293,16 @@
 
   async function resolveConflictLocal() {
     if (!cloud.session) return;
-    if (cloud.pendingConflict && cloud.pendingConflict.cloudValues) {
-      savePrevBackup(cloud.pendingConflict.cloudValues, '이전 클라우드 세이브');
+    var overwrittenCloudValues = (cloud.pendingConflict && cloud.pendingConflict.cloudValues) ? cloud.pendingConflict.cloudValues : null;
+    if (overwrittenCloudValues) {
+      savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
     }
     clearConflict();
     setPanelBusy(true);
     setMsg('cloudMsg', '이 기기의 세이브를 클라우드에 올리는 중…', '');
+    if (overwrittenCloudValues) {
+      try { await enqueueBackup(overwrittenCloudValues, 'before_overwrite'); } catch (e) {}
+    }
     var r = await enqueueSave({});
     setPanelBusy(false);
     if (r.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요. (이전 클라우드 세이브는 직전 백업에 보관됨)', 'ok');
@@ -1173,6 +1454,7 @@
     if (backupBtn && backup) {
       backupBtn.textContent = '↩️ 직전 세이브 복구 (' + (backup.label || '백업') + ')';
     }
+    renderBackupsUI();
   }
 
   /* ================= 이벤트 연결 ================= */
@@ -1224,6 +1506,27 @@
     on('cloudRestoreBackupBtn', 'click', promptRestoreBackup);
     on('cloudRestoreYesBtn', 'click', confirmRestoreBackup);
     on('cloudRestoreNoBtn', 'click', function () { hideConfirm('cloudRestoreConfirm'); });
+
+    on('cloudServerBackupBtn', 'click', function () {
+      cloud.backupsOpen = !cloud.backupsOpen;
+      cloud.pendingBackupRestore = null;
+      hideConfirm('cloudServerRestoreConfirm');
+      if (cloud.backupsOpen) fetchBackups();
+      renderBackupsUI();
+    });
+    var serverBackupList = el('cloudServerBackupList');
+    if (serverBackupList) serverBackupList.addEventListener('click', function (ev) {
+      var node = ev.target && ev.target.closest ? ev.target.closest('[data-backup-id]') : null;
+      if (!node) return;
+      var bid = node.getAttribute('data-backup-id');
+      if (bid) promptServerBackupRestore(bid);
+    });
+    on('cloudServerRestoreNoBtn', 'click', function () {
+      cloud.pendingBackupRestore = null;
+      hideConfirm('cloudServerRestoreConfirm');
+      renderBackupsUI();
+    });
+    on('cloudServerRestoreYesBtn', 'click', confirmServerBackupRestore);
 
     /* ⚙️ 환경설정을 열 때마다 최신 상태를 다시 그린다 (ui.js 리스너 뒤에 붙는다) */
     on('settingsBtn', 'click', function () {
