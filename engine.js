@@ -3152,6 +3152,11 @@ function autoBattleToggle() {
   battleAuto = true;
   battleAutoStreak = 0;
   battleAutoRetries = 0;
+  /* 연속 도전 시 3배속 자동 켜기 */
+  battleSpeed = 3;
+  if (battle) battle.speed = 3;
+  const spdBtn = document.getElementById('speedBtn');
+  if (spdBtn) spdBtn.textContent = '▶▶▶ x3';
   updateAutoBattleUI();
   battleAutoStep();
 }
