@@ -1098,6 +1098,15 @@
       setCloudOpen(!(sec && sec.classList.contains('open')));
     });
 
+    on('cloudHelpBtn', 'click', function () {
+      var panel = el('cloudHelpPanel');
+      var btn = el('cloudHelpBtn');
+      if (!panel) return;
+      var nextHidden = !panel.hidden;
+      panel.hidden = nextHidden;
+      if (btn) btn.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+    });
+
     on('cloudLoginBtn', 'click', doLogin);
     on('cloudSignupBtn', 'click', doSignup);
     on('cloudForgotBtn', 'click', doForgotPassword);
