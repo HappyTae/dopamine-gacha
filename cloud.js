@@ -211,6 +211,39 @@
     return true;
   }
 
+  /* 순수 잠수 보상 차이인지 판정 — ng_state_v5 의 gems · lastSavedAt 만 늘어나고
+     나머지 모든 키(보유 카드·스테이지·환생·환생 상점·파견·유물·업적·슬롯·미래 키)와
+     ng_state_v5 의 모든 필드(뽑기 횟수·천장·스탯 강화 등)가 완전히 같을 때만 true */
+  function isPureIdleGain(localValues, cloudValues) {
+    if (!localValues || !cloudValues) return false;
+    var ka = Object.keys(localValues).sort();
+    var kb = Object.keys(cloudValues).sort();
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) {
+      var k = ka[i];
+      if (k !== kb[i]) return false;
+      if (k === 'ng_state_v5') continue;
+      if (localValues[k] !== cloudValues[k]) return false;
+    }
+    var ls = safeParse(localValues.ng_state_v5);
+    var cs = safeParse(cloudValues.ng_state_v5);
+    if (!ls || !cs || typeof ls !== 'object' || typeof cs !== 'object' || Array.isArray(ls) || Array.isArray(cs)) return false;
+    var lKeys = Object.keys(ls).sort();
+    var cKeys = Object.keys(cs).sort();
+    if (lKeys.length !== cKeys.length) return false;
+    for (var j = 0; j < lKeys.length; j++) {
+      var sk = lKeys[j];
+      if (sk !== cKeys[j]) return false;
+      if (sk === 'gems' || sk === 'lastSavedAt') continue;
+      if (JSON.stringify(ls[sk]) !== JSON.stringify(cs[sk])) return false;
+    }
+    var lGems = Number(ls.gems), cGems = Number(cs.gems);
+    var lTime = Number(ls.lastSavedAt), cTime = Number(cs.lastSavedAt);
+    if (!isFinite(lGems) || !isFinite(cGems) || !isFinite(lTime) || !isFinite(cTime)) return false;
+    if (lGems < cGems || lTime < cTime) return false;
+    return (lGems > cGems || lTime > cTime);
+  }
+
   /* 이 기기 세이브를 values 로 통째로 바꾸고 새로고침 */
   function applySaveValues(values) {
     if (!values) return false;
@@ -266,7 +299,7 @@
     var m = null;
     try { m = safeParse(localStorage.getItem(META_KEY)); } catch (e) {}
     if (!m || typeof m !== 'object') m = {};
-    return { savedAt: m.savedAt || null, email: m.email || '', conflict: !!m.conflict };
+    return { savedAt: m.savedAt || null, email: m.email || '', conflict: !!m.conflict, pendingSaveAt: m.pendingSaveAt || null };
   }
 
   function writeMeta(m) {
@@ -773,6 +806,11 @@
     if (!cloud.session) return { ok: false, noSession: true };
     var payload = buildBackupPayload();
     var iso = payload.exportedAt;
+    /* 앱 종료 직전 keepalive 저장이 서버에 먼저 도착하고 응답 콜백 전에 앱이 꺼져도
+       다음 실행에서 같은 기기 저장으로 알아볼 수 있도록 요청 전에 pendingSaveAt 을 기록한다. */
+    cloud.meta = cloud.meta || readMeta();
+    cloud.meta.pendingSaveAt = iso;
+    writeMeta(cloud.meta);
     var r = await restCall('/rest/v1/' + TABLE, {
       method: 'POST',
       headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
@@ -780,7 +818,7 @@
       keepalive: !!opts.keepalive
     });
     if (r.ok) {
-      cloud.meta = { savedAt: iso, email: cloud.session.email || '', conflict: cloud.holdAutoSave };
+      cloud.meta = { savedAt: iso, email: cloud.session.email || '', conflict: cloud.holdAutoSave, pendingSaveAt: null };
       writeMeta(cloud.meta);
       cloud.dirty = false;
       renderCloudUI();
@@ -1097,10 +1135,24 @@
     /* 둘 다 같음 → 안내만 */
     if (sameValues(localValues, cloudValues)) {
       cloud.syncChecked = true;
-      cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false };
+      cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false, pendingSaveAt: null };
       writeMeta(cloud.meta);
       clearConflict();
       setMsg('cloudMsg', '이 기기와 클라우드 세이브가 같아요.', 'ok');
+      return;
+    }
+
+    /* 진행도는 전부 같고 잠수 보상(햄버거·시간)만 늘어난 경우 → 충돌 없이 자동 저장 */
+    if (isPureIdleGain(localValues, cloudValues)) {
+      cloud.syncChecked = true;
+      clearConflict();
+      var idleUp = await enqueueSave({ silent: true });
+      if (idleUp.ok) {
+        setMsg('cloudMsg', '☁️ 잠수 보상이 반영된 세이브를 클라우드에 자동 저장했어요.', 'ok');
+        toastSafe('☁️ 잠수 보상을 클라우드에 자동 저장했어요');
+      } else {
+        setMsg('cloudMsg', cloudErrorText(idleUp), 'err');
+      }
       return;
     }
 
@@ -1141,6 +1193,16 @@
       var cloudSum = summarizeSave(cloudValues);
       var serverMs = Date.parse(r.row.updated_at || '') || 0;
       var knownMs = Date.parse((cloud.meta && cloud.meta.savedAt) || '') || 0;
+      var pendingMs = Date.parse((cloud.meta && cloud.meta.pendingSaveAt) || '') || 0;
+
+      /* 직전에 이 기기가 보낸 종료 저장(pendingSaveAt)이 서버 시간과 정확히 같으면 내 저장으로 인정 */
+      if (pendingMs && serverMs && Math.abs(serverMs - pendingMs) <= 1000) {
+        knownMs = serverMs;
+        cloud.meta = cloud.meta || readMeta();
+        cloud.meta.savedAt = r.row.updated_at || cloud.meta.savedAt || null;
+        cloud.meta.pendingSaveAt = null;
+        writeMeta(cloud.meta);
+      }
 
       if (!cloudSum.has) {
         cloud.syncChecked = true;
@@ -1158,11 +1220,23 @@
       }
 
       if (sameValues(localValues, cloudValues)) {
-        cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false };
+        cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false, pendingSaveAt: null };
         writeMeta(cloud.meta);
         cloud.syncChecked = true;
         if (cloud.holdAutoSave) clearConflict();
         else renderCloudUI();
+        return;
+      }
+
+      /* 진행도는 전부 같고 잠수 보상(햄버거·시간)만 늘어난 경우 → 충돌 없이 자동 저장 */
+      if (isPureIdleGain(localValues, cloudValues)) {
+        cloud.meta = { savedAt: r.row.updated_at || cloud.meta.savedAt || null, email: cloud.session.email || '', conflict: false, pendingSaveAt: null };
+        writeMeta(cloud.meta);
+        cloud.syncChecked = true;
+        if (cloud.holdAutoSave) clearConflict();
+        enqueueSave({ keepalive: false, silent: true }).then(function (up) {
+          if (up && up.ok) toastSafe('☁️ 잠수 보상을 클라우드에 자동 저장했어요');
+        });
         return;
       }
 
