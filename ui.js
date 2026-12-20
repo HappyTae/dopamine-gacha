@@ -51,9 +51,6 @@ let jackpotTimer = null;   /* 잭팟 배너 숨김 예약 — 새 배너가 뜰 
 
 /* ============ 사운드/이펙트 ============ */
 const audioPref = { bgm: false, sfx: false };
-let fxEnabled = (function () {
-  try { return localStorage.getItem('ng_fx_v1') !== '0'; } catch (e) { return true; }
-})();
 let ecoMode = (function () {
   try { return localStorage.getItem('ng_eco_v1') === '1'; } catch (e) { return false; }
 })();
@@ -205,7 +202,6 @@ function setBgmTrack(id) {
 function updateAudioButtons() {
   const b = document.getElementById('bgmToggleBtn');
   const s = document.getElementById('sfxToggleBtn');
-  const f = document.getElementById('fxToggleBtn');
   const ec = document.getElementById('ecoToggleBtn');
   if (b) {
     b.classList.toggle('off', !audioPref.bgm);
@@ -214,10 +210,6 @@ function updateAudioButtons() {
   if (s) {
     s.classList.toggle('off', !audioPref.sfx);
     s.textContent = audioPref.sfx ? 'ON' : 'OFF';
-  }
-  if (f) {
-    f.classList.toggle('off', !fxEnabled);
-    f.textContent = fxEnabled ? 'ON' : 'OFF';
   }
   if (ec) {
     ec.classList.toggle('off', !ecoMode);
@@ -255,7 +247,7 @@ const MAX_PARTICLES = 70;
 let flashTimer = 0;
 
 function spawnParticles(colorList, count) {
-  if (!fxEnabled || ecoMode) return;
+  if (ecoMode) return;
   count = count || 45;
   const cx = canvas.width / 2;
   const cy = canvas.height * 0.36;
@@ -312,7 +304,7 @@ function startParticles() {
 }
 
 function flashScreen() {
-  if (!fxEnabled || ecoMode) return;
+  if (ecoMode) return;
   const flash = document.getElementById('flashOverlay');
   if (!flash) return;
   flash.classList.add('active');
@@ -1056,7 +1048,7 @@ function playPullFx(bestRank, drops, mk, pityTriggered) {
   setTimeout(function () {
     orb.classList.remove('charging', 'glow-high', 'glow-ultra', 'glow-omega');
 
-    if (fxLevel >= 1 && fxEnabled && !ecoMode) {
+    if (fxLevel >= 1 && !ecoMode) {
       document.body.classList.remove('shake');
       void document.body.offsetWidth;
       document.body.classList.add('shake');
@@ -2114,7 +2106,7 @@ function slotFinish() {
         slotSpeed === 1 ? (r.mult >= 30 ? 70 : 45) : (r.mult >= 30 ? 28 : 18)
       );
       const panel = document.getElementById('slotPanel');
-      if (panel && fxEnabled) {
+      if (panel && !ecoMode) {
         panel.classList.remove('shake');
         requestAnimationFrame(function () { panel.classList.add('shake'); });
       }
@@ -3917,16 +3909,6 @@ function bindEvents() {
     audioPref.sfx = !audioPref.sfx;
     updateAudioButtons();
     if (audioPref.sfx) playSfxKey('coin');
-  });
-  const fxToggleBtn = document.getElementById('fxToggleBtn');
-  if (fxToggleBtn) fxToggleBtn.addEventListener('click', function () {
-    fxEnabled = !fxEnabled;
-    try { localStorage.setItem('ng_fx_v1', fxEnabled ? '1' : '0'); } catch (e) {}
-    if (!fxEnabled) {
-      particles = [];
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    updateAudioButtons();
   });
   const ecoToggleBtn = document.getElementById('ecoToggleBtn');
   if (ecoToggleBtn) ecoToggleBtn.addEventListener('click', function () {

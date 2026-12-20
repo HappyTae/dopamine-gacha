@@ -1408,7 +1408,7 @@ function executeStatPull(count) {
   renderAll();
   showStatResults(drops);
 
-  if (best >= 3 && fxEnabled) {
+  if (best >= 3 && !ecoMode) {
     document.body.classList.remove('shake');
     void document.body.offsetWidth;
     document.body.classList.add('shake');
