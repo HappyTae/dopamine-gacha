@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261220-9" />
+  <meta name="app-version" content="20261220-10" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -593,11 +593,11 @@
         <div id="cloudAuthBox">
           <input type="email" class="cloud-input" id="cloudEmail" placeholder="이메일" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" />
           <input type="password" class="cloud-input" id="cloudPassword" placeholder="비밀번호 (6자 이상)" autocomplete="current-password" />
+          <button type="button" class="btn btn-10 cloud-btn" id="cloudLoginBtn">로그인</button>
           <div class="cloud-btn-row">
-            <button type="button" class="btn btn-1 cloud-btn" id="cloudLoginBtn">로그인</button>
-            <button type="button" class="btn btn-10 cloud-btn" id="cloudSignupBtn">회원가입</button>
+            <button type="button" class="btn cloud-btn cloud-btn-ghost" id="cloudSignupBtn">회원가입</button>
+            <button type="button" class="btn cloud-btn cloud-btn-ghost" id="cloudForgotBtn">비밀번호 찾기</button>
           </div>
-          <button type="button" class="btn cloud-btn cloud-btn-ghost" id="cloudForgotBtn">비밀번호 찾기</button>
           <div class="cloud-msg" id="cloudAuthMsg"></div>
         </div>
 
