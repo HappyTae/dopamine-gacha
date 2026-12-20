@@ -1737,7 +1737,7 @@ let slotSpinning = false;
 let slotPending = null;
 let slotLast = null;
 let slotTickTimer = null;
-let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x — 대결 탭과 같이 저장하지 않는다 */
+let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x/즉시(4) — 대결 탭과 같이 저장하지 않는다 */
 let slotAuto = false;               /* 자동 스핀 켜짐 */
 let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만 */
 
@@ -1905,7 +1905,9 @@ function slotAutoSync(delay) {
   if (!slotAuto) return;
   if (slotSpinning || !slotAutoAble()) return;
   if (state.gems < slotBetAmount(slotBetTier)) { slotAutoOff('shortage'); return; }
-  const gap = (typeof delay === 'number') ? Math.max(0, delay) : Math.round(SLOT_AUTO_GAP / slotSpeed);
+  const gap = (typeof delay === 'number')
+    ? Math.max(0, delay)
+    : (slotSpeed === 4 ? 40 : Math.round(SLOT_AUTO_GAP / slotSpeed));
   slotAutoTimer = setTimeout(function () {
     slotAutoTimer = null;
     if (!slotAuto || slotSpinning || !slotAutoAble()) return;
@@ -1914,14 +1916,15 @@ function slotAutoSync(delay) {
   }, gap);
 }
 
-/* 🎰 배속: 1 → 2 → 3 → 1 순환. 회전 중에 눌러도 예약된 릴 정지는 그대로 두고,
+/* 🎰 배속: 1 → 2 → 3 → 즉시(4) → 1 순환. 회전 중에 눌러도 예약된 릴 정지는 그대로 두고,
    대기 중인 자동 스핀 간격만 새 배속으로 다시 잡는다(예약은 항상 하나). */
 function slotSpeedLabel() {
+  if (slotSpeed === 4) return '⚡ 즉시';
   return slotSpeed === 1 ? '▶ x1' : slotSpeed === 2 ? '▶▶ x2' : '▶▶▶ x3';
 }
 
 function slotCycleSpeed() {
-  slotSpeed = slotSpeed === 3 ? 1 : slotSpeed + 1;
+  slotSpeed = slotSpeed >= 4 ? 1 : slotSpeed + 1;
   const btn = document.getElementById('slotSpeedBtn');
   if (btn) btn.textContent = slotSpeedLabel();
   if (slotAuto && !slotSpinning) slotAutoSync();
