@@ -4044,3 +4044,45 @@ setInterval(function () {
 
 /* 주기 저장 (마지막 저장 시각 기준 오프라인 정산) */
 setInterval(saveAll, 15000);
+
+/* ================= 🔄 새 버전 업데이트 확인 (2026-12-20) =================
+   앱 시작 5초 뒤 · 화면으로 돌아올 때(최소 60초 간격) version.json 을 확인해
+   meta[name="app-version"] 과 다르면 상단 배너를 보여 준다. 실패는 조용히 무시. */
+const APP_VERSION = (function () {
+  const m = document.querySelector('meta[name="app-version"]');
+  return m ? String(m.getAttribute('content') || '').trim() : '';
+})();
+let updateCheckLastAt = 0;
+let updateBannerDismissed = false;
+
+function checkForAppUpdate(force) {
+  if (!APP_VERSION) return;
+  const now = Date.now();
+  if (!force && now - updateCheckLastAt < 60000) return;
+  updateCheckLastAt = now;
+  fetch('version.json?t=' + now, { cache: 'no-store' })
+    .then(function (res) { return res && res.ok ? res.json() : null; })
+    .then(function (data) {
+      const latest = data && data.version ? String(data.version).trim() : '';
+      if (!latest || latest === APP_VERSION) return;
+      const banner = document.getElementById('updateBanner');
+      if (!banner || updateBannerDismissed) return;
+      banner.hidden = false;
+    })
+    .catch(function () { /* 오프라인·일시 오류는 조용히 무시 */ });
+}
+
+(function bindUpdateBanner() {
+  const reloadBtn = document.getElementById('updateReloadBtn');
+  const closeBtn = document.getElementById('updateCloseBtn');
+  if (reloadBtn) reloadBtn.addEventListener('click', function () { location.reload(); });
+  if (closeBtn) closeBtn.addEventListener('click', function () {
+    updateBannerDismissed = true;
+    const banner = document.getElementById('updateBanner');
+    if (banner) banner.hidden = true;
+  });
+  setTimeout(function () { checkForAppUpdate(true); }, 5000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') checkForAppUpdate(false);
+  });
+})();

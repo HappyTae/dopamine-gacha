@@ -5894,3 +5894,51 @@ main { min-width: 0; }
 @media (min-width: 1400px) {
   html { zoom: 1.5; }
 }
+
+/* ================= 🔄 새 버전 업데이트 배너 (2026-12-20) =================
+   상단 고정 바 바로 아래의 얇은 바 — 다크 매트 + 골드 버튼, 닫기 × */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 6px 5px 6px;
+  border-radius: 10px;
+  background: #131318;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  min-width: 0;
+}
+.update-banner[hidden] { display: none !important; }
+.update-banner .ub-reload {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--gold);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.update-banner .ub-reload:active { filter: brightness(0.92); }
+.update-banner .ub-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.update-banner .ub-close:active { background: rgba(255, 255, 255, 0.08); }
