@@ -982,14 +982,31 @@
 
   /* ================= 로그인 직후 자동 확인 ================= */
 
-  function compareRow(label, sum, whenMs) {
+  /* 진행도(환생 → 스테이지 → 카드 → 버거)가 앞선 쪽, 같으면 더 최근 저장된 쪽을 추천 */
+  function pickRecommendedSide(localSum, localWhen, cloudSum, cloudWhen) {
+    var keys = ['prestige', 'maxCleared', 'cards', 'gems'];
+    for (var i = 0; i < keys.length; i++) {
+      var lv = Number(localSum[keys[i]]) || 0;
+      var cv = Number(cloudSum[keys[i]]) || 0;
+      if (lv > cv) return 'local';
+      if (cv > lv) return 'cloud';
+    }
+    var lt = Number(localWhen) || 0;
+    var ct = Number(cloudWhen) || 0;
+    if (lt > ct) return 'local';
+    if (ct > lt) return 'cloud';
+    return '';
+  }
+
+  function compareRow(label, sum, whenMs, isRec) {
     var parts = [
       'STAGE ' + sum.maxCleared,
       '💫 ' + sum.prestige + '회',
       '🍔 ' + compactNum(sum.gems),
       '🃏 ' + sum.cards + '종'
     ];
-    return '<div class="cloud-cmp-row"><span class="cloud-cmp-k">' + label + '</span>' +
+    var chip = isRec ? ' <span class="cloud-rec-chip">⭐ 추천</span>' : '';
+    return '<div class="cloud-cmp-row"><span class="cloud-cmp-k">' + label + chip + '</span>' +
       '<span class="cloud-cmp-v">' + parts.join(' · ') + '</span>' +
       '<span class="cloud-cmp-t">' + timeText(whenMs) + '</span></div>';
   }
@@ -1009,9 +1026,12 @@
     writeMeta(cloud.meta);
     var box = el('cloudCompare');
     if (box) {
+      var localWhen = localSum.savedAt;
+      var cloudWhen = Date.parse(cloudUpdatedAt || '');
+      var rec = pickRecommendedSide(localSum, localWhen, cloudSum, cloudWhen);
       box.innerHTML =
-        compareRow('💾 이 기기', localSum, localSum.savedAt) +
-        compareRow('☁️ 클라우드', cloudSum, Date.parse(cloudUpdatedAt || ''));
+        compareRow('💾 이 기기', localSum, localWhen, rec === 'local') +
+        compareRow('☁️ 클라우드', cloudSum, cloudWhen, rec === 'cloud');
     }
     hideConfirm('cloudLoadConfirm');
     setCloudOpen(true);
