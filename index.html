@@ -555,11 +555,15 @@
         <button class="setting-toggle off" id="ecoToggleBtn">OFF</button>
       </div>
       <div class="cloud-sec" id="cloudSec">
-        <div class="cloud-head">
+        <button type="button" class="cloud-head cloud-acc-head" id="cloudAccHead" aria-expanded="false" aria-controls="cloudBody">
           <span class="cloud-title">☁️ 클라우드 세이브</span>
-          <span class="cloud-status" id="cloudStatus">로그인 전 · 이 기기에만 저장</span>
-        </div>
+          <span class="cloud-acc-right">
+            <span class="cloud-status" id="cloudStatus">로그인 전 · 이 기기에만 저장</span>
+            <span class="cloud-acc-arrow" id="cloudAccArrow" aria-hidden="true">▾</span>
+          </span>
+        </button>
 
+        <div class="cloud-body" id="cloudBody">
         <div id="cloudAuthBox">
           <input type="email" class="cloud-input" id="cloudEmail" placeholder="이메일" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" />
           <input type="password" class="cloud-input" id="cloudPassword" placeholder="비밀번호 (6자 이상)" autocomplete="current-password" />
@@ -623,10 +627,11 @@
           </div>
         </div>
         <div class="cloud-msg" id="cloudFileMsg"></div>
+        </div>
       </div>
-      <button class="btn btn-10" id="openPlayStatsBtn" style="width:100%;padding:10px;margin-top:4px;">📊 내 누적 플레이 통계</button>
-      <button class="btn btn-10" id="openTutorialBtn" style="width:100%;padding:10px;margin-top:6px;">📖 게임 가이드 다시 보기</button>
-      <button class="btn btn-1" id="closeSettingsBtn" style="padding:10px;margin-top:6px;">닫기</button>
+      <button class="btn btn-10 settings-act-btn" id="openPlayStatsBtn">📊 내 누적 플레이 통계</button>
+      <button class="btn btn-10 settings-act-btn" id="openTutorialBtn">📖 게임 가이드 다시 보기</button>
+      <button class="btn btn-1 settings-act-btn" id="closeSettingsBtn">닫기</button>
     </div>
   </div>
 

@@ -687,6 +687,13 @@
       '<span class="cloud-cmp-t">' + timeText(whenMs) + '</span></div>';
   }
 
+  function setCloudOpen(open) {
+    var sec = el('cloudSec');
+    var head = el('cloudAccHead');
+    if (sec) sec.classList.toggle('open', !!open);
+    if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function showConflict(localSum, cloudSum, cloudValues, cloudUpdatedAt) {
     cloud.pendingConflict = { cloudValues: cloudValues, cloudUpdatedAt: cloudUpdatedAt };
     cloud.holdAutoSave = true;
@@ -700,6 +707,7 @@
         compareRow('☁️ 클라우드', cloudSum, Date.parse(cloudUpdatedAt || ''));
     }
     hideConfirm('cloudLoadConfirm');
+    setCloudOpen(true);
     renderCloudUI();
     setMsg('cloudMsg', '둘 다 세이브가 있어요. 어느 쪽을 쓸지 골라 주세요. 고르기 전에는 자동 저장이 멈춰 있어요.', '');
   }
@@ -971,6 +979,11 @@
   }
 
   function bindUI() {
+    on('cloudAccHead', 'click', function () {
+      var sec = el('cloudSec');
+      setCloudOpen(!(sec && sec.classList.contains('open')));
+    });
+
     on('cloudLoginBtn', 'click', doLogin);
     on('cloudSignupBtn', 'click', doSignup);
     on('cloudForgotBtn', 'click', doForgotPassword);
@@ -1020,7 +1033,8 @@
     renderCloudUI();
 
     if (rec) {
-      /* 재설정 링크로 들어왔으면 환경설정 창을 바로 열고 새 비밀번호 입력칸을 보여 준다 */
+      /* 재설정 링크로 들어왔으면 환경설정 창을 바로 열고 클라우드 패널과 새 비밀번호 입력칸을 보여 준다 */
+      setCloudOpen(true);
       setTimeout(function () {
         var btn = el('settingsBtn');
         if (btn) btn.click();

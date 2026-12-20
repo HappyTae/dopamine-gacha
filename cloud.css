@@ -6,14 +6,16 @@
 .cloud-sec {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: 12px;
+  gap: 0;
+  padding: 0;
+  border-radius: 10px;
   background: rgba(56, 189, 248, 0.06);
   border: 1px solid rgba(56, 189, 248, 0.24);
-  margin-bottom: 8px;
+  margin-bottom: 0;
   text-align: left;
   min-width: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
 }
 
 .cloud-sec [hidden] { display: none !important; }
@@ -24,6 +26,49 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.cloud-acc-head {
+  width: 100%;
+  padding: 6px 10px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cloud-acc-head:active { background: rgba(56, 189, 248, 0.08); }
+
+.cloud-acc-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cloud-acc-arrow {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-dim);
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.cloud-sec.open .cloud-acc-arrow {
+  transform: rotate(180deg);
+  color: #38bdf8;
+}
+
+.cloud-body {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+.cloud-sec.open .cloud-body {
+  display: flex;
 }
 
 .cloud-title {

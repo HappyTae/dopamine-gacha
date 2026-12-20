@@ -202,6 +202,35 @@ body.shake .app-shell {
   transition: transform 0.1s, background 0.15s;
 }
 .settings-pill:active { transform: scale(0.92); }
+#settingsModal .modal-box {
+  padding: 14px 14px;
+  gap: 5px;
+  max-height: 90vh;
+}
+#settingsModal .modal-sub {
+  margin-bottom: 2px;
+  line-height: 1.3;
+}
+#settingsModal .setting-row {
+  padding: 6px 10px;
+  margin-bottom: 0;
+  border-radius: 10px;
+}
+#settingsModal .setting-row--col.bgm-acc {
+  padding: 0;
+}
+#settingsModal .bgm-acc-head {
+  padding: 6px 10px;
+}
+#settingsModal .setting-toggle {
+  min-width: 58px;
+  padding: 4px 10px;
+}
+#settingsModal .settings-act-btn {
+  width: 100%;
+  padding: 7px 10px;
+  margin-top: 0;
+}
 .setting-row {
   display: flex;
   align-items: center;
