@@ -152,15 +152,28 @@ body.shake .app-shell {
 .app-shell {
   max-width: 920px;
   margin: 0 auto;
-  padding: 12px 14px calc(88px + env(safe-area-inset-bottom));
+  padding: calc(12px + env(safe-area-inset-top)) 14px calc(88px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+/* iOS standalone 노치·다이나믹 아일랜드 영역이 스크롤 시 비치지 않도록 보호 */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top);
+  background: #09090b;
+  z-index: 40;
+  pointer-events: none;
+}
+
 .top-bar {
   position: sticky;
-  top: 8px;
+  top: calc(8px + env(safe-area-inset-top));
   z-index: 35;
   display: flex;
   flex-direction: column;
