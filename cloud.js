@@ -86,7 +86,7 @@
     var t = Number(ms);
     if (!isFinite(t) || t <= 0) return '—';
     var d = new Date(t);
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
   }
 
   function fileStamp() {
@@ -371,10 +371,10 @@
   }
 
   function reasonLabel(reason) {
-    if (reason === 'before_overwrite') return '덮어쓰기 직전';
-    if (reason === 'daily') return '하루 1회';
+    if (reason === 'before_overwrite') return '변경 전 보관';
+    if (reason === 'daily') return '일일 자동 백업';
     if (reason === 'manual') return '직접 백업';
-    return '자동';
+    return '자동 백업';
   }
 
   async function pruneBackups(targetUser) {
