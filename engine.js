@@ -1907,7 +1907,7 @@ function slotAutoSync(delay) {
   if (state.gems < slotBetAmount(slotBetTier)) { slotAutoOff('shortage'); return; }
   const gap = (typeof delay === 'number')
     ? Math.max(0, delay)
-    : (slotSpeed === 4 ? 40 : Math.round(SLOT_AUTO_GAP / slotSpeed));
+    : (slotSpeed === 4 ? 100 : Math.round(SLOT_AUTO_GAP / slotSpeed));
   slotAutoTimer = setTimeout(function () {
     slotAutoTimer = null;
     if (!slotAuto || slotSpinning || !slotAutoAble()) return;
