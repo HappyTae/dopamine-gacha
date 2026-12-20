@@ -54,9 +54,6 @@ const audioPref = { bgm: false, sfx: false };
 let fxEnabled = (function () {
   try { return localStorage.getItem('ng_fx_v1') !== '0'; } catch (e) { return true; }
 })();
-let skipPullAnim = (function () {
-  try { return localStorage.getItem('ng_skip_pull_v1') === '1'; } catch (e) { return false; }
-})();
 let ecoMode = (function () {
   try { return localStorage.getItem('ng_eco_v1') === '1'; } catch (e) { return false; }
 })();
@@ -209,7 +206,6 @@ function updateAudioButtons() {
   const b = document.getElementById('bgmToggleBtn');
   const s = document.getElementById('sfxToggleBtn');
   const f = document.getElementById('fxToggleBtn');
-  const sp = document.getElementById('skipPullToggleBtn');
   const ec = document.getElementById('ecoToggleBtn');
   if (b) {
     b.classList.toggle('off', !audioPref.bgm);
@@ -222,10 +218,6 @@ function updateAudioButtons() {
   if (f) {
     f.classList.toggle('off', !fxEnabled);
     f.textContent = fxEnabled ? 'ON' : 'OFF';
-  }
-  if (sp) {
-    sp.classList.toggle('off', !skipPullAnim);
-    sp.textContent = skipPullAnim ? 'ON' : 'OFF';
   }
   if (ec) {
     ec.classList.toggle('off', !ecoMode);
@@ -1036,7 +1028,7 @@ function renderResults(drops) {
     sum.innerHTML = pullSummaryHTML(drops);
     grid.appendChild(sum);
   }
-  if (skipPullAnim || ecoMode || many) {
+  if (ecoMode || many) {
     sorted.forEach(makeCard);
     return;
   }
@@ -1049,15 +1041,6 @@ function playPullFx(bestRank, drops, mk, pityTriggered) {
   const m = MACHINES[mk];
   const minFxRank = Math.max(1, (m ? m.maxRank : 6) - 2);
   const fxLevel = bestRank >= minFxRank ? (bestRank - minFxRank + 1) : 0;
-
-  if (skipPullAnim) {
-    playTone(fxLevel >= 3 ? 988 : fxLevel >= 2 ? 880 : fxLevel >= 1 ? 660 : 520, fxLevel >= 1 ? 0.22 : 0.08, 'sine', 0.1);
-    renderResults(drops);
-    isPulling = false;
-    renderAll();
-    if (pityTriggered) toast('🎯 천장 발동! ' + MACHINES[mk].pityName + ' 확정');
-    return;
-  }
 
   const orb = document.getElementById('orbCore');
   orb.style.background = '';
@@ -3943,12 +3926,6 @@ function bindEvents() {
       particles = [];
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
-    updateAudioButtons();
-  });
-  const skipPullToggleBtn = document.getElementById('skipPullToggleBtn');
-  if (skipPullToggleBtn) skipPullToggleBtn.addEventListener('click', function () {
-    skipPullAnim = !skipPullAnim;
-    try { localStorage.setItem('ng_skip_pull_v1', skipPullAnim ? '1' : '0'); } catch (e) {}
     updateAudioButtons();
   });
   const ecoToggleBtn = document.getElementById('ecoToggleBtn');
