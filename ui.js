@@ -2038,14 +2038,8 @@ function slotSpin() {
   slotSpinning = true;
   slotPending = { reels: reels, bet: bet };
 
-  /* ⚡ 즉시 모드: 회전 연출·대기 시간 없이 0초로 결과 바로 반영 */
+  /* ⚡ 즉시 모드: 회전 연출·대기 시간 없이 0초로 결과 바로 반영 (릴은 가려져 있으므로 심볼 DOM 갱신 생략) */
   if (slotSpeed === 4) {
-    for (let i = 0; i < 3; i++) {
-      const el = getSlotReel(i);
-      if (!el) continue;
-      slotSetSymbol(i, reels[i]);
-      el.classList.remove('spinning', 'land');
-    }
     slotFinish();
     return;
   }

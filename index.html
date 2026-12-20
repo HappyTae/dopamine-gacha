@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261220-1" />
+  <link rel="stylesheet" href="styles.css?v=20261220-2" />
   <link rel="stylesheet" href="cloud.css?v=20261220-2" />
 </head>
 <body>
@@ -172,6 +172,7 @@
           <div class="slot-reel" id="slotReel0"><span class="slot-sym">🥤</span></div>
           <div class="slot-reel" id="slotReel1"><span class="slot-sym">🍔</span></div>
           <div class="slot-reel" id="slotReel2"><span class="slot-sym">🍟</span></div>
+          <div class="slot-instant-overlay" id="slotInstantOverlay" aria-hidden="true"><span>⚡ 즉시 모드 활성화 중</span></div>
         </div>
 
         <div class="slot-result" id="slotResult">배팅을 고르고 스핀을 눌러요</div>
@@ -702,8 +703,8 @@
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
   <script src="data.js?v=20261220-1"></script>
-  <script src="engine.js?v=20261220-3"></script>
-  <script src="ui.js?v=20261220-2"></script>
+  <script src="engine.js?v=20261220-4"></script>
+  <script src="ui.js?v=20261220-3"></script>
   <script src="cloud.js?v=20261220-5"></script>
 </body>
 </html>

@@ -1927,6 +1927,8 @@ function slotCycleSpeed() {
   slotSpeed = slotSpeed >= 4 ? 1 : slotSpeed + 1;
   const btn = document.getElementById('slotSpeedBtn');
   if (btn) btn.textContent = slotSpeedLabel();
+  const reels = document.getElementById('slotReels');
+  if (reels) reels.classList.toggle('instant-on', slotSpeed === 4);
   if (slotAuto && !slotSpinning) slotAutoSync();
 }
 
