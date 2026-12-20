@@ -1247,12 +1247,26 @@
     if (!cv) { setMsg('cloudMsg', '클라우드에 저장된 세이브가 없어요.', ''); return; }
     cloud.pendingCloudLoad = { values: cv, updatedAt: r.row.updated_at || null };
     var sum = summarizeSave(cv);
+    var localSum = summarizeSave(collectLocalValues());
+    var localWhen = localSum.savedAt;
+    var cloudWhen = Date.parse(r.row.updated_at || '');
+    var rec = pickRecommendedSide(localSum, localWhen, sum, cloudWhen);
+    var isLocalOlderWarn = rec === 'local';
+    var localAhead = (localSum.prestige > sum.prestige) ||
+      (localSum.prestige === sum.prestige && localSum.maxCleared > sum.maxCleared) ||
+      (localSum.prestige === sum.prestige && localSum.maxCleared === sum.maxCleared && localSum.cards > sum.cards) ||
+      (localSum.prestige === sum.prestige && localSum.maxCleared === sum.maxCleared && localSum.cards === sum.cards && localSum.gems > sum.gems);
+    var warnHtml = isLocalOlderWarn
+      ? (localAhead
+        ? '<div class="cloud-warn">⚠️ 주의: 불러오려는 클라우드 세이브가 현재 이 기기보다 이전 기록이에요! 불러오면 지금 진행도가 되돌아갑니다.</div>'
+        : '<div class="cloud-warn">⚠️ 주의: 불러오려는 클라우드 세이브가 현재 이 기기보다 더 예전에 저장된 기록이에요!</div>')
+      : '<div class="cloud-warn">지금 이 기기의 세이브가 클라우드 세이브로 바뀝니다.</div>';
     var box = el('cloudLoadSummary');
     if (box) {
       box.innerHTML =
-        '<div class="cloud-cmp-row"><span class="cloud-cmp-k">☁️ 클라우드 세이브</span><span class="cloud-cmp-t">' + timeText(Date.parse(r.row.updated_at || '')) + '</span></div>' +
-        '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
-        '<div class="cloud-warn">지금 이 기기의 세이브가 클라우드 세이브로 바뀝니다.</div>';
+        compareRow('💾 이 기기', localSum, localWhen, rec === 'local') +
+        compareRow('☁️ 클라우드', sum, cloudWhen, rec === 'cloud') +
+        warnHtml;
     }
     showConfirm('cloudLoadConfirm');
     setMsg('cloudMsg', '', '');
