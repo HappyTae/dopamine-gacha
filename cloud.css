@@ -173,6 +173,10 @@
   word-break: keep-all;
 }
 
+#cloudLoginBtn {
+  width: 100%;
+}
+
 .cloud-sec .btn.cloud-btn-ghost {
   width: 100%;
   margin-top: 6px;
