@@ -48,6 +48,7 @@
     dirty: false,            /* 마지막 클라우드 저장 뒤 이 기기 세이브가 바뀜 */
     timer: null,             /* 10초 디바운스 타이머 */
     saveChain: Promise.resolve(),
+    refreshPromise: null,    /* 동시 토큰 갱신 중복 방지 */
     holdAutoSave: false,     /* 세이브 선택 대기 중에는 자동 저장을 멈춘다 */
     pendingConflict: null,   /* { cloudValues, cloudUpdatedAt } */
     pendingCloudLoad: null,  /* 수동 '클라우드에서 불러오기' 확인 대기 */
@@ -362,22 +363,70 @@
     return '클라우드 요청을 처리하지 못했어요' + (msg ? ' (' + msg + ')' : '') + '. 잠시 뒤 다시 시도해 주세요.';
   }
 
+  /* refresh_token 갱신은 한 번에 하나만 실행해 중복 요청으로 새 세션이 지워지는 문제를 막는다 */
+  function refreshSessionOnce(staleToken) {
+    if (cloud.refreshPromise) return cloud.refreshPromise;
+
+    var stored = readSession();
+    if (stored && stored.refresh_token && staleToken && stored.refresh_token !== staleToken &&
+        Date.now() < (Number(stored.expires_at) || 0) - 60000) {
+      cloud.session = stored;
+      return Promise.resolve({ ok: true, session: stored });
+    }
+
+    var target = (stored && stored.refresh_token) ? stored : cloud.session;
+    if (!target || !target.refresh_token) return Promise.resolve({ ok: false, noSession: true });
+    var usedToken = target.refresh_token;
+
+    cloud.refreshPromise = (async function () {
+      var r = await authCall('/auth/v1/token?grant_type=refresh_token', { refresh_token: usedToken });
+      if (r.ok && r.data && r.data.access_token) {
+        var next = sessionFromAuth(r.data, target.email);
+        if (next) {
+          cloud.session = next;
+          writeSession(next);
+          return { ok: true, session: next };
+        }
+      }
+      if (r.network) return { ok: false, network: true, session: target };
+
+      /* 다른 탭이나 직전 요청이 이미 새 토큰을 저장해 뒀다면 덮어쓰거나 지우지 않는다 */
+      var latest = readSession();
+      if (latest && latest.refresh_token && latest.refresh_token !== usedToken) {
+        cloud.session = latest;
+        return { ok: true, session: latest };
+      }
+
+      if (r.status >= 400 && r.status < 500) {
+        cloud.session = null;
+        clearStoredSession();
+        renderCloudUI();
+      }
+      return { ok: false, status: r.status, data: r.data };
+    })();
+
+    cloud.refreshPromise.then(
+      function () { cloud.refreshPromise = null; },
+      function () { cloud.refreshPromise = null; }
+    );
+    return cloud.refreshPromise;
+  }
+
   /* 액세스 토큰이 만료됐으면 refresh_token 으로 조용히 갱신 */
   async function ensureFreshSession() {
     var s = cloud.session;
     if (!s) return null;
     if (Date.now() < (Number(s.expires_at) || 0) - 60000) return s;
-    var r = await authCall('/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh_token });
-    if (r.ok && r.data && r.data.access_token) {
-      var next = sessionFromAuth(r.data, s.email);
-      if (next) { cloud.session = next; writeSession(next); return next; }
+
+    var stored = readSession();
+    if (stored && stored.refresh_token && Date.now() < (Number(stored.expires_at) || 0) - 60000) {
+      cloud.session = stored;
+      return stored;
     }
-    if (r.network) return s;   /* 오프라인 — 세션은 지우지 않고 요청을 시도하게 둔다 */
-    if (r.status >= 400 && r.status < 500) {
-      cloud.session = null;
-      clearStoredSession();
-      renderCloudUI();
-    }
+
+    var res = await refreshSessionOnce(s.refresh_token);
+    if (res.ok && res.session) return res.session;
+    if (res.network) return res.session || s;   /* 오프라인 — 세션은 지우지 않고 요청을 시도하게 둔다 */
     return null;
   }
 
@@ -407,12 +456,8 @@
       var retryOpts = {};
       for (var k in opts) { if (Object.prototype.hasOwnProperty.call(opts, k)) retryOpts[k] = opts[k]; }
       retryOpts._retried = true;
-      var s2 = cloud.session;
-      var rr = await authCall('/auth/v1/token?grant_type=refresh_token', { refresh_token: s2.refresh_token });
-      if (rr.ok && rr.data && rr.data.access_token) {
-        var next = sessionFromAuth(rr.data, s2.email);
-        if (next) { cloud.session = next; writeSession(next); return restCall(path, retryOpts); }
-      }
+      var rr = await refreshSessionOnce(s.refresh_token);
+      if (rr.ok && rr.session) return restCall(path, retryOpts);
     }
     return { ok: res.ok, status: res.status, data: data };
   }
