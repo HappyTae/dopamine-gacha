@@ -136,13 +136,7 @@
 
         <div class="shop-relic-eq" id="gachaRelicEquipped"></div>
 
-        <label class="relic-low-toggle" id="gachaRelicLowWrap">
-          <input type="checkbox" id="gachaRelicLow">
-          <span class="rlt-box" aria-hidden="true">✓</span>
-          <span class="rlt-text">📉 낮은 등급 우선</span>
-        </label>
-
-        <div class="rp-btns">
+        <div class="rp-btns rp-btns--with-low">
           <button class="btn btn-1" id="gachaRelicPull1Btn">
             <span>1회 뽑기</span>
             <span class="pull-sub" id="gachaRelicCost1">🍗 …</span>
@@ -151,6 +145,11 @@
             <span>5회 뽑기</span>
             <span class="pull-sub" id="gachaRelicCost5">🍗 …</span>
           </button>
+          <label class="relic-low-toggle" id="gachaRelicLowWrap">
+            <input type="checkbox" id="gachaRelicLow">
+            <span class="rlt-box" aria-hidden="true">✓</span>
+            <span class="rlt-text">낮은 등급<br>우선</span>
+          </label>
         </div>
 
         <div class="relic-pool-note" id="gachaRelicNote"></div>
@@ -414,15 +413,14 @@
           <span class="shop-lv" id="shopRelicCount">보유 0 / 30종</span>
         </div>
         <div class="shop-relic-eq" id="shopRelicEquipped"></div>
-        <label class="relic-low-toggle" id="shopRelicLowWrap">
-          <input type="checkbox" id="shopRelicLow">
-          <span class="rlt-box" aria-hidden="true">✓</span>
-          <span class="rlt-text">📉 낮은 등급 우선</span>
-        </label>
-
-        <div class="rg-btns shop-relic-btns">
+        <div class="rg-btns shop-relic-btns rg-btns--with-low">
           <button class="btn btn-1 rg-btn" id="shopRelicPull1Btn"><span>1회 뽑기</span><span class="rg-sub" id="shopRelicCost1">🍗 …</span></button>
           <button class="btn btn-10 rg-btn" id="shopRelicPull5Btn"><span>5회 뽑기</span><span class="rg-sub" id="shopRelicCost5">🍗 …</span></button>
+          <label class="relic-low-toggle" id="shopRelicLowWrap">
+            <input type="checkbox" id="shopRelicLow">
+            <span class="rlt-box" aria-hidden="true">✓</span>
+            <span class="rlt-text">낮은 등급<br>우선</span>
+          </label>
         </div>
         <div class="relic-pool-note" id="shopRelicNote"></div>
         <div class="rg-results shop-results" id="shopRelicResults"></div>

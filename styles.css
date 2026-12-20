@@ -4304,23 +4304,31 @@ main { min-width: 0; }
 
 .relic-pool-note:empty { display: none; }
 
-/* 📉 낮은 등급 우선 — 뽑기 버튼 바로 위 한 줄 체크 (2026-12-13)
-   3곳(가챠 탭 · 치킨 상점 · 유물 모달)이 같은 모양이고, 켜면 은은한 골드 톤으로 바뀐다.
-   체크 표시는 input 을 직접 그리지 않고 옆의 .rlt-box 로 그린다(아이폰 기본 모양이 화면마다 달라서). */
+/* 📉 낮은 등급 우선 — 1회 · 5회 뽑기 버튼 오른쪽의 작은 비율 토글 (2026-12-20) */
+.rp-btns.rp-btns--with-low,
+.rg-btns.rg-btns--with-low {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 74px;
+  gap: 6px;
+  align-items: stretch;
+}
+
 .relic-low-toggle {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
   width: 100%;
   min-width: 0;
-  padding: 5px 9px;
+  padding: 5px 4px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
   color: var(--text-muted);
   white-space: nowrap;
   cursor: pointer;

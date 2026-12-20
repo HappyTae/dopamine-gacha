@@ -528,11 +528,9 @@ const RELIC_LOW_TOGGLES = [
   ['shopRelicLow', 'shopRelicLowWrap']
 ];
 
-/* 풀 안내 줄 — 승급 안내 옆에 체크 상태를 붙인다 (풀이 비면 체크 문구는 뺀다) */
+/* 풀 안내 줄 — 승급·만렙 안내만 표시 (체크 상태는 옆 버튼으로 바로 보이므로 중복 제거) */
 function relicPoolNoteLine() {
-  const base = relicPoolNote();
-  const low = (relicLowFirst && relicPullPool().length) ? '📉 낮은 등급 우선 적용 중' : '';
-  return (base && low) ? (base + ' · ' + low) : (base || low);
+  return relicPoolNote();
 }
 
 function syncRelicLowUI() {
