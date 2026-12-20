@@ -4107,6 +4107,8 @@ function checkForAppUpdate(force) {
     const banner = document.getElementById('updateBanner');
     if (banner) banner.hidden = true;
   });
+  const verEl = document.getElementById('appVersionLabel');
+  if (verEl && APP_VERSION) verEl.textContent = '버전 ' + APP_VERSION;
   setTimeout(function () { checkForAppUpdate(true); }, 5000);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') checkForAppUpdate(false);
