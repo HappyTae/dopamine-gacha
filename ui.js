@@ -2209,7 +2209,7 @@ function openCardDetail(item) {
     '<div class="modal-sub">📚 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스: 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '%' +
       ' → 이 카드 기여 <b style="color:#d9cfe6;">+' + (myContribution * 100).toFixed(2) + '%</b> (' + starCnt + '★ 반영)</div>' +
     '<div class="modal-sub">✨ 각성: 보유 장수가 ★5 / ★10 / ★20 / ★30 에 닿으면 💙 1차(×1.15) → 💜 2차(×1.35) → 💛 3차(×1.65) → 💖 4차(×2.05) 각성이 자동으로 붙고, 채굴·HP·ATK에 함께 곱해집니다.</div>' +
-    '<div class="modal-sub">중복 1장마다 채굴·HP·ATK가 +12% 강해집니다. 채굴은 덱 대표 1장(최고 채굴량)에만 적용되고, 치킨 채굴 보너스·도감 채굴 보너스·🏆 업적 배율·환생 배율이 곱해집니다.</div>' +
+    '<div class="modal-sub">중복 1장마다 채굴·HP·ATK가 +12% 강해집니다. 채굴은 보유 카드 중 최고 1장에 자동 적용되고, 치킨 채굴 보너스·도감 채굴 보너스·🏆 업적 배율·환생 배율이 곱해집니다.</div>' +
     '<div class="modal-sub">⚔️ 스탯 강화 적용 중: 덱 전체 ❤ +' + (state.statHpPct || 0) + '% · ⚔ +' + (state.statAtkPct || 0) + '% (가챠 탭 스탯 강화 뽑기)' +
       ((prestige.statPct || 0) > 0 ? ' · 💫 환생 ×' + prestigeStatMult().toFixed(2) : '') +
       (achStatPct() > 0 ? ' · 🏆 업적 ×' + fmtMult2(achStatMult()) : '') + '</div>' +
@@ -3428,9 +3428,140 @@ function switchTab(tab) {
   if (tab === 'achievements') renderAchievements();
   if (tab === 'gacha') { renderGacha(); syncGachaSub(); }
   if (slotAuto) slotAutoSync();
+  maybeShowTabTip(tab);
   /* 렌더가 끝난 뒤 전환한 탭 화면을 즉시 맨 위에서 연다 */
   resetScrollToTop();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
+}
+
+/* ---------- 📖 첫 플레이 튜토리얼 · 탭별 1회 가이드 ---------- */
+const TUT_WELCOME_KEY = 'dg_tut_welcome_v1';
+const TUT_TABS_KEY = 'dg_tut_tabs_v1';
+const TUT_TAB_TIPS = {
+  battle: {
+    viewId: 'viewBattle',
+    title: '💡 덱 편성 & 던전 가이드',
+    desc: '빈 덱 슬롯을 눌러 보유 카드를 최대 3장까지 배치하세요. 스테이지를 클리어하면 다음 던전과 새 뽑기기, 파견 슬롯이 열려요!'
+  },
+  dispatch: {
+    viewId: 'viewDispatch',
+    title: '💡 파견 가이드',
+    desc: '클리어한 스테이지에 카드를 보내 두면 접속하지 않아도 추가 🍔를 모아 와요. 수령 버튼으로 한 번에 챙길 수 있어요.'
+  },
+  collection: {
+    viewId: 'viewCollection',
+    title: '💡 도감 & 중복 강화 가이드',
+    desc: '중복 카드는 ★이 오르고 ★5·10·20·30마다 각성이 자동으로 붙어요. 모아 둘수록 채굴 배율도 함께 올라가요.'
+  },
+  achievements: {
+    viewId: 'viewAchievements',
+    title: '💡 업적 보상 가이드',
+    desc: '조건을 채운 업적을 수령하면 채굴·전투 배율이 영구히 올라가요. 빨간 숫자가 뜨면 바로 받아 가세요!'
+  }
+};
+
+function readTutTabs() {
+  try {
+    const raw = localStorage.getItem(TUT_TABS_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return (obj && typeof obj === 'object') ? obj : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeTutTabs(obj) {
+  try { localStorage.setItem(TUT_TABS_KEY, JSON.stringify(obj)); } catch (e) {}
+}
+
+function markAllTutSeen() {
+  try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
+  writeTutTabs({ battle: 1, dispatch: 1, collection: 1, achievements: 1 });
+  document.querySelectorAll('.tut-banner').forEach(function (el) { el.remove(); });
+}
+
+function removeTabTip(tab) {
+  const el = document.querySelector('.tut-banner[data-tut-tab="' + tab + '"]');
+  if (el) el.remove();
+}
+
+function maybeShowTabTip(tab) {
+  const cfg = TUT_TAB_TIPS[tab];
+  if (!cfg) return;
+  const seen = readTutTabs();
+  if (seen[tab]) {
+    removeTabTip(tab);
+    return;
+  }
+  const view = document.getElementById(cfg.viewId);
+  if (!view || view.querySelector('.tut-banner[data-tut-tab="' + tab + '"]')) return;
+  const banner = document.createElement('div');
+  banner.className = 'tut-banner';
+  banner.dataset.tutTab = tab;
+  banner.innerHTML =
+    '<div class="tut-banner-body">' +
+      '<div class="tut-banner-title">' + cfg.title + '</div>' +
+      '<div class="tut-banner-desc">' + cfg.desc + '</div>' +
+    '</div>' +
+    '<button type="button" class="tut-banner-close">알겠어요</button>';
+  banner.querySelector('.tut-banner-close').addEventListener('click', function () {
+    const cur = readTutTabs();
+    cur[tab] = 1;
+    writeTutTabs(cur);
+    banner.remove();
+  });
+  view.insertBefore(banner, view.firstChild);
+}
+
+function openTutorialModal() {
+  openModal('tutorialModal');
+}
+
+function initTutorial() {
+  const startBtn = document.getElementById('tutStartBtn');
+  const skipBtn = document.getElementById('tutSkipBtn');
+  const reopenBtn = document.getElementById('openTutorialBtn');
+  const backdrop = document.getElementById('tutorialModal');
+
+  if (startBtn) {
+    startBtn.addEventListener('click', function () {
+      try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
+      closeModal('tutorialModal');
+    });
+  }
+  if (skipBtn) {
+    skipBtn.addEventListener('click', function () {
+      markAllTutSeen();
+      closeModal('tutorialModal');
+    });
+  }
+  if (backdrop) {
+    backdrop.addEventListener('click', function (e) {
+      if (e.target === backdrop) {
+        try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
+        closeModal('tutorialModal');
+      }
+    });
+  }
+  if (reopenBtn) {
+    reopenBtn.addEventListener('click', function () {
+      try { localStorage.removeItem(TUT_WELCOME_KEY); } catch (e) {}
+      writeTutTabs({});
+      closeModal('settingsModal');
+      openTutorialModal();
+    });
+  }
+
+  let seenWelcome = null;
+  try { seenWelcome = localStorage.getItem(TUT_WELCOME_KEY); } catch (e) {}
+  if (seenWelcome === '1') return;
+
+  const isVeteran = ownedCardCount() > 0 || (pve.maxCleared || 0) > 0 || (prestige.count || 0) > 0;
+  if (isVeteran) {
+    markAllTutSeen();
+    return;
+  }
+  openTutorialModal();
 }
 
 /* ============ 초기화/이벤트 ============ */
@@ -3930,6 +4061,7 @@ checkOffline();
 renderAll();
 syncGachaSub();
 updateAutoBattleUI();   /* 저장된 ♻️ 패배시 재도전 상태를 첫 화면에 바로 반영 */
+initTutorial();
 
 /* 초당 채굴 */
 setInterval(function () {

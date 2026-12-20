@@ -1555,6 +1555,18 @@ function deckMiner() {
   return { item: best, gps: bestGps };
 }
 
+/* 보유 카드 전체 중 채굴량이 가장 높은 1장 (덱 편성 여부 무관) */
+function bestOwnedMiner() {
+  let best = null;
+  let bestGps = 0;
+  for (const item of ITEMS) {
+    if ((owned[item.id] || 0) <= 0) continue;
+    const g = itemGps(item);
+    if (g > bestGps) { bestGps = g; best = item; }
+  }
+  return { item: best, gps: bestGps };
+}
+
 function ownedCardCount() {
   let count = 0;
   for (const item of ITEMS) {
@@ -1563,9 +1575,9 @@ function ownedCardCount() {
   return count;
 }
 
-/* 채굴은 덱 최고 1장만: 덱이 비어 있으면 기본 1/초 */
+/* 채굴은 보유 카드 중 최고 1장 자동 적용: 보유 카드가 없으면 기본 1/초 */
 function baseGps() {
-  const miner = deckMiner();
+  const miner = bestOwnedMiner();
   return {
     gps: miner.item ? miner.gps : 1,
     count: ownedCardCount(),

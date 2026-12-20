@@ -63,7 +63,7 @@
         </div>
 
         <div class="controls-row">
-          <span>덱 대표 1장 🍔 자동 채굴</span>
+          <span>보유 최고 1장 🍔 자동 채굴</span>
         </div>
 
         <div class="orb-wrap">
@@ -73,7 +73,7 @@
           </div>
         </div>
 
-        <div class="miner-line" id="minerLine">⛏ 덱 대표 1장 채굴</div>
+        <div class="miner-line" id="minerLine">⛏ 기본 1/초</div>
         <div class="codex-line" id="codexLine"></div>
         <div class="lock-note" id="lockNote"></div>
 
@@ -298,7 +298,7 @@
           <span class="col-nums"><span id="colCountText">0 / 200</span><br /><span id="colPowerText" style="color:var(--gold);">전투력 0</span></span>
         </div>
         <div class="col-hint">
-          중복 획득 = ★ 강화 (전투 HP·ATK +12%, 채굴은 티어별 차등). ★5·★10·★20·★30에 닿으면 💙1차 → 💜2차 → 💛3차 → 💖4차 각성(×1.15 · ×1.35 · ×1.65 · ×2.05)이 자동으로 붙어요. 채굴은 덱 대표 1장만 적용되며, 카드를 눌러 스탯을 볼 수 있어요.
+          중복 획득 = ★ 강화 (전투 HP·ATK +12%, 채굴은 티어별 차등). ★5·★10·★20·★30에 닿으면 💙1차 → 💜2차 → 💛3차 → 💖4차 각성(×1.15 · ×1.35 · ×1.65 · ×2.05)이 자동으로 붙어요. 채굴은 보유 카드 중 최고 1장에 자동 적용되며, 카드를 눌러 스탯을 볼 수 있어요.
         </div>
         <div class="codex-box" id="codexBox"></div>
         <div class="filter-strip own" id="ownFilterStrip"></div>
@@ -625,7 +625,37 @@
         <div class="cloud-msg" id="cloudFileMsg"></div>
       </div>
       <button class="btn btn-10" id="openPlayStatsBtn" style="width:100%;padding:10px;margin-top:4px;">📊 내 누적 플레이 통계</button>
+      <button class="btn btn-10" id="openTutorialBtn" style="width:100%;padding:10px;margin-top:6px;">📖 게임 가이드 다시 보기</button>
       <button class="btn btn-1" id="closeSettingsBtn" style="padding:10px;margin-top:6px;">닫기</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="tutorialModal">
+    <div class="modal-box tut-modal">
+      <div class="modal-title">🍔 도파민 가챠 한눈에 보기</div>
+      <div class="modal-sub">처음 시작하셨군요! 핵심 흐름만 10초로 정리했어요.</div>
+      <div class="tut-steps">
+        <div class="tut-step">
+          <span class="tut-ico">🎰</span>
+          <div class="tut-txt"><b>가챠 · 자동 채굴</b><span>🍔로 카드를 뽑으세요. 보유 카드 중 가장 잘 캐는 1장이 덱 편성과 상관없이 자동으로 🍔를 모아 와요.</span></div>
+        </div>
+        <div class="tut-step">
+          <span class="tut-ico">⚔️</span>
+          <div class="tut-txt"><b>대결 · 덱 &amp; 던전</b><span>아래 <b>대결</b> 탭에서 3장 덱을 편성해 스테이지 던전을 깨 보세요. 클리어할수록 새 뽑기기와 채굴 보너스가 열려요.</span></div>
+        </div>
+        <div class="tut-step">
+          <span class="tut-ico">🗺️</span>
+          <div class="tut-txt"><b>파견 · 방치 수익</b><span>클리어한 스테이지에 카드를 보내 두면 접속하지 않아도 추가 🍔를 벌어 와요.</span></div>
+        </div>
+        <div class="tut-step">
+          <span class="tut-ico">📈</span>
+          <div class="tut-txt"><b>도감 · 업적 · 환생</b><span>중복 카드와 유물, 업적 보상으로 영구 배율을 키우고, STAGE 15 이후엔 💫 환생으로 더 크게 성장해요.</span></div>
+        </div>
+      </div>
+      <div class="tut-actions">
+        <button type="button" class="btn btn-10" id="tutStartBtn">시작하기</button>
+        <button type="button" class="btn tut-skip-btn" id="tutSkipBtn">팁 모두 끄기</button>
+      </div>
     </div>
   </div>
 

@@ -1897,6 +1897,109 @@ main { min-width: 0; }
   font-weight: 800;
 }
 
+/* ---------- 📖 튜토리얼 모달 · 탭별 1회 가이드 배너 ---------- */
+.tut-modal {
+  text-align: left;
+  max-height: 84vh;
+  overflow-y: auto;
+}
+.tut-modal .modal-title,
+.tut-modal .modal-sub {
+  text-align: center;
+}
+.tut-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.tut-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 11px;
+}
+.tut-ico {
+  font-size: 18px;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+.tut-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tut-txt b {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.tut-txt span {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-sub);
+}
+.tut-actions {
+  display: flex;
+  gap: 8px;
+}
+.tut-actions .btn {
+  flex: 1;
+  padding: 10px;
+}
+.tut-skip-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-sub);
+}
+.tut-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-radius: 12px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+}
+.tut-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tut-banner-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gold);
+}
+.tut-banner-desc {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-sub);
+}
+.tut-banner-close {
+  flex-shrink: 0;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--gold);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.tut-banner-close:active {
+  transform: scale(0.97);
+}
+
+
 .hp-bar {
   position: relative;
   width: 100%;
