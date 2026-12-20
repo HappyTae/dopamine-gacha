@@ -276,7 +276,7 @@ function updateAudioButtons() {
   }
 }
 
-function playTone(freq, dur, type, gain) {
+function playTone(freq, dur, type) {
   if (!audioPref.sfx) return;
   dur = dur || 0.08;
   type = type || 'sine';
@@ -555,29 +555,6 @@ function relicPullRowHtml(p, i) {
   '</div>';
 }
 
-function renderRelicResults() {
-  /* 유물 목록에서는 뽑기 결과를 보여 주지 않는다(2026-12-15 개편) — 결과 줄은 🎰 가챠 탭·🍗 치킨 상점에 있다. */
-  const box = document.getElementById('relicPullResults');
-  if (!box) return;
-  if (!lastRelicPulls || !lastRelicPulls.length) {
-    box.innerHTML = '<div class="rg-empty">' + relicEmptyText() + '</div>';
-    return;
-  }
-  box.innerHTML = lastRelicPulls.map(relicPullRowHtml).join('');
-}
-
-/* 뽑기 결과가 비었을 때의 한 줄 — 풀이 비면 승급/만렙 안내 */
-function relicEmptyText() {
-  const pool = relicPullPool().length;
-  if (!pool) {
-    const promote = RELIC_IDS.some(function (id) { return relicCanPromote(id); });
-    return '🏺 ' + relicPoolNote() + (promote ? ' · 유물 목록에서 ⬆️ 승급하세요' : '');
-  }
-  /* 켜져 있으면 바로 위 안내 줄이 '낮은 등급 우선 적용 중'을 말하므로 여기서 '균등'은 뺀다 */
-  return '🍗 ' + relicPullCost() + ' 1회 · ' + relicPull5Cost() + ' 5회 · 미만렙 ' + pool + '종' +
-    (relicLowFirst ? '' : ' 균등');
-}
-
 /* ============ 📉 낮은 등급 우선 (2곳 체크 동기화) ============
    체크 상태는 engine 의 relicLowFirst 하나이고(저장 키 ng_relic_low_prio_v1),
    가챠 탭·치킨 상점의 체크박스가 여기를 통해 같은 값을 보여 준다.
@@ -614,7 +591,6 @@ function applyRelicLow(on) {
   lastGachaResultsHtml = '';
   renderShopRelic();
   renderGachaRelic();
-  renderRelicResults();
   if (typeof playSfxKey === 'function') playSfxKey('tap');
 }
 
@@ -1003,7 +979,7 @@ function relicCostLabels() {
   }
 }
 
-function themeOrb(m) {
+function themeOrb() {
   if (isPulling) return;
   const orb = document.getElementById('orbCore');
   orb.style.background = 'radial-gradient(circle at 34% 26%, #4c4c55 0%, #2b2b32 46%, #121216 78%)';
@@ -1231,7 +1207,7 @@ function renderGacha() {
   if (c50El) c50El.textContent = '🍔 ' + fmt(c50);
   updatePullButtons();
 
-  if (!isPulling) themeOrb(m);
+  if (!isPulling) themeOrb();
   renderStat();
   renderSlot();
   renderGachaRelic();
@@ -1351,7 +1327,6 @@ function openBoost() {
 }
 
 /* ---------- 💫 환생 (프레스티지) ---------- */
-let prestigeArmed = false;
 let lastPrestige = null;
 let prestigeTab = 'prestige';   /* 'prestige' | 'shop' — 모달 상단 2분할 탭 */
 let pshopResetArmed = false;    /* 🔄 환생 상점 초기화 2단계 확인 대기 */
@@ -1401,7 +1376,6 @@ function updatePrestigeUI() {
 
 function openPrestigeModal() {
   if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
-  prestigeArmed = false;
   pshopResetArmed = false;
   lastPrestige = null;
   prestigeTab = 'prestige';
@@ -1604,7 +1578,6 @@ function openPrestigeConfirmModal() {
       '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 대결 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
       '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · 💫 코인 +1</div>';
   }
-  prestigeArmed = true;
   openModal('prestigeConfirmModal');
 }
 
@@ -1655,7 +1628,6 @@ function executePrestige() {
     statPct: prestige.statPct,
     stage: mc
   };
-  prestigeArmed = false;
 
   flashScreen();
   spawnParticles(['#c98a5a', '#d8b06a', '#cbb6d4', '#e4e4e7', '#ffffff'], 150);
@@ -1707,7 +1679,7 @@ function buildStatRates() {
     el.style.borderColor = g.color + '55';
     el.innerHTML =
       '<span class="sr-name" style="color:' + g.color + ';">' + g.name + '</span>' +
-      '<span class="sr-pct">' + (g.all ? '❤⚔ +' : '❤/⚔ +') + g.pct + '%</span>' +
+      '<span class="sr-pct">❤/⚔ +' + g.pct + '%</span>' +
       '<span class="sr-rate">' + g.rate + '%</span>';
     wrap.appendChild(el);
   }
@@ -3204,12 +3176,10 @@ let autoBuildSel = null;     /* 창 안에서 지금 고른 구성 (적용 전 �
 
 function openAutoBuild() {
   if (battle && battle.running) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
-  const t0 = Date.now();
   const plan = autoBuildPlan();
   /* 아직 장착할 유물이 없으면 예전처럼 카드 3장만 편성한다 */
   if (!plan) { autoDeck(false); return; }
   autoBuildCache = plan;
-  plan.ms = Date.now() - t0;
   /* 전에 적용해 둔 구성이 있으면 그 줄을 선택 상태로 미리 잡아 둔다 (처음이면 아무 줄도 선택 안 됨) */
   autoBuildSel = autoBuildStyle;
   renderAutoBuild(plan);
@@ -3692,7 +3662,6 @@ function bindEvents() {
     if (act === 'arm') {
       openPrestigeConfirmModal();
     } else if (act === 'cancel') {
-      prestigeArmed = false;
       closeModal('prestigeConfirmModal');
     } else if (act === 'exec') {
       closeModal('prestigeConfirmModal');
@@ -3701,7 +3670,6 @@ function bindEvents() {
   });
   const prCancelBtn = document.getElementById('prestigeConfirmCancelBtn');
   if (prCancelBtn) prCancelBtn.addEventListener('click', function () {
-    prestigeArmed = false;
     closeModal('prestigeConfirmModal');
   });
   const prExecBtn = document.getElementById('prestigeConfirmExecBtn');
@@ -4048,7 +4016,6 @@ function bindEvents() {
     el.addEventListener('click', function (ev) {
       if (ev.target !== el) return;
       if (id === 'autoBuildModal') { cancelAutoBuild(); return; }
-      if (id === 'prestigeConfirmModal') { prestigeArmed = false; }
       closeModal(id);
     });
   }

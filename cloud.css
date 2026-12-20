@@ -126,13 +126,6 @@
   min-width: 0;
 }
 
-.cloud-note {
-  font-size: 11.5px;
-  color: var(--text-sub);
-  line-height: 1.45;
-  margin-bottom: 7px;
-}
-
 .cloud-input {
   display: block;
   width: 100%;

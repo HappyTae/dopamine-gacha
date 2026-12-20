@@ -51,8 +51,6 @@ const pve = loadJSON(KEYS.pve, {
   maxCleared: 0,
   cleared: [],
   deck: [null, null, null],
-  energy: ENERGY_MAX,
-  energyTs: Date.now(),
   wins: 0,
   losses: 0
 });
@@ -79,8 +77,6 @@ if (typeof state.statAtkPct !== 'number' || isNaN(state.statAtkPct)) state.statA
 state.statAtkPct = Math.max(0, Math.floor(state.statAtkPct));
 if (typeof state.statPulls !== 'number' || isNaN(state.statPulls)) state.statPulls = 0;
 state.statPulls = Math.max(0, Math.floor(state.statPulls));
-delete state.boostUntil;
-delete state.boostMult;
 state.autoDeck = !!state.autoDeck;
 state.autoDispatch = !!state.autoDispatch;
 
@@ -98,8 +94,6 @@ pve.deck = pve.deck.slice(0, 3).map(function (id) {
 });
 if (typeof pve.stage !== 'number' || !isFinite(pve.stage) || pve.stage < 1) pve.stage = 1;
 pve.stage = Math.floor(pve.stage);
-if (typeof pve.energy !== 'number') pve.energy = ENERGY_MAX;
-if (typeof pve.energyTs !== 'number') pve.energyTs = Date.now();
 if (typeof pve.wins !== 'number') pve.wins = 0;
 if (typeof pve.losses !== 'number') pve.losses = 0;
 
@@ -1393,10 +1387,9 @@ function executeStatPull(count) {
   let best = -1;
   for (let i = 0; i < count; i++) {
     const g = rollStatGrade();
-    const all = !!g.all;
-    const toHp = all || Math.random() < 0.5;
+    const toHp = Math.random() < 0.5;
     const addHp = toHp ? g.pct : 0;
-    const addAtk = (all || !toHp) ? g.pct : 0;
+    const addAtk = toHp ? 0 : g.pct;
     state.statHpPct = Math.round(((state.statHpPct || 0) + addHp) * 10) / 10;
     state.statAtkPct = Math.round(((state.statAtkPct || 0) + addAtk) * 10) / 10;
     drops.push({ grade: g, hp: addHp, atk: addAtk });
@@ -1544,17 +1537,6 @@ function itemGps(item) {
   return item.gps * cardMult(lv);
 }
 
-/* 덱에 편성된 카드(최대 3장) 중 채굴량이 가장 높은 1장 */
-function deckMiner() {
-  let best = null;
-  let bestGps = 0;
-  for (const item of deckItems()) {
-    const g = itemGps(item);
-    if (g > bestGps) { bestGps = g; best = item; }
-  }
-  return { item: best, gps: bestGps };
-}
-
 /* 보유 카드 전체 중 채굴량이 가장 높은 1장 (덱 편성 여부 무관) */
 function bestOwnedMiner() {
   let best = null;
@@ -1610,10 +1592,8 @@ function collectionStats() {
     kindBonus += w.kind;
     starBonus += st * w.star;
     if (!byTier[item.rank]) {
-      byTier[item.rank] = { kinds: 0, stars: 0, kindBonus: 0, starBonus: 0 };
+      byTier[item.rank] = { kindBonus: 0, starBonus: 0 };
     }
-    byTier[item.rank].kinds += 1;
-    byTier[item.rank].stars += st;
     byTier[item.rank].kindBonus += w.kind;
     byTier[item.rank].starBonus += st * w.star;
   }
@@ -2239,11 +2219,8 @@ function startBattle() {
     running: true,
     timer: null,
     speed: battleSpeed,
-    relic: eqIds[0] || null,
     relics: eqIds,
     relicMeta: relicMeta,
-    relicLv: eqIds[0] ? relicLv(eqIds[0]) : 0,
-    relicGrade: eqIds[0] ? relicGradeOf(eqIds[0]) : 1,
     frozenPct: 0,
     hornStacks: 0,
     torchOn: false
@@ -4102,8 +4079,7 @@ function autoBuildPlan() {
       desc: style.desc,
       relics: combo.relics,
       stats: combo.stats,
-      poolOwned: inPool.length,
-      filled: combo.relics.filter(function (rid) { return pool.indexOf(rid) < 0; }).length
+      poolOwned: inPool.length
     });
   }
 
@@ -4139,9 +4115,6 @@ function autoBuildPlan() {
     recommend: recommend,
     reason: reason,
     options: options,
-    safeWin: safeWin,
-    chanceWin: chanceWin,
-    weak: weak,
     sig: autoBuildSignature()
   };
 }

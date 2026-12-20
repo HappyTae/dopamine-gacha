@@ -27,7 +27,6 @@
 
 :root {
   --bg: #09090b;
-  --bg-deep: #0d0d11;
   --bg-panel: #131318;
   --bg-card: #1d1d26;
   --bg-raise: #262633;
@@ -40,7 +39,6 @@
   --ink: #0b0b0d;
   --bone: #ffffff;
   --cyan: #38bdf8;
-  --purple: #a78bfa;
   --amber: #fbbf24;
   --gold: #fbbf24;
   --rose: #fb7185;
@@ -108,17 +106,6 @@ body.shake .app-shell {
 
 .flash-overlay.active { opacity: 0.32; }
 
-.dim-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.62);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 45;
-  transition: opacity 0.25s ease;
-}
-
-.dim-overlay.active { opacity: 1; }
 
 .jackpot-banner {
   position: fixed;
@@ -2381,7 +2368,6 @@ main { min-width: 0; }
 
 .dsp-actions {
   display: grid;
-  grid-template-columns: 1.22fr 1fr 1fr;
   gap: 6px;
   width: 100%;
 }
@@ -2848,7 +2834,6 @@ main { min-width: 0; }
 }
 
 .detail-grid span { font-size: 9.5px; color: var(--text-muted); font-weight: 700; }
-.detail-grid strong { color: #ffffff; }
 .detail-grid strong {
   font-size: 14px;
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -3173,7 +3158,6 @@ main { min-width: 0; }
   white-space: nowrap;
 }
 
-.ach-claim-all:disabled { opacity: 0.36; }
 .ach-claim-all:not(:disabled):active { transform: scale(0.96); }
 
 .ach-list {
@@ -4059,37 +4043,6 @@ main { min-width: 0; }
 }
 
 /* 🎰 유물 뽑기 */
-.rg-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  min-width: 0;
-}
-
-.rg-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 900;
-  color: var(--text);
-}
-
-.rg-rate {
-  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 9.5px;
-  font-weight: 800;
-  color: var(--text-sub);
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 1px 7px;
-}
-
 .rg-btns {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4121,14 +4074,6 @@ main { min-width: 0; }
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
-}
-
-.rg-empty {
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 2px 0;
 }
 
 .rg-row {
@@ -4174,11 +4119,6 @@ main { min-width: 0; }
   padding: 2px 6px;
   border-radius: 6px;
   white-space: nowrap;
-}
-
-.rg-tag.new {
-  color: #171308;
-  background: #fbbf24;
 }
 
 .rg-tag.up {
@@ -4745,14 +4685,6 @@ main { min-width: 0; }
 
 .pr-lock span { display: block; font-size: 10px; font-weight: 700; color: #a1a1aa; margin-top: 3px; }
 
-.pr-confirm {
-  border: 1px solid rgba(251, 113, 133, 0.65);
-  border-radius: 12px;
-  padding: 10px;
-  background: rgba(251, 113, 133, 0.14);
-  margin-top: 9px;
-}
-
 .pr-done {
   border: 1px solid rgba(251, 191, 36, 0.60);
   border-radius: 12px;
@@ -5117,14 +5049,6 @@ main { min-width: 0; }
   border-color: #d97706;
   color: #fef3c7;
 }
-/* 유물 1회 뽑기 = 서브 액션 → 다크 앰버 틴트 */
-#relicPull1Btn.rg-btn {
-  background: #291e07;
-  border-color: #d97706;
-  color: #fef3c7;
-}
-#relicPull1Btn .rg-sub { color: #fcd34d; }
-
 /* 치킨 상점 안 유물 뽑기 — 1회는 서브(다크 앮버), 5회는 주 액션(골드) */
 #shopRelicPull1Btn.rg-btn {
   background: #291e07;

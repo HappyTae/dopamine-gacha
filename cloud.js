@@ -55,7 +55,6 @@
     backupChain: Promise.resolve(),
     backupTable: null,        /* true | false | null(아직 확인 전) — 서버 백업 표 사용 가능 여부 */
     backups: [],              /* 최근 서버 백업 목록 (최신순) */
-    backupsLoaded: false,
     backupsLoading: false,
     backupsError: false,
     backupsOpen: false,
@@ -363,7 +362,6 @@
   function markBackupTableMissing() {
     cloud.backupTable = false;
     cloud.backups = [];
-    cloud.backupsLoaded = false;
     cloud.backupsError = false;
     renderBackupsUI();
   }
@@ -475,7 +473,7 @@
   }
 
   async function fetchBackups() {
-    if (!cloud.session) { cloud.backups = []; cloud.backupsLoaded = false; renderBackupsUI(); return; }
+    if (!cloud.session) { cloud.backups = []; renderBackupsUI(); return; }
     if (cloud.backupTable === false) { renderBackupsUI(); return; }
     var targetUser = cloud.session.user_id;
     var uid = encodeURIComponent(targetUser);
@@ -489,7 +487,6 @@
     if (!r.ok) { cloud.backupsError = true; renderBackupsUI(); return; }
     cloud.backupTable = true;
     cloud.backups = Array.isArray(r.data) ? r.data : [];
-    cloud.backupsLoaded = true;
     renderBackupsUI();
   }
 
@@ -1000,7 +997,6 @@
     cloud.holdAutoSave = false;
     cloud.syncChecked = false;
     cloud.backups = [];
-    cloud.backupsLoaded = false;
     cloud.backupsLoading = false;
     cloud.backupsError = false;
     cloud.backupsOpen = false;
