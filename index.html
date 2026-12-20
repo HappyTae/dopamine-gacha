@@ -599,6 +599,13 @@
             <button type="button" class="btn btn-10 cloud-btn" id="cloudPickCloudBtn">☁️ 클라우드 불러오기</button>
             <button type="button" class="btn btn-1 cloud-btn" id="cloudPickLocalBtn">💾 로컬 올리기</button>
           </div>
+          <div class="cloud-confirm" id="cloudPickConfirm" hidden>
+            <div class="cloud-confirm-text" id="cloudPickConfirmText"></div>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn btn-1 cloud-btn" id="cloudPickNoBtn">취소</button>
+              <button type="button" class="btn btn-10 cloud-btn" id="cloudPickYesBtn">확인</button>
+            </div>
+          </div>
           <div class="setting-hint">고르기 전에는 자동 저장이 멈춰 있어요. 창을 닫아도 이 선택은 남아 있어요.</div>
         </div>
 
@@ -676,6 +683,6 @@
   <script src="data.js?v=20261220-1"></script>
   <script src="engine.js?v=20261220-1"></script>
   <script src="ui.js?v=20261220-1"></script>
-  <script src="cloud.js?v=20261220-1"></script>
+  <script src="cloud.js?v=20261220-2"></script>
 </body>
 </html>

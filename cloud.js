@@ -51,6 +51,7 @@
     refreshPromise: null,    /* 동시 토큰 갱신 중복 방지 */
     holdAutoSave: false,     /* 세이브 선택 대기 중에는 자동 저장을 멈춘다 */
     pendingConflict: null,   /* { cloudValues, cloudUpdatedAt } */
+    pendingConflictPick: null, /* 'cloud' | 'local' 최종 확인 대기 */
     pendingCloudLoad: null,  /* 수동 '클라우드에서 불러오기' 확인 대기 */
     pendingImport: null,     /* 파일 불러오기 확인 대기 { values, name, exportedAt } */
     recoverySession: null    /* 비밀번호 재설정 링크로 들어온 임시 세션 */
@@ -518,7 +519,7 @@
   }
 
   function setPanelBusy(b) {
-    ['cloudSaveNowBtn', 'cloudLoadBtn', 'cloudLogoutBtn', 'cloudPickCloudBtn', 'cloudPickLocalBtn'].forEach(function (id) {
+    ['cloudSaveNowBtn', 'cloudLoadBtn', 'cloudLogoutBtn', 'cloudPickCloudBtn', 'cloudPickLocalBtn', 'cloudPickYesBtn', 'cloudPickNoBtn'].forEach(function (id) {
       var x = el(id);
       if (x) x.disabled = !!b;
     });
@@ -714,11 +715,13 @@
 
   function clearConflict() {
     cloud.pendingConflict = null;
+    cloud.pendingConflictPick = null;
     cloud.holdAutoSave = false;
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.conflict = false;
     writeMeta(cloud.meta);
     hideConfirm('cloudLoadConfirm');
+    hideConfirm('cloudPickConfirm');
     renderCloudUI();
   }
 
@@ -856,6 +859,34 @@
   function confirmCloudLoad() {
     if (!cloud.pendingCloudLoad) { hideConfirm('cloudLoadConfirm'); return; }
     loadCloudNow(cloud.pendingCloudLoad.values, cloud.pendingCloudLoad.updatedAt);
+  }
+
+  function promptConflictPick(side) {
+    if (!cloud.pendingConflict) return;
+    cloud.pendingConflictPick = side;
+    var textEl = el('cloudPickConfirmText');
+    var yesBtn = el('cloudPickYesBtn');
+    if (side === 'local') {
+      if (textEl) textEl.innerHTML = '<div class="cloud-warn">정말 이 기기 세이브를 클라우드에 올릴까요?<br>클라우드에 저장돼 있던 세이브는 덮어씌워져 사라져요.</div>';
+      if (yesBtn) yesBtn.textContent = '정말 덮어쓰기';
+    } else {
+      if (textEl) textEl.innerHTML = '<div class="cloud-warn">정말 클라우드 세이브를 불러올까요?<br>지금 이 기기의 로컬 세이브는 덮어씌워져 사라져요.</div>';
+      if (yesBtn) yesBtn.textContent = '정말 불러오기';
+    }
+    showConfirm('cloudPickConfirm');
+  }
+
+  function cancelConflictPick() {
+    cloud.pendingConflictPick = null;
+    hideConfirm('cloudPickConfirm');
+  }
+
+  async function confirmConflictPick() {
+    var side = cloud.pendingConflictPick;
+    cloud.pendingConflictPick = null;
+    hideConfirm('cloudPickConfirm');
+    if (side === 'local') await resolveConflictLocal();
+    else if (side === 'cloud') resolveConflictCloud();
   }
 
   function resolveConflictCloud() {
@@ -999,8 +1030,10 @@
     on('cloudLoadNoBtn', 'click', function () { cloud.pendingCloudLoad = null; hideConfirm('cloudLoadConfirm'); });
     on('cloudLogoutBtn', 'click', doLogout);
 
-    on('cloudPickCloudBtn', 'click', resolveConflictCloud);
-    on('cloudPickLocalBtn', 'click', resolveConflictLocal);
+    on('cloudPickCloudBtn', 'click', function () { promptConflictPick('cloud'); });
+    on('cloudPickLocalBtn', 'click', function () { promptConflictPick('local'); });
+    on('cloudPickYesBtn', 'click', confirmConflictPick);
+    on('cloudPickNoBtn', 'click', cancelConflictPick);
 
     on('cloudExportBtn', 'click', exportSaveFile);
     on('cloudImportInput', 'change', onImportFileChange);
