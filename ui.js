@@ -2972,7 +2972,7 @@ function updateAutoBattleUI() {
   const btn = document.getElementById('autoBattleBtn');
   if (btn) {
     btn.classList.toggle('on', active);
-    btn.textContent = active ? (pending ? '⏹ 정지 중' : '⏹ 정지') : '🔁 연속 도전 (자동 3배속)';
+    btn.textContent = active ? (pending ? '⏹ 정지 중' : '⏹ 정지') : '🔁 연속 도전 & 3배속';
   }
   const rbtn = document.getElementById('retryOnLoseBtn');
   if (rbtn) {
