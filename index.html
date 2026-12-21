@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261222-8" />
+  <meta name="app-version" content="20261222-9" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,7 +26,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222-8" />
+  <link rel="stylesheet" href="styles.css?v=20261222-9" />
   <link rel="stylesheet" href="cloud.css?v=20261222-8" />
 </head>
 <body>
@@ -51,11 +51,13 @@
       <div class="top-multipliers">
         <span class="boost-tags" id="boostTags"></span>
       </div>
-      <!-- 💫 환생 · 🗿 아티팩트 — ⚔️ 카드 전투 줄 아래 별도 줄 -->
+      <!-- 💫 환생 · 🏵️ 아티팩트 — ⚔️ 카드 전투 줄 아래 별도 줄, 왼쪽부터 이름 라벨 + 아이콘 -->
       <div class="top-extra-row" id="topExtraRow">
+        <span class="boost-group-label top-extra-label" id="prestigeLabel">환생</span>
         <button class="prestige-pill locked" id="prestigePill" title="환생 · 프레스티지">💫<span id="prestigePillText">×1.00</span></button>
-        <!-- 🗿 아티팩트 미니멀 아이콘 — 해금 후에만 표시(수치·글자 없이 아이콘만, 숨김 시 자리도 없음) -->
-        <button class="artifact-pill hidden" id="artifactPill" type="button" title="아티팩트" aria-label="아티팩트 상세" aria-hidden="true" hidden>🗿</button>
+        <!-- 🏵️ 아티팩트 — 해금 후에만 라벨·아이콘 표시(숨김 시 자리도 없음) -->
+        <span class="boost-group-label top-extra-label artifact-top-label hidden" id="artifactTopLabel" aria-hidden="true" hidden>아티팩트</span>
+        <button class="artifact-pill hidden" id="artifactPill" type="button" title="아티팩트" aria-label="아티팩트 상세" aria-hidden="true" hidden>🏵️</button>
       </div>
     </header>
 
@@ -209,12 +211,12 @@
         <div class="rg-results rp-results" id="gachaRelicResults"></div>
       </section>
 
-      <!-- 🗿 아티팩트 뽑기 — 모든 유물 전설 Lv.10 달성 전에는 숨김(빈 자리도 남기지 않음) / 뽑기는 이 뽑기 탭에서만 -->
+      <!-- 🏵️ 아티팩트 뽑기 — 모든 유물 전설 Lv.10 달성 전에는 숨김(빈 자리도 남기지 않음) / 뽑기는 이 뽑기 탭에서만 -->
       <div class="gacha-divider hidden" id="artifactTopDivider" aria-hidden="true"></div>
 
       <section class="relic-panel artifact-panel hidden" id="artifactPanel" aria-label="아티팩트 뽑기" hidden>
         <div class="rp-head">
-          <span class="rp-title">🗿 아티팩트 뽑기</span>
+          <span class="rp-title">🏵️ 아티팩트 뽑기</span>
           <span class="rp-head-right">
             <span class="rp-count" id="artifactPullCount">뽑기 0회</span>
             <button class="help-btn" id="artifactPanelHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactPanelHelpBox">?</button>
@@ -520,7 +522,7 @@
 
       <div class="shop-card artifact-panel hidden" id="shopArtifactCard" hidden>
         <div class="rp-head">
-          <span class="rp-title">🗿 아티팩트 뽑기</span>
+          <span class="rp-title">🏵️ 아티팩트 뽑기</span>
           <span class="rp-head-right">
             <span class="rp-count" id="shopArtifactPullCount">뽑기 0회</span>
             <button class="help-btn" id="shopArtifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="shopArtifactHelpBox">?</button>
@@ -575,15 +577,15 @@
     </div>
   </div>
 
-  <!-- 🗿 아티팩트 상세 모달 — 해금 후 상단 🗿 아이콘을 누르면 열림 -->
+  <!-- 🏵️ 아티팩트 상세 모달 — 해금 후 상단 🏵️ 아이콘을 누르면 열림 -->
   <div class="modal-backdrop" id="artifactModal">
     <div class="modal-box artifact-modal-box" style="text-align:left;">
-      <div class="modal-title" style="text-align:center;">🗿 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
+      <div class="modal-title" style="text-align:center;">🏵️ 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
       <div id="artifactDetailBody"></div>
       <div class="artifact-help" id="artifactHelpBox" hidden></div>
       <div class="am-actions">
         <button class="btn btn-1" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
-          <span id="artifactModalPullLabel">🗿 1회 뽑기</span>
+          <span id="artifactModalPullLabel">🏵️ 1회 뽑기</span>
           <span class="pull-sub" id="artifactModalCostText">🍗 100,000</span>
         </button>
         <button class="btn btn-10" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
@@ -591,7 +593,7 @@
     </div>
   </div>
 
-  <!-- 🗿 아티팩트 재뽑기 경고 확인창 -->
+  <!-- 🏵️ 아티팩트 재뽑기 경고 확인창 -->
   <div class="modal-backdrop" id="artifactConfirmModal" style="z-index:86;">
     <div class="modal-box artifact-confirm-box">
       <div class="modal-title">⚠️ 아티팩트 다시 뽑기</div>
@@ -603,10 +605,10 @@
     </div>
   </div>
 
-  <!-- 🗿 아티팩트 재뽑기 결과 선택창 — 이전 효과와 새 효과를 나란히 비교해 하나를 고른다 -->
+  <!-- 🏵️ 아티팩트 재뽑기 결과 선택창 — 이전 효과와 새 효과를 나란히 비교해 하나를 고른다 -->
   <div class="modal-backdrop" id="artifactChoiceModal" style="z-index:87;">
     <div class="modal-box artifact-choice-box">
-      <div class="modal-title">🗿 아티팩트 다시 뽑기 결과</div>
+      <div class="modal-title">🏵️ 아티팩트 다시 뽑기 결과</div>
       <div class="modal-sub">둘 중 어떤 효과를 장착할지 골라 주세요.</div>
       <div id="artifactChoiceBody" class="artifact-choice-body"></div>
       <div class="ac-choice-actions">
@@ -616,17 +618,17 @@
     </div>
   </div>
 
-  <!-- 🗿 아티팩트 해금 순간 1회 자동 안내 팝업 -->
+  <!-- 🏵️ 아티팩트 해금 순간 1회 자동 안내 팝업 -->
   <div class="modal-backdrop" id="artifactUnlockModal" style="z-index:88;">
     <div class="modal-box artifact-unlock-box">
-      <div class="au-ico">🗿</div>
+      <div class="au-ico">🏵️</div>
       <div class="modal-title">아티팩트 해금!</div>
-      <div class="au-text">모든 유물을 <b>전설 Lv.10</b>까지 완성했어요!<br />이제 <b>뽑기 탭</b>에서 🗿 <b>아티팩트</b>를 뽑을 수 있어요.</div>
+      <div class="au-text">모든 유물을 <b>전설 Lv.10</b>까지 완성했어요!<br />이제 <b>뽑기 탭</b>에서 🏵️ <b>아티팩트</b>를 뽑을 수 있어요.</div>
       <ul class="au-list">
         <li>처음 뽑으면 바로 자동 장착 · 1개만 보유</li>
         <li>다시 뽑으면 기존 효과와 새 효과를 비교해서 하나를 골라요</li>
         <li>기본 비용 🍗 100,000 · 환생해도 그대로 유지</li>
-        <li>상단 🗿 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
+        <li>상단 🏵️ 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
       </ul>
       <div class="au-actions">
         <button class="btn btn-1" id="artifactUnlockGoBtn" type="button" style="padding:10px;font-size:12px;">🎰 뽑기 탭에서 보기</button>
@@ -884,9 +886,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261221-3"></script>
-  <script src="engine.js?v=20261222-8"></script>
-  <script src="ui.js?v=20261222-8"></script>
+  <script src="data.js?v=20261222-9"></script>
+  <script src="engine.js?v=20261222-9"></script>
+  <script src="ui.js?v=20261222-9"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

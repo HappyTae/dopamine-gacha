@@ -87,7 +87,7 @@ let relicDetailOpen = Object.create(null); /* 펼친 유물 id → true (저장 
 let isPulling = false;
 let isStatPulling = false;
 let lastRelicPulls = null;
-let lastArtifactPull = null;       /* 🗿 마지막 아티팩트 뽑기 결과 (engine.executeArtifactPull 이 채운다) */
+let lastArtifactPull = null;       /* 🏵️ 마지막 아티팩트 뽑기 결과 (engine.executeArtifactPull 이 채운다) */
 let lastShopResultsHtml = null;
 let lastGachaResultsHtml = null;
 let battle = null;
@@ -671,17 +671,23 @@ function renderGachaRelic() {
   }
 }
 
-/* ================= 🗿 아티팩트 화면 — 해금 후에만 보이고 동작한다 =================
+/* ================= 🏵️ 아티팩트 화면 — 해금 후에만 보이고 동작한다 =================
    · 해금 전: 상단 아이콘·뽑기 패널·도움말·상세 모달·내 스펙 항목이 전부 없다 (빈 자리도 남기지 않음).
-   · 해금 후: 상단 고정 바에는 아이콘 하나만(수치·글자 없음), 상세 효과는 아이콘을 눌렀을 때
+   · 해금 후: 상단 고정 바에는 '아티팩트' 라벨 + 아이콘만(수치 없음), 상세 효과는 라벨·아이콘을 눌렀을 때
      또는 내 스펙 내역에서만 보여 준다.
    · 뽑기는 🎰 뽑기 탭에서만 가능 (상점 탭·다른 탭에는 뽑기 버튼을 두지 않는다). */
 
-/* 상단 고정 바 미니멀 아이콘 — 해금 후에만 보인다 (숨길 때는 자리도 차지하지 않음) */
+/* 상단 고정 바 '아티팩트' 라벨 + 아이콘 — 해금 후에만 보인다 (숨길 때는 자리도 차지하지 않음) */
 function updateArtifactTopIcon() {
   const btn = document.getElementById('artifactPill');
-  if (!btn) return;
+  const lbl = document.getElementById('artifactTopLabel');
   const on = artifactUnlocked();
+  if (lbl) {
+    lbl.hidden = !on;
+    lbl.classList.toggle('hidden', !on);
+    lbl.setAttribute('aria-hidden', on ? 'false' : 'true');
+  }
+  if (!btn) return;
   btn.hidden = !on;
   btn.classList.toggle('hidden', !on);
   btn.setAttribute('aria-hidden', on ? 'false' : 'true');
@@ -709,12 +715,12 @@ function artifactEqLine() {
   if (!cur) {
     return {
       on: false,
-      html: '<span class="sre-ico">🗿</span>' +
+      html: '<span class="sre-ico">🏵️</span>' +
         '<span class="sre-name">아직 뽑은 아티팩트가 없어요</span>' +
         '<span class="sre-tag">뽑기 대기</span>'
     };
   }
-  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🏵️', name: '' };
   return {
     on: true,
     html: '<span class="sre-ico">' + eff.icon + '</span>' +
@@ -745,7 +751,7 @@ function artifactHelpHtml() {
     return '<div class="ah-eff"><b>' + e.icon + ' ' + e.name + '</b> <span>' + range + '</span>' +
       '<div class="ah-eff-d">' + (lines[e.id] || '') + '</div></div>';
   }).join('');
-  return '<div class="ah-sec"><b>🗿 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 1개만 장착되고 환생해도 유지돼요.</div>' +
+  return '<div class="ah-sec"><b>🏵️ 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 1개만 장착되고 환생해도 유지돼요.</div>' +
     '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 처음 뽑으면 바로 장착돼요. 이미 장착 중일 때 다시 뽑으면, 뽑은 뒤 <b>이전 효과</b>와 <b>새 효과</b>를 나란히 비교해서 <b>이전 거 유지(복구)</b> 또는 <b>새 거 등록</b>을 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</div>' +
     '<div class="ah-sec"><b>🔒 효과 종류 고정</b><br>한 번 이상 뽑은 뒤에 켤 수 있어요. 켜면 지금 효과 종류만 다시 뽑고, 비용은 ×2 → ×3 → ×4 … 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
     '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무작위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
@@ -899,7 +905,7 @@ function renderArtifactModal() {
   const cur = artifact.current;
   let curHtml = '';
   if (cur) {
-    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🏵️', name: '' };
     curHtml = '<div class="am-cur on">' +
       '<div class="am-cur-label">현재 장착 중</div>' +
       '<div class="am-cur-top"><span class="am-ico">' + eff.icon + '</span>' +
@@ -959,7 +965,7 @@ function renderArtifactConfirm() {
   if (!body) return;
   const cur = artifact.current;
   if (!cur) { body.innerHTML = ''; return; }
-  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🏵️', name: '' };
   const cost = artifactCost();
   const lockOn = !!artifact.locked;
   body.innerHTML =
@@ -986,7 +992,7 @@ function renderArtifactConfirm() {
 /* 재뽑기 결과 비교 카드 한 장 — 이전 효과(왼쪽) · 새로 뽑은 효과(오른쪽) */
 function artifactCompareCardHtml(label, entry, cls) {
   if (!entry) return '';
-  const eff = ARTIFACT_BY_ID[entry.id] || { icon: '🗿', name: '' };
+  const eff = ARTIFACT_BY_ID[entry.id] || { icon: '🏵️', name: '' };
   return '<div class="ac-card ' + cls + '">' +
     '<div class="ac-card-label">' + label + '</div>' +
     '<div class="ac-card-top"><span class="am-ico">' + eff.icon + '</span>' +
@@ -1022,7 +1028,7 @@ function showArtifactChoiceModal() {
 function onArtifactChoice(take) {
   if (!artifact.pending) return;
   const pend = artifact.pending;
-  const peff = ARTIFACT_BY_ID[pend.id] || { icon: '🗿', name: '' };
+  const peff = ARTIFACT_BY_ID[pend.id] || { icon: '🏵️', name: '' };
   resolveArtifactChoice(take);
   closeModal('artifactChoiceModal');
   keepScrollDuring(function () {
@@ -1030,11 +1036,11 @@ function onArtifactChoice(take) {
     if (document.getElementById('artifactModal').classList.contains('show')) renderArtifactModal();
   });
   if (take) {
-    toast('🗿 새 아티팩트 장착! · ' + peff.icon + ' ' + peff.name + ' ' +
+    toast('🏵️ 새 아티팩트 장착! · ' + peff.icon + ' ' + peff.name + ' ' +
       artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val));
   } else {
     const cur = artifact.current;
-    const ceff = cur ? (ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' }) : null;
+    const ceff = cur ? (ARTIFACT_BY_ID[cur.id] || { icon: '🏵️', name: '' }) : null;
     toast('↩️ 이전 아티팩트를 유지했어요' + (ceff ? ' · ' + ceff.icon + ' ' + ceff.name : ''));
   }
 }
@@ -1055,7 +1061,7 @@ function artifactSpecSectionHtml() {
   const cur = artifact.current;
   let rows = '';
   if (cur) {
-    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🏵️', name: '' };
     rows += '<div class="spec-row"><span>' + eff.icon + ' ' + eff.name + ' ' + artifactTierBadge(cur.tier) + '</span><b>' + artifactValText(cur.id, cur.val) + '</b></div>' +
       '<div class="spec-art-eff">' + artifactEffectText(cur.id, cur.val) + '</div>';
   } else {
@@ -1064,7 +1070,7 @@ function artifactSpecSectionHtml() {
   rows += '<div class="spec-row"><span>총 뽑기 · 최고 등급</span><b>' + (artifact.pulls || 0) + '회 · ' +
     (artifact.bestTier > 0 ? artifactTierBadge(artifact.bestTier) : '—') + '</b></div>';
   return '<div class="spec-section artifact-spec-sec">' +
-    '<div class="spec-sec-head"><span>🗿 아티팩트</span><span class="spec-badge">' +
+    '<div class="spec-sec-head"><span>🏵️ 아티팩트</span><span class="spec-badge">' +
       (cur ? artifactValText(cur.id, cur.val) : '미보유') + '</span></div>' + rows + '</div>';
 }
 
@@ -1543,7 +1549,7 @@ function syncGachaSub() {
       d.classList.toggle('hidden', !all);
     });
   }
-  syncArtifactPanelVisibility();   /* 🗿 아티팩트 패널은 해금 후 '전체'·'유물' 서브탭에서만 */
+  syncArtifactPanelVisibility();   /* 🏵️ 아티팩트 패널은 해금 후 '전체'·'유물' 서브탭에서만 */
 }
 
 function renderGacha() {
@@ -1568,7 +1574,7 @@ function renderGacha() {
   }
 
   document.getElementById('pityLabel').textContent = '🎯 ' + m.pityName + ' 천장';
-  const pityCap = machinePityMax(state.machine);   /* 🗿 '뽑기 천장 단축' 반영 */
+  const pityCap = machinePityMax(state.machine);   /* 🏵️ '뽑기 천장 단축' 반영 */
   document.getElementById('pityText').textContent = Math.min(state.pity[state.machine], pityCap) + ' / ' + pityCap;
   document.getElementById('pityBar').style.width = Math.min(100, (state.pity[state.machine] / pityCap) * 100) + '%';
   document.getElementById('machineNote').textContent =
@@ -1970,7 +1976,7 @@ function renderPrestigeModal() {
     '<li>🏆 업적 수령 기록 (영구 배율)</li>' +
     '<li>💫 환생 누적 배율</li>' +
     '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtCoin(syncPShopCoins()) + '</b></li>' +
-    (artifactUnlocked() ? '<li>🗿 아티팩트 (효과 유지)</li>' : '') +
+    (artifactUnlocked() ? '<li>🏵️ 아티팩트 (효과 유지)</li>' : '') +
   '</ul></div>';
 
   if (!unlocked) {
@@ -1987,10 +1993,10 @@ function openPrestigeConfirmModal() {
   if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
-  const cg = prestigeCoinNextGain();   /* 🗿 '환생 코인 추가' 보너스 포함 미리보기 */
+  const cg = prestigeCoinNextGain();   /* 🏵️ '환생 코인 추가' 보너스 포함 미리보기 */
   const pcEff = artifactActiveEffect('prestige_coin');
   const coinTxt = '💫 코인 +' + fmtCoin(cg.total) +
-    (pcEff && cg.bonus > 0 ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🗿 보너스 ' + fmtCoin(cg.bonus) + ')</span>' : '');
+    (pcEff && cg.bonus > 0 ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🏵️ 보너스 ' + fmtCoin(cg.bonus) + ')</span>' : '');
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     body.innerHTML =
@@ -2034,10 +2040,10 @@ function executePrestige() {
   lastRelicPulls = null;
   lastShopResultsHtml = null;
 
-  /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 · 🗿 아티팩트(ng_artifact_v1 은 건드리지 않는다) */
+  /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 · 🏵️ 아티팩트(ng_artifact_v1 은 건드리지 않는다) */
   savePrestige();
   const coinsBefore = pshop.coins;
-  syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🗿 아티팩트 '환생 코인 추가' 보너스 적립) — 환생 횟수와 코인을 맞춘다 */
+  syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🏵️ 아티팩트 '환생 코인 추가' 보너스 적립) — 환생 횟수와 코인을 맞춘다 */
   savePShop();
   const coinsGained = pshopRoundCoins(pshop.coins - coinsBefore);
   saveDispatch();
@@ -3053,7 +3059,7 @@ function renderAchievements() {
   if (!view || view.classList.contains('hidden')) { updateAchBadge(); return; }
 
   /* 계열당 카드 1장 — 열린 단계(가장 앞선 미수령 단계)만 보여준다.
-     🗿 숨겨진 아티팩트 업적은 해금 전에는 계열·목록·달성 합계 어디에도 잡히지 않는다. */
+     🏵️ 숨겨진 아티팩트 업적은 해금 전에는 계열·목록·달성 합계 어디에도 잡히지 않는다. */
   const chainOrder = achVisibleChainOrder();
   const cards = [];
   let doneCount = 0;
@@ -3788,7 +3794,7 @@ function renderAll() {
     updateStatButtons();
     updateSlotButtons();
   });
-  /* 🗿 아티팩트 해금 순간 1회 자동 팝업 — 페이지 로드·모든 렌더에서 안전하게 체크 */
+  /* 🏵️ 아티팩트 해금 순간 1회 자동 팝업 — 페이지 로드·모든 렌더에서 안전하게 체크 */
   checkArtifactUnlockPopup();
 }
 
@@ -4025,7 +4031,7 @@ function guideGlossary() {
     { ico: '🏆', term: '업적', text: '조건을 채우면 영구 배율 보상을 받아요.' }
   ];
   if (artifactUnlocked()) {
-    list.push({ ico: '🗿', term: '아티팩트', text: '유물 30종을 모두 전설 Lv.10까지 모으면 열리는 아주 특별한 영구 효과예요. 1개만 장착되고, 다시 뽑으면 이전 효과와 새 효과 중 하나를 고를 수 있어요.' });
+    list.push({ ico: '🏵️', term: '아티팩트', text: '유물 30종을 모두 전설 Lv.10까지 모으면 열리는 아주 특별한 영구 효과예요. 1개만 장착되고, 다시 뽑으면 이전 효과와 새 효과 중 하나를 고를 수 있어요.' });
   }
   return list;
 }
@@ -4203,6 +4209,8 @@ function bindEvents() {
   });
   document.getElementById('chickenPill').addEventListener('click', openBoost);
   document.getElementById('prestigePill').addEventListener('click', openPrestigeModal);
+  const prestigeLabel = document.getElementById('prestigeLabel');
+  if (prestigeLabel) prestigeLabel.addEventListener('click', openPrestigeModal);
   document.getElementById('prestigeRowBtn').addEventListener('click', openPrestigeModal);
   document.getElementById('closePrestigeBtn').addEventListener('click', function () {
     closeModal('prestigeModal');
@@ -4285,9 +4293,11 @@ function bindEvents() {
   document.getElementById('gachaRelicPull1Btn').addEventListener('click', function () { executeRelicPull(1); });
   document.getElementById('gachaRelicPull5Btn').addEventListener('click', function () { executeRelicPull(5); });
   document.getElementById('gachaRelicBarBtn').addEventListener('click', openRelicModal);
-  /* 🗿 아티팩트 — 해금 후에만 보이는 요소들이지만 이벤트는 미리 걸어 둔다 */
+  /* 🏵️ 아티팩트 — 해금 후에만 보이는 요소들이지만 이벤트는 미리 걸어 둔다 */
   const artifactPillBtn = document.getElementById('artifactPill');
   if (artifactPillBtn) artifactPillBtn.addEventListener('click', openArtifactDetail);
+  const artifactTopLabel = document.getElementById('artifactTopLabel');
+  if (artifactTopLabel) artifactTopLabel.addEventListener('click', openArtifactDetail);
   const artifactPullBtn = document.getElementById('artifactPullBtn');
   if (artifactPullBtn) artifactPullBtn.addEventListener('click', onArtifactPullClick);
   const artifactPanelLockBtn = document.getElementById('artifactPanelLockBtn');
@@ -4725,7 +4735,7 @@ updateAutoBattleUI();   /* 저장된 ✓ 패배시 재도전 상태를 첫 화�
 initTutorial();
 /* 첫 부팅도 가챠 탭에서 시작하므로 탭 가이드 배너를 여기서도 띄운다 (switchTab에만 있어 첫 방문 때 안 뜨던 것) */
 maybeShowTabTip('gacha');
-/* 🗿 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
+/* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
 /* 초당 채굴 */

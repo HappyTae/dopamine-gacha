@@ -176,7 +176,7 @@ function prestigePctText(v) {
   return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
 }
 
-/* =================   · 🗿 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
+/* =================   · 🏵️ 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
    유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
 let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false };
@@ -289,7 +289,7 @@ function fmtCoin(v) {
 }
 
 /* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다)
-   🗿 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인 + 소수점 보너스(+X%)를 즉시 지급한다. */
+   🏵️ 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인 + 소수점 보너스(+X%)를 즉시 지급한다. */
 function syncPShopCoins() {
   const cnt = Math.max(0, Math.floor(prestige.count || 0));
   if (cnt > pshop.syncedCount) {
@@ -1014,7 +1014,7 @@ function relicAction(act, id) {
   });
 }
 
-/* ================= 🗿 아티팩트 (유물 30종 전설 Lv.10 달성 후 해금) =================
+/* ================= 🏵️ 아티팩트 (유물 30종 전설 Lv.10 달성 후 해금) =================
    · 뽑기는 🎰 뽑기 탭에서만. 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착(1슬롯).
    · 5단계 등급 확률 30/30/25/11/4% · 각 등급 구간 안에서 효과 범위의 일부가 무작위로 정해진다.
    · 🔒 종류 고정 ON: 같은 종류만 다시 뽑고 비용 ×2 → ×3 → ×4 … (뽑을 때마다 ×1 증가, 해제 시 초기화). */
@@ -1170,7 +1170,7 @@ function executeArtifactPull() {
     renderAll();
     if (typeof renderArtifactModal === 'function') renderArtifactModal();
   });
-  toast('🗿 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
+  toast('🏵️ 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
     ' ' + artifactValText(effect.id, val) + ' 장착!' +
     (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
   return true;
@@ -1187,7 +1187,7 @@ function resolveArtifactChoice(take) {
   return true;
 }
 
-/* ---------- 🗿 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 ---------- */
+/* ---------- 🏵️ 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 ---------- */
 
 /* 🎯 뽑기 천장 단축 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다 */
 function artifactPityCut() {
@@ -1231,7 +1231,7 @@ function artifactSlotFreeChance() {
   return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
 }
 
-/* 🗿 '환생 코인 추가' — 새 환생 1회분마다 소수점 보너스(+X%)를 그대로 반환한다.
+/* 🏵️ '환생 코인 추가' — 새 환생 1회분마다 소수점 보너스(+X%)를 그대로 반환한다.
    예: +34.5% → 0.345 코인 추가 지급 (기본 1코인 + 0.345 = 1.345 코인). */
 function artifactPrestigeCoinBonus(n) {
   const cnt = Math.max(0, Math.floor(Number(n) || 0));
@@ -1329,7 +1329,7 @@ function dspPending(slot, now) {
 }
 
 /* 수령 — 상한 없이 누적분 전액 지급 · collectedAt 을 잔여 진행 시간 기준으로 갱신
-   🗿 '파견 치킨 2배 확률' 이 있으면 수령할 때마다 해당 확률로 치킨을 2배로 준다.
+   🏵️ '파견 치킨 2배 확률' 이 있으면 수령할 때마다 해당 확률로 치킨을 2배로 준다.
    info 를 넘기면 { doubled: 횟수, bonus: 2배로 더 받은 양 } 을 채워 준다 (토스트 안내용). */
 function dspClaimAt(i, now, info) {
   const slot = dispatch.slots[i];
@@ -1660,8 +1660,8 @@ function executePull(count) {
   let bestRank = 1;
   let pityTriggered = false;
 
-  const pityMax = machinePityMax(mk);   /* 🗿 '뽑기 천장 단축' 반영 (판정·표시 동일 헬퍼) */
-  const dupStarChance = artifactDupStarChance();   /* 🗿 '중복 카드 ★2배 확률' */
+  const pityMax = machinePityMax(mk);   /* 🏵️ '뽑기 천장 단축' 반영 (판정·표시 동일 헬퍼) */
+  const dupStarChance = artifactDupStarChance();   /* 🏵️ '중복 카드 ★2배 확률' */
   for (let i = 0; i < count; i++) {
     state.pity[mk] += 1;
     let force = false;
@@ -1693,7 +1693,7 @@ function executePull(count) {
 /* ---------- ⚔️ 스탯 강화 뽑기 ---------- */
 function statCost(count, startN) {
   const n0 = (typeof startN === 'number') ? startN : (state.statPulls || 0);
-  const disc = artifactStatCostMult();   /* 🗿 '스탯 강화 비용 할인' — 표시·차감이 같은 함수를 쓴다 */
+  const disc = artifactStatCostMult();   /* 🏵️ '스탯 강화 비용 할인' — 표시·차감이 같은 함수를 쓴다 */
   let total = 0;
   for (let i = 0; i < count; i++) {
     total += Math.max(1, Math.round(statUnitCost(n0 + i) * disc));
@@ -2197,7 +2197,7 @@ function slotWinFlags(reels) {
 }
 
 /* 정산: 배당금·치킨 지급 + 누적 통계 저장
-   🗿 '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다. */
+   🏵️ '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다. */
 function slotSettle(reels, bet) {
   const r = slotOutcome(reels, bet);
   state.gems += r.win;
@@ -2378,7 +2378,7 @@ function achValue(a) {
   return 0;
 }
 
-/* 🗿 숨겨진 업적 — 아티팩트 해금 전에는 목록·달성 합계·수령 보상 어디에도 나타나지 않는다.
+/* 🏵️ 숨겨진 업적 — 아티팩트 해금 전에는 목록·달성 합계·수령 보상 어디에도 나타나지 않는다.
    (해금 조건은 artifactUnlocked() — 모든 유물 전설 Lv.10 또는 이미 아티팩트를 뽑은 상태) */
 function achHiddenNow(a) {
   return !!(a && a.hidden) && !artifactUnlocked();

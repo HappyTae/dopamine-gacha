@@ -821,7 +821,7 @@ const STAT_GRADES = [
   { key: 'legend',   name: '전설 강화', rate: 1,  pct: 8, color: '#fb7185' }
 ];
 
-/* ============ 🗿 아티팩트 — 유물 30종 전설 Lv.10 달성 후 해금 (2026-12-21) ============
+/* ============ 🏵️ 아티팩트 — 유물 30종 전설 Lv.10 달성 후 해금 (2026-12-21) ============
    기존 저장 키와 완전히 분리된 ng_artifact_v1 에만 저장한다 (환생해도 초기화하지 않는다).
    해금 전에는 화면 어디에도 존재를 드러내지 않는다.
    · 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착 (1슬롯)
@@ -910,7 +910,7 @@ const ACH_CHAINS = {
   boost_lv:     { icon: '🍗', name: '치킨 채굴' },
   total_stars:  { icon: '✨', name: '별의 총합' },
   gps:          { icon: '🍔', name: '채굴 속도' },
-  artifact:     { icon: '🗿', name: '아티팩트' }   /* 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계에서 제외 */
+  artifact:     { icon: '🏵️', name: '아티팩트' }   /* 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계에서 제외 */
 };
 
 /* 보상은 전부 '영구 배율' — miningPct(🍔 채굴 %p) / statPct(⚔️ 전투 HP·ATK %p).
@@ -1100,7 +1100,7 @@ const ACHIEVEMENTS = [
   { id: 'gps_100000000', group: 'gps', title: '채굴 우주', cond: '초당 🍔 100,000,000', metric: 'gps', target: 100000000, miningPct: 8.5 },
   { id: 'gps_500000000', group: 'gps', title: '채굴 차원', cond: '초당 🍔 500,000,000', metric: 'gps', target: 500000000, miningPct: 9.5, statPct: 1 },
 
-  /* ===== 🗿 아티팩트 (4단계 · 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계·보상 계산에 나타나지 않음) ===== */
+  /* ===== 🏵️ 아티팩트 (4단계 · 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계·보상 계산에 나타나지 않음) ===== */
   { id: 'art_pull_1',   group: 'artifact', title: '고대의 문',     cond: '아티팩트 1회 뽑기',     metric: 'artifactPulls',    target: 1, miningPct: 0.5, statPct: 0.5, hidden: true },
   { id: 'art_pull_5',   group: 'artifact', title: '끝없는 탐구',   cond: '아티팩트 5회 뽑기',     metric: 'artifactPulls',    target: 5, miningPct: 1, statPct: 1, hidden: true },
   { id: 'art_pull_10',  group: 'artifact', title: '장인의 집념',   cond: '아티팩트 10회 뽑기',    metric: 'artifactPulls',    target: 10, miningPct: 1.5, statPct: 1.5, hidden: true },
