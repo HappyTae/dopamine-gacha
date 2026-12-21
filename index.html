@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261221-8" />
+  <meta name="app-version" content="20261221-9" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -336,7 +336,7 @@
         <div class="shop-relic-eq rcx-eq" id="rcxEquipped"></div>
         <div class="codex-box" id="relicCodexBonusBox"></div>
         <div class="rcx-hint" id="rcxHintText">
-          유물은 🍗 치킨 뽑기로 얻고, 중복되면 레벨이 올라 효과가 세져요. Lv.10 에서 ⬆️ 승급하면 일반→고급→희귀→영웅→전설 등급이 오르고, 레벨은 Lv.1 부터 다시 자라지만 효과는 줄지 않고 한 단계 더 올라가요. 30종 중 최대 3종까지 장착해 조합할 수 있고, 장착한 효과는 대결에 적용됩니다.
+          유물은 🍗 치킨 뽑기로 얻고, 중복되면 레벨이 올라 효과가 세져요. 일반~영웅 Lv.10에서 더 뽑히면 <b>Lv.10/10 (+N)</b>으로 누적되고, 승급하면 다음 등급 Lv.1로 올라가면서 누적분이 그대로 이월돼요(효과 감소 없음). 승급비: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000. <b>전설 Lv.10</b>은 최고 단계라 뽑기 풀에서 빠집니다.
         </div>
         <div class="filter-strip own" id="relicFilterStrip"></div>
         <div class="relic-codex-list" id="relicCodexList"></div>
@@ -456,9 +456,14 @@
 
   <div class="modal-backdrop" id="relicModal">
     <div class="modal-box rlm-box" style="text-align:left;">
-      <div class="modal-title" style="text-align:center;">🏺 유물 목록</div>
+      <div class="modal-title" style="text-align:center;">🏺 유물 목록<button class="help-btn" id="rlmHelpBtn" type="button" title="유물 안내" aria-expanded="false" aria-controls="rlmHelpBox" style="margin-left:6px;">?</button></div>
       <div class="modal-sub" style="text-align:center;">
         <span id="relicOwnText">보유 0 / 30종</span> · Lv.10 승급 · 행을 누르면 상세
+      </div>
+      <div class="rlm-hint" id="rlmHelpBox" hidden>
+        <b>일반~영웅 Lv.10</b>: 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 누적돼요. 🍗 치킨으로 승급하면 다음 등급 Lv.1로 올라가며 누적분이 그대로 이월돼요(효과 감소 없음).<br />
+        <b>승급비</b>: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000<br />
+        <b>전설 Lv.10</b>: 최종 만렙으로 뽑기 풀에서 빠지고 더 이상 오르지 않아요.
       </div>
 
       <div class="relic-slot-summary" id="relicSlotSummary"></div>

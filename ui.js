@@ -3699,6 +3699,16 @@ function bindEvents() {
     relicSortOpen = false;
     renderRelicSortBar();
   });
+  const rlmHelpBtn = document.getElementById('rlmHelpBtn');
+  const rlmHelpBox = document.getElementById('rlmHelpBox');
+  if (rlmHelpBtn && rlmHelpBox) {
+    rlmHelpBtn.addEventListener('click', function () {
+      const open = rlmHelpBox.hidden;
+      rlmHelpBox.hidden = !open;
+      rlmHelpBtn.classList.toggle('on', open);
+      rlmHelpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
   /* 🏺 유물 목록 — 정렬 선택 · 모두 펼치기 · 줄 펼치기/접기 · 장착·해제·승급 */
   document.getElementById('relicSortBtn').addEventListener('click', toggleRelicSortMenu);
   document.getElementById('relicSortMenu').addEventListener('click', function (ev) {

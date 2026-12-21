@@ -1659,6 +1659,18 @@ body.eco-mode *::after {
 
 #viewCollection.help-open .rcx-hint { display: block; }
 
+.rlm-hint {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.rlm-hint b { color: var(--text); font-weight: 700; }
+
 @media (min-width: 560px) {
   .relic-codex-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
