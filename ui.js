@@ -2188,7 +2188,7 @@ function renderDispatch() {
   const hourly = document.getElementById('dspHourly');
   if (hourly) {
     const hv = dspHourly();
-    hourly.textContent = '🗺️ +' + (hv >= 1000 ? fmt(hv) : dspHourText(hv)) + '/h';
+    hourly.textContent = '🍗 +' + (hv >= 1000 ? fmt(hv) : dspHourText(hv)) + '/h';
   }
   const slotTag = document.getElementById('dspSlotTag');
   if (slotTag) {
