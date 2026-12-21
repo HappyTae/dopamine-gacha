@@ -3467,8 +3467,9 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       '<div class="modal-sub">적 전투력이 더 높아요. 카드를 더 모으거나 각성을 올리고, 덱을 바꿔 보세요.</div>' +
       (pending ? '<div class="res-reward" style="color: var(--text-muted);">첫 클리어 보상은 아직 남아 있어요</div>' : '') +
       '<div class="res-btns">' +
-        '<button class="btn btn-1 res-retry-check" id="retryBtn" style="padding:11px;" aria-label="다시 도전"><span class="res-check" aria-hidden="true">✓</span><span>다시 도전</span></button>' +
-        '<button class="btn btn-10" id="closeResultBtn" style="padding:11px;">닫기</button>' +
+        '<button class="btn btn-1" id="retryBtn" aria-label="다시 도전">다시 도전</button>' +
+        '<button class="btn" id="gachaFromResultBtn" aria-label="가챠 탭으로 이동">가챠</button>' +
+        '<button class="btn btn-10" id="closeResultBtn">닫기</button>' +
       '</div>';
     const retryBtn = document.getElementById('retryBtn');
     if (retryBtn) {
@@ -3476,6 +3477,13 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
         closeModal('resultModal');
         pve.stage = stageNum;
         startBattle();
+      });
+    }
+    const gachaBtn = document.getElementById('gachaFromResultBtn');
+    if (gachaBtn) {
+      gachaBtn.addEventListener('click', function () {
+        closeModal('resultModal');
+        switchTab('gacha');
       });
     }
   }
