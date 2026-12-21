@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261221-10" />
+  <meta name="app-version" content="20261221-11" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,7 +26,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221-2" />
+  <link rel="stylesheet" href="styles.css?v=20261221-3" />
   <link rel="stylesheet" href="cloud.css?v=20261221-2" />
 </head>
 <body>
@@ -50,6 +50,8 @@
       </div>
       <div class="top-multipliers">
         <span class="boost-tags" id="boostTags"></span>
+        <!-- 🗿 아티팩트 미니멀 아이콘 — 해금 후에만 표시(수치·글자 없이 아이콘만, 숨김 시 자리도 없음) -->
+        <button class="artifact-pill hidden" id="artifactPill" type="button" title="아티팩트" aria-label="아티팩트 상세" aria-hidden="true" hidden>🗿</button>
         <button class="prestige-pill locked" id="prestigePill" title="환생 · 프레스티지">💫<span id="prestigePillText">×1.00</span></button>
       </div>
     </header>
@@ -177,6 +179,35 @@
         <div class="relic-pool-note" id="gachaRelicNote"></div>
 
         <div class="rg-results rp-results" id="gachaRelicResults"></div>
+      </section>
+
+      <!-- 🗿 아티팩트 뽑기 — 모든 유물 전설 Lv.10 달성 전에는 숨김(빈 자리도 남기지 않음) / 뽑기는 이 뽑기 탭에서만 -->
+      <div class="gacha-divider hidden" id="artifactTopDivider" aria-hidden="true"></div>
+
+      <section class="relic-panel artifact-panel hidden" id="artifactPanel" aria-label="아티팩트 뽑기" hidden>
+        <div class="rp-head">
+          <span class="rp-title">🗿 아티팩트 뽑기</span>
+          <span class="rp-head-right">
+            <span class="rp-count" id="artifactPullCount">뽑기 0회</span>
+            <button class="help-btn" id="artifactPanelHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactPanelHelpBox">?</button>
+          </span>
+        </div>
+
+        <div class="shop-relic-eq artifact-eq" id="artifactPanelCurrent"></div>
+
+        <div class="ap-btns">
+          <button class="btn btn-1" id="artifactPullBtn" type="button">
+            <span>1회 뽑기</span>
+            <span class="pull-sub" id="artifactCostText">🍗 100,000</span>
+          </button>
+          <button class="ap-lock" id="artifactPanelLockBtn" type="button" title="효과 종류 고정">
+            <span class="ap-lock-top">🔒 종류 고정</span>
+            <span class="ap-lock-state" id="artifactPanelLockState">OFF</span>
+          </button>
+        </div>
+
+        <div class="ap-note" id="artifactNote"></div>
+        <div class="artifact-help" id="artifactPanelHelpBox" hidden></div>
       </section>
 
       <div class="gacha-divider" aria-hidden="true"></div>
@@ -336,7 +367,7 @@
         <div class="shop-relic-eq rcx-eq" id="rcxEquipped"></div>
         <div class="codex-box" id="relicCodexBonusBox"></div>
         <div class="rcx-hint" id="rcxHintText">
-          유물은 🍗 치킨 뽑기로 얻고, 중복되면 레벨이 올라 효과가 세져요. 일반~영웅 Lv.10에서 더 뽑히면 <b>Lv.10/10 (+N)</b>으로 누적되고, 승급하면 다음 등급 Lv.1로 올라가면서 누적분이 그대로 이월돼요(효과 감소 없음). 승급비: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000. <b>30종 모두 전설 Lv.10</b>이 되면 <b>초월(+N) 뽑기</b>가 열려 개별 효과는 고정된 채 도감 보너스(HP·ATK +0.2%/회)가 계속 오릅니다.
+          유물은 🍗 치킨 뽑기로 얻고, 중복되면 레벨이 올라 효과가 세져요. 일반~영웅 Lv.10에서 더 뽑히면 <b>Lv.10/10 (+N)</b>으로 누적되고, 승급하면 다음 등급 Lv.1로 올라가면서 누적분이 그대로 이월돼요(효과 감소 없음). 승급비: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000. <b>전설 Lv.10이 최종 만렙이에요.</b>
         </div>
         <div class="filter-strip own" id="relicFilterStrip"></div>
         <div class="relic-codex-list" id="relicCodexList"></div>
@@ -463,7 +494,7 @@
       <div class="rlm-hint" id="rlmHelpBox" hidden>
         <b>일반~영웅 Lv.10</b>: 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 누적돼요. 🍗 치킨으로 승급하면 다음 등급 Lv.1로 올라가며 누적분이 그대로 이월돼요(효과 감소 없음).<br />
         <b>승급비</b>: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000<br />
-        <b>전설 Lv.10 (초월)</b>: 30종 모두 전설 Lv.10을 달성하면 <b>초월(+N) 뽑기</b>가 열려요. 개별 효과는 고정되고, +1마다 도감 보너스 HP·ATK +0.2%가 계속 올라요.
+        <b>전설 Lv.10</b>: 최종 만렙으로 뽑기 풀에서 빠지고 더 이상 오르지 않아요.
       </div>
 
       <div class="relic-slot-summary" id="relicSlotSummary"></div>
@@ -481,6 +512,50 @@
       <div class="relic-list" id="relicList"></div>
 
       <button class="btn btn-1" id="closeRelicBtn" style="padding:9px;">닫기</button>
+    </div>
+  </div>
+
+  <!-- 🗿 아티팩트 상세 모달 — 해금 후 상단 🗿 아이콘을 누르면 열림 (뽑기 버튼은 없음) -->
+  <div class="modal-backdrop" id="artifactModal">
+    <div class="modal-box artifact-modal-box" style="text-align:left;">
+      <div class="modal-title" style="text-align:center;">🗿 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
+      <div id="artifactDetailBody"></div>
+      <div class="artifact-help" id="artifactHelpBox" hidden></div>
+      <div class="am-actions">
+        <button class="btn btn-1" id="artifactGoGachaBtn" type="button" style="padding:10px;font-size:12px;">🎰 뽑기 탭으로 이동</button>
+        <button class="btn btn-10" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🗿 아티팩트 재뽑기 경고 확인창 -->
+  <div class="modal-backdrop" id="artifactConfirmModal" style="z-index:86;">
+    <div class="modal-box artifact-confirm-box">
+      <div class="modal-title">⚠️ 아티팩트 다시 뽑기</div>
+      <div id="artifactConfirmBody" class="artifact-confirm-body"></div>
+      <div class="ap-confirm-actions">
+        <button class="btn" id="artifactConfirmCancelBtn" type="button" style="padding:11px;font-size:13px;">취소</button>
+        <button class="btn" id="artifactConfirmExecBtn" type="button" style="padding:11px;font-size:13px;font-weight:900;border-color:#fb7185;background:#2d1016;color:#ffe4e6;">재뽑기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 🗿 아티팩트 해금 순간 1회 자동 안내 팝업 -->
+  <div class="modal-backdrop" id="artifactUnlockModal" style="z-index:88;">
+    <div class="modal-box artifact-unlock-box">
+      <div class="au-ico">🗿</div>
+      <div class="modal-title">아티팩트 해금!</div>
+      <div class="au-text">모든 유물을 <b>전설 Lv.10</b>까지 완성했어요!<br />이제 <b>뽑기 탭</b>에서 🗿 <b>아티팩트</b>를 뽑을 수 있어요.</div>
+      <ul class="au-list">
+        <li>뽑는 즉시 자동 장착 · 1개만 보유</li>
+        <li>다시 뽑으면 기존 효과는 사라져요 (복구 불가)</li>
+        <li>기본 비용 🍗 100,000 · 환생해도 그대로 유지</li>
+        <li>상단 🗿 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
+      </ul>
+      <div class="au-actions">
+        <button class="btn btn-1" id="artifactUnlockGoBtn" type="button" style="padding:10px;font-size:12px;">🎰 뽑기 탭에서 보기</button>
+        <button class="btn btn-10" id="artifactUnlockCloseBtn" type="button" style="padding:10px;font-size:12px;">확인</button>
+      </div>
     </div>
   </div>
 
@@ -745,9 +820,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261221-2"></script>
-  <script src="engine.js?v=20261221-4"></script>
-  <script src="ui.js?v=20261221-8"></script>
+  <script src="data.js?v=20261221-3"></script>
+  <script src="engine.js?v=20261221-5"></script>
+  <script src="ui.js?v=20261221-9"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

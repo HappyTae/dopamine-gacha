@@ -176,6 +176,60 @@ function prestigePctText(v) {
   return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
 }
 
+/* =================   · 🗿 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
+   유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
+   다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
+let artifact = { current: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false };
+
+(function loadArtifact() {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(ARTIFACT_KEY);
+    if (raw) parsed = JSON.parse(raw);
+  } catch (e) { parsed = null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+  const cur = parsed.current;
+  if (cur && typeof cur === 'object' && ARTIFACT_BY_ID[cur.id]) {
+    const t = Math.floor(Number(cur.tier));
+    const v = Number(cur.val);
+    if (isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX && isFinite(v) && v >= 0) {
+      artifact.current = {
+        id: cur.id,
+        tier: Math.min(ARTIFACT_TIER_MAX, t),
+        val: v,
+        pulledAt: Number(cur.pulledAt) || 0
+      };
+    }
+  }
+  artifact.locked = !!parsed.locked;
+  const lp = Math.floor(Number(parsed.lockPulls));
+  artifact.lockPulls = (isFinite(lp) && lp > 0) ? lp : 0;
+  const pl = Math.floor(Number(parsed.pulls));
+  artifact.pulls = (isFinite(pl) && pl > 0) ? pl : 0;
+  const bt = Math.floor(Number(parsed.bestTier));
+  artifact.bestTier = (isFinite(bt) && bt >= 0) ? Math.min(ARTIFACT_TIER_MAX, bt) : 0;
+  artifact.seenUnlock = !!parsed.seenUnlock;
+  if (!artifact.locked) artifact.lockPulls = 0;   /* 고정 OFF면 배수는 항상 초기화 */
+})();
+
+function saveArtifact() {
+  try {
+    localStorage.setItem(ARTIFACT_KEY, JSON.stringify({
+      current: artifact.current ? {
+        id: artifact.current.id,
+        tier: artifact.current.tier,
+        val: artifact.current.val,
+        pulledAt: artifact.current.pulledAt
+      } : null,
+      locked: !!artifact.locked,
+      lockPulls: artifact.locked ? Math.max(0, Math.floor(artifact.lockPulls || 0)) : 0,
+      pulls: Math.max(0, Math.floor(artifact.pulls || 0)),
+      bestTier: Math.max(0, Math.min(ARTIFACT_TIER_MAX, Math.floor(artifact.bestTier || 0))),
+      seenUnlock: !!artifact.seenUnlock
+    }));
+  } catch (e) {}
+}
+
 /* =================   · 🛒 환생 상점 (영구 특성) ================= */
 
 /* ============ 🛒 환생 상점 상태 (기존 키와 분리된 ng_prestige_shop_v1) ============
@@ -184,7 +238,7 @@ function prestigePctText(v) {
      페이지를 열기만 해서는 저장하지 않고, 코인을 쓰거나 환생할 때만 새 키를 만든다.
    · prestige.count 가 syncedCount 보다 크면(다른 기기에서 환생 등) 그 차액만 더해
      어떤 상태에서도 코인이 누락되지 않는다. */
-let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatch: 0 } };
+let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatch: 0 }, frac: 0 };
 
 (function loadPShop() {
   let parsed = null;
@@ -202,15 +256,21 @@ let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatc
       const v = Math.floor(Number(lv[it.id]));
       pshop.levels[it.id] = (isFinite(v) && v > 0) ? Math.min(PSHOP_MAX[it.id], v) : 0;
     }
+    /* 🗿 아티팩트 '환생 코인 추가' 보너스 적립분 (0 이상 1 미만) */
+    const fr = Number(parsed.frac);
+    pshop.frac = (isFinite(fr) && fr > 0 && fr < 1) ? fr : 0;
   }
   syncPShopCoins();   /* 메모리에서만 소급 지급 — 저장은 하지 않는다 */
 })();
 
-/* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다) */
+/* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다)
+   🗿 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인에 +X%를 적립하고,
+   100%가 차면 정수 +1코인으로 지급한다 (최소 1개, 남은 소수는 다음 환생으로 이월). */
 function syncPShopCoins() {
   const cnt = Math.max(0, Math.floor(prestige.count || 0));
   if (cnt > pshop.syncedCount) {
-    pshop.coins += (cnt - pshop.syncedCount);
+    const add = cnt - pshop.syncedCount;
+    pshop.coins += add + artifactPrestigeCoinBonus(add);
     pshop.syncedCount = cnt;
   }
   return pshop.coins;
@@ -221,6 +281,7 @@ function savePShop() {
     localStorage.setItem(PSHOP_KEY, JSON.stringify({
       coins: Math.max(0, Math.floor(pshop.coins || 0)),
       syncedCount: Math.max(0, Math.floor(pshop.syncedCount || 0)),
+      frac: Math.round(Math.max(0, Math.min(0.999999, Number(pshop.frac) || 0)) * 1000000) / 1000000,
       levels: {
         burger: pshopLv('burger'),
         jackpot: pshopLv('jackpot'),
@@ -608,25 +669,24 @@ function relicAllMaxed() {
 }
 
 /* 뽑기 풀 = 최고 등급 Lv.10 미만인 유물 (1~4등급은 Lv.10 이후에도 계속 뽑혀 누적, 승급 시 이월).
-   모든 유물이 전설 Lv.10에 도달하면 초월(+N) 뽑기가 열려 전체 30종을 다시 뽑을 수 있다. */
+   30종 모두 전설 Lv.10이면 풀은 빈 배열 [] 이다 (전설 Lv.10이 최종 만렙). */
 function relicPullPool() {
-  const open = RELIC_IDS.filter(function (id) { return !relicIsMaxed(id); });
-  return open.length ? open : RELIC_IDS.slice();
+  return RELIC_IDS.filter(function (id) { return !relicIsMaxed(id); });
 }
 
 /* 풀이 비었거나 승급할 유물이 있으면 안내 문구 */
 function relicPoolNote() {
   const promote = RELIC_IDS.some(function (id) { return relicCanPromote(id); });
   if (relicAllMaxed()) {
-    return '✨ 모든 유물 만렙! 초월(+N) 뽑기 중 (도감 HP·ATK +0.2%/회)';
+    return '모든 유물 전설 Lv.10 달성!';
   }
   return promote ? '⬆️ 승급 가능한 유물이 있어요' : '';
 }
 
-/* Lv.X/10 표기 (10 초과 누적·초월 시 +N 표시) */
+/* Lv.X/10 표기 (10 초과 누적 시 +N 표시 · 전설 Lv.10은 최종 만렙이라 표시하지 않는다) */
 function relicLvText(id) {
   const lv = relicLv(id);
-  if (lv > RELIC_MAX_LV) {
+  if (lv > RELIC_MAX_LV && relicGradeOf(id) < RELIC_GRADE_MAX) {
     return 'Lv.' + RELIC_MAX_LV + '/' + RELIC_MAX_LV + ' (+' + (lv - RELIC_MAX_LV) + ')';
   }
   return 'Lv.' + relicEffLv(id) + '/' + RELIC_MAX_LV;
@@ -760,9 +820,8 @@ function relicPullTotalCumLv() {
 }
 
 /* 지금 실제로 더 뽑을 수 있는 횟수 — 최고 등급 Lv.10 미만인 유물의 남은 총 스텝.
-   모든 유물이 전설 Lv.10이면 초월(+N) 뽑기가 열려 상한이 없다. */
+   모든 유물이 전설 Lv.10이면 풀이 비어 0 이다. */
 function relicPullRemainingLv() {
-  if (relicAllMaxed()) return Infinity;
   let n = 0;
   for (const rid of relicPullPool()) {
     const g = relicGradeOf(rid);
@@ -800,7 +859,6 @@ function executeRelicPull(count) {
   const pulls = [];
   let newCount = 0;
   let spent = 0;
-  const wasAllMaxed = relicAllMaxed();
   const plan = relicPullPlan(count);   /* 회차별 비용 — 표시 금액과 1🍗도 틀리지 않게 그대로 쓴다 */
   let planned = 0;
   for (const c of plan) planned += c;  /* 뽑기 전 표시 금액 (뽑은 뒤에는 누적 레벨이 올라 다시 못 구한다) */
@@ -851,7 +909,7 @@ function executeRelicPull(count) {
   });
   const refund = planned - spent;
   toast('🎰 유물 ' + pulls.length + '회 뽑기 · ' +
-    (newCount > 0 ? '새 유물 ' + newCount + '종!' : (wasAllMaxed ? '초월 강화 (+' + pulls.length + ')!' : '보유 유물 강화!')) +
+    (newCount > 0 ? '새 유물 ' + newCount + '종!' : '보유 유물 강화!') +
     (refund > 0 ? ' · 미만렙 ' + poolAtStart + '종뿐이라 🍗' + refund + ' 절약' : ''));
 }
 
@@ -931,6 +989,229 @@ function relicAction(act, id) {
     renderAll();
     renderRelicModal();
   });
+}
+
+/* ================= 🗿 아티팩트 (유물 30종 전설 Lv.10 달성 후 해금) =================
+   · 뽑기는 🎰 뽑기 탭에서만. 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착(1슬롯).
+   · 5단계 등급 확률 30/30/25/11/4% · 각 등급 구간 안에서 효과 범위의 일부가 무작위로 정해진다.
+   · 🔒 종류 고정 ON: 같은 종류만 다시 뽑고 비용 ×2 → ×3 → ×4 … (뽑을 때마다 ×1 증가, 해제 시 초기화). */
+
+/* 해금 여부 — 모든 유물이 전설 Lv.10 이거나, 이미 아티팩트를 뽑은 적이 있으면 유지 */
+function artifactUnlocked() {
+  if (artifact.pulls > 0 || artifact.current) return true;
+  return relicAllMaxed();
+}
+
+/* 현재 장착 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 */
+function artifactActiveEffect(id) {
+  if (!artifact.current) return null;
+  if (artifact.current.id !== id) return null;
+  return ARTIFACT_BY_ID[id] || null;
+}
+
+function artifactTierDef(tier) {
+  const n = Math.floor(Number(tier));
+  return ARTIFACT_TIERS[(isFinite(n) && n >= 1 ? Math.min(ARTIFACT_TIER_MAX, n) : 1) - 1];
+}
+
+/* 등급 배지 — 유물 등급 배지(rgrade rg1~rg5)와 같은 매트 블랙 톤을 그대로 쓴다 */
+function artifactTierBadge(tier) {
+  const d = artifactTierDef(tier);
+  return '<span class="rgrade rg' + d.tier + '">' + d.name + '</span>';
+}
+
+/* % 표기: 소수가 필요할 때만 소수 한 자리 (12% · 12.5%) */
+function artifactPctText(v) {
+  const n = Math.round((Number(v) || 0) * 10) / 10;
+  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
+}
+
+/* 효과 수치 표기 — 퍼센트는 +12.5%, 천장 단축은 -8회 */
+function artifactValText(id, val) {
+  const eff = ARTIFACT_BY_ID[id];
+  const v = Number(val) || 0;
+  if (eff && eff.kind === 'int') return '-' + Math.round(v) + '회';
+  return '+' + artifactPctText(v) + '%';
+}
+
+/* 효과 설명 한 줄 — 뽑기 카드·상세 모달·내 스펙이 모두 같은 문구를 쓴다 */
+function artifactEffectText(id, val) {
+  const eff = ARTIFACT_BY_ID[id];
+  const v = Number(val) || 0;
+  if (!eff) return '';
+  if (id === 'prestige_coin') return '환생할 때 💫 코인 +' + artifactPctText(v) + '% 추가 적립 (100%가 차면 +1개)';
+  if (id === 'pity_cut') return '카드 뽑기 천장 -' + Math.round(v) + '회 (최소 ' + ARTIFACT_PITY_MIN + '회)에 적용';
+  if (id === 'dup_star') return '중복 카드가 나올 때 ' + artifactPctText(v) + '% 확률로 ★2배';
+  if (id === 'dsp_double') return '파견 수령 시 ' + artifactPctText(v) + '% 확률로 치킨 2배';
+  if (id === 'stat_disc') return '스탯 강화 비용 -' + artifactPctText(v) + '% 할인';
+  if (id === 'slot_free') return '슬롯 정산 시 ' + artifactPctText(v) + '% 확률로 배팅금 100% 환급';
+  return eff.name;
+}
+
+/* 🔒 종류 고정 — 1회 이상 뽑은 뒤에만 켤 수 있다. 해제하면 배수도 초기화(다음 ×2) */
+function artifactLockMult() {
+  return artifact.locked ? (2 + Math.max(0, Math.floor(artifact.lockPulls || 0))) : 1;
+}
+
+function artifactCost() {
+  return ARTIFACT_BASE_COST * artifactLockMult();
+}
+
+function toggleArtifactLock() {
+  if ((artifact.pulls || 0) <= 0) { toast('아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요'); return false; }
+  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
+  if (artifact.locked) {
+    artifact.locked = false;
+    artifact.lockPulls = 0;       /* 고정 해제 → 비용 100,000🍗 로 초기화 */
+  } else {
+    artifact.locked = true;
+    artifact.lockPulls = 0;       /* 고정 ON 첫 회차는 ×2 */
+  }
+  saveArtifact();
+  return artifact.locked;
+}
+
+/* 5단계 등급 추첨 (30 / 30 / 25 / 11 / 4 %) */
+function rollArtifactTier() {
+  let total = 0;
+  for (const t of ARTIFACT_TIERS) total += t.rate;
+  let r = Math.random() * total;
+  for (const t of ARTIFACT_TIERS) {
+    r -= t.rate;
+    if (r <= 0) return t;
+  }
+  return ARTIFACT_TIERS[ARTIFACT_TIERS.length - 1];
+}
+
+/* 등급 구간 [tMin, tMax] 안의 랜덤 위치 → 효과 [min, max] 사이 값
+   (퍼센트는 소수 1자리, 천장 단축은 Math.round 정수) */
+function rollArtifactValue(effect, tierDef) {
+  const frac = tierDef.min + Math.random() * (tierDef.max - tierDef.min);
+  const raw = effect.min + (effect.max - effect.min) * frac;
+  if (effect.kind === 'int') {
+    return Math.max(effect.min, Math.min(effect.max, Math.round(raw)));
+  }
+  return Math.round(Math.max(effect.min, Math.min(effect.max, raw)) * 10) / 10;
+}
+
+/* 아티팩트 1회 뽑기 — 치킨을 차감하고 즉시 장착·저장한다. 재뽑기 경고 확인창은 화면(ui.js)이 먼저 띄운다. */
+function executeArtifactPull() {
+  if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return false; }
+  if (!artifactUnlocked()) return false;
+  const cost = artifactCost();
+  if ((state.chicken || 0) < cost) { toast('🍗 치킨이 부족해요 (아티팩트 🍗' + fmtChicken(cost) + ')'); return false; }
+
+  const wasLocked = !!artifact.locked;
+  const effect = (wasLocked && artifact.current && ARTIFACT_BY_ID[artifact.current.id])
+    ? ARTIFACT_BY_ID[artifact.current.id]
+    : ARTIFACT_EFFECTS[Math.floor(Math.random() * ARTIFACT_EFFECTS.length)];
+  const tierDef = rollArtifactTier();
+  const val = rollArtifactValue(effect, tierDef);
+
+  const prev = artifact.current ? clone(artifact.current) : null;
+
+  state.chicken -= cost;
+  artifact.current = { id: effect.id, tier: tierDef.tier, val: val, pulledAt: Date.now() };
+  artifact.pulls = (artifact.pulls || 0) + 1;
+  artifact.bestTier = Math.max(artifact.bestTier || 0, tierDef.tier);
+  artifact.seenUnlock = true;          /* 뽑았다면 해금 안내는 이미 본 것으로 */
+  if (wasLocked) artifact.lockPulls = (artifact.lockPulls || 0) + 1;
+  else artifact.lockPulls = 0;
+  saveArtifact();
+  saveAll();
+
+  lastArtifactPull = { id: effect.id, tier: tierDef.tier, val: val, prev: prev, cost: cost };
+
+  playTone(tierDef.tier >= 4 ? 988 : 760, 0.18, 'triangle', 0.1);
+  spawnParticles(tierDef.tier >= 4 ? ['#fbbf24', '#fb7185', '#ffffff', '#d8b06a'] : ['#d8b06a', '#a1a1aa', '#ffffff'], tierDef.tier >= 4 ? 80 : 40);
+  if (tierDef.tier >= 4) flashScreen();
+
+  keepScrollDuring(function () {
+    renderAll();
+    if (typeof renderArtifactModal === 'function') renderArtifactModal();
+  });
+  toast('🗿 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierBadge(tierDef.tier) +
+    ' ' + artifactValText(effect.id, val) + ' 장착!' +
+    (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
+  return true;
+}
+
+/* ---------- 🗿 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 ---------- */
+
+/* 🎯 뽑기 천장 단축 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다 */
+function artifactPityCut() {
+  const eff = artifactActiveEffect('pity_cut');
+  if (!eff) return 0;
+  return Math.max(0, Math.round(Number(artifact.current.val) || 0));
+}
+
+function machinePityMax(machineKey) {
+  const m = MACHINES[machineKey] || MACHINES.rookie;
+  const base = (typeof m.pityMax === 'number') ? m.pityMax : 50;
+  return Math.max(ARTIFACT_PITY_MIN, base - artifactPityCut());
+}
+
+/* 🎲 중복 카드 ★2배 확률 (0~1) */
+function artifactDupStarChance() {
+  const eff = artifactActiveEffect('dup_star');
+  if (!eff) return 0;
+  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+}
+
+/* 🐔 파견 치킨 2배 확률 (0~1) */
+function artifactDspDoubleChance() {
+  const eff = artifactActiveEffect('dsp_double');
+  if (!eff) return 0;
+  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+}
+
+/* 💸 스탯 강화 비용 할인 배율 (1 − val/100) */
+function artifactStatCostMult() {
+  const eff = artifactActiveEffect('stat_disc');
+  if (!eff) return 1;
+  const pct = Math.max(0, Math.min(90, Number(artifact.current.val) || 0));
+  return 1 - pct / 100;
+}
+
+/* 🆓 슬롯 무료 스핀 확률 (0~1) */
+function artifactSlotFreeChance() {
+  const eff = artifactActiveEffect('slot_free');
+  if (!eff) return 0;
+  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+}
+
+/* 🗿 '환생 코인 추가' — 새 환생 1회분마다 기본 1코인에 +X%를 적립한다.
+   100%가 차면 정수 +1코인으로 지급 (최소 1개 · 남은 소수는 pshop.frac 에 이월). */
+function artifactPrestigeCoinBonus(n) {
+  const cnt = Math.max(0, Math.floor(Number(n) || 0));
+  if (cnt <= 0) return 0;
+  const eff = artifactActiveEffect('prestige_coin');
+  if (!eff) return 0;
+  const pct = Math.max(0, Math.min(100, Number(artifact.current.val) || 0));
+  let frac = Math.max(0, Math.min(0.999999, Number(pshop && pshop.frac) || 0));
+  let bonus = 0;
+  for (let i = 0; i < cnt; i++) {
+    frac += pct / 100;
+    if (frac >= 1 - 1e-9) {
+      const add = Math.floor(frac + 1e-9);
+      bonus += add;
+      frac -= add;
+    }
+  }
+  if (pshop) pshop.frac = Math.round(frac * 1000000) / 1000000;
+  return bonus;
+}
+
+/* 다음 환생 1회에서 받을 코인 미리보기 (확인창 표시용 · 상태를 바꾸지 않는다) */
+function prestigeCoinNextGain() {
+  let bonus = 0;
+  const eff = artifactActiveEffect('prestige_coin');
+  if (eff) {
+    const pct = Math.max(0, Math.min(100, Number(artifact.current.val) || 0));
+    const frac = Math.max(0, Math.min(0.999999, Number(pshop && pshop.frac) || 0));
+    if (frac + pct / 100 >= 1 - 1e-9) bonus = 1;
+  }
+  return { base: 1, bonus: bonus, total: 1 + bonus };
 }
 
 /* ================= 🗺️ 파견 — 주기 · 보상 · 배치 ================= */
@@ -1013,17 +1294,27 @@ function dspPending(slot, now) {
   };
 }
 
-/* 수령 — 상한 없이 누적분 전액 지급 · collectedAt 을 잔여 진행 시간 기준으로 갱신 */
-function dspClaimAt(i, now) {
+/* 수령 — 상한 없이 누적분 전액 지급 · collectedAt 을 잔여 진행 시간 기준으로 갱신
+   🗿 '파견 치킨 2배 확률' 이 있으면 수령할 때마다 해당 확률로 치킨을 2배로 준다.
+   info 를 넘기면 { doubled: 횟수, bonus: 2배로 더 받은 양 } 을 채워 준다 (토스트 안내용). */
+function dspClaimAt(i, now, info) {
   const slot = dispatch.slots[i];
   if (!slot) return 0;
   const t = now || Date.now();
   const p = dspPending(slot, t);
   if (!p || p.chicken <= 0) return 0;
-  state.chicken += p.chicken;
+  const base = p.chicken;
+  const doubleChance = artifactDspDoubleChance();
+  const doubled = doubleChance > 0 && Math.random() < doubleChance;
+  const gain = doubled ? base * 2 : base;
+  state.chicken += gain;
+  if (info && doubled) {
+    info.doubled = (info.doubled || 0) + 1;
+    info.bonus = (info.bonus || 0) + base;
+  }
   slot.banked = 0;
   slot.collectedAt = t - p.elapsedMs;
-  return p.chicken;
+  return gain;
 }
 
 /* 편성 교체 시 자동 수령 대신 미수령 치킨을 슬롯 보관분(banked)으로 이월 */
@@ -1039,13 +1330,14 @@ function dspBankAt(i, now) {
 }
 
 function dspClaimSlot(i) {
-  const got = dspClaimAt(i);
+  const info = {};
+  const got = dspClaimAt(i, undefined, info);
   if (!got) { toast('아직 받을 치킨이 없어요'); return; }
   saveDispatch();
   saveAll();
   playTone(820, 0.12, 'triangle', 0.08);
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 26);
-  toast('🍗 파견 수령 +' + fmtChicken(got));
+  toast('🍗 파견 수령 +' + fmtChicken(got) + (info.doubled ? ' · 🐔 2배! +' + fmtChicken(info.bonus) : ''));
   renderAll();
 }
 
@@ -1053,8 +1345,9 @@ function dspClaimAll() {
   const now = Date.now();
   let total = 0;
   let slots = 0;
+  const info = {};
   for (let i = 0; i < DSP_MAX_SLOTS; i++) {
-    const got = dspClaimAt(i, now);
+    const got = dspClaimAt(i, now, info);
     if (got > 0) { total += got; slots += 1; }
   }
   if (!slots) { toast('아직 받을 치킨이 없어요'); return; }
@@ -1063,13 +1356,14 @@ function dspClaimAll() {
   playTone(880, 0.16, 'triangle', 0.1);
   flashScreen();
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 60);
-  toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChicken(total));
+  toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChicken(total) +
+    (info.doubled ? ' · 🐔 2배 ' + info.doubled + '회!' : ''));
   renderAll();
 }
 
 /* 편성을 바꾸기 전에 미수령분을 먼저 받아 손실이 없게 한다 */
-function dspFlush(i) {
-  return dspClaimAt(i, Date.now());
+function dspFlush(i, info) {
+  return dspClaimAt(i, Date.now(), info);
 }
 
 function dspSetStage(i, stage) {
@@ -1130,7 +1424,8 @@ function dspSetCard(i, cardId) {
 function dspClearSlot(i) {
   const slot = dispatch.slots[i];
   if (!slot) return;
-  const got = dspFlush(i);
+  const info = {};
+  const got = dspFlush(i, info);
   slot.stage = null;
   slot.cardId = null;
   slot.collectedAt = 0;
@@ -1139,7 +1434,7 @@ function dspClearSlot(i) {
   saveAll();
   renderAll();
   renderDspPicker();
-  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' : ''));
+  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' + (info.doubled ? ' · 🐔 2배!' : '') : ''));
 }
 
 /* ✨ 자동 배치: 가장 높은 클리어 스테이지부터, 단축률(등급+강화)이 가장 높은 카드부터 */
@@ -1176,6 +1471,7 @@ function dspAutoPlace(isAuto) {
   }
 
   let got = 0;
+  const claimInfo = {};
   for (let i = 0; i < DSP_MAX_SLOTS; i++) {
     const slot = dispatch.slots[i];
     const paired = (i < n && pool[i]) ? pool[i] : null;
@@ -1183,7 +1479,7 @@ function dspAutoPlace(isAuto) {
     const cardId = paired ? paired.item.id : null;
     const same = (slot.stage === stage && slot.cardId === cardId);
     if (!cardId) {
-      got += dspClaimAt(i, now);
+      got += dspClaimAt(i, now, claimInfo);
       slot.stage = null;
       slot.cardId = null;
       slot.collectedAt = 0;
@@ -1199,7 +1495,7 @@ function dspAutoPlace(isAuto) {
   saveAll();
   renderAll();
   toast((isAuto ? '⚡ 파견 자동 교체 · ' : '✨ 파견 최강 배치 · ') + Math.min(n, pool.length) + '슬롯' +
-    (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' : ''));
+    (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : ''));
 }
 
 function dspClock(ms) {
@@ -1330,10 +1626,12 @@ function executePull(count) {
   let bestRank = 1;
   let pityTriggered = false;
 
+  const pityMax = machinePityMax(mk);   /* 🗿 '뽑기 천장 단축' 반영 (판정·표시 동일 헬퍼) */
+  const dupStarChance = artifactDupStarChance();   /* 🗿 '중복 카드 ★2배 확률' */
   for (let i = 0; i < count; i++) {
     state.pity[mk] += 1;
     let force = false;
-    if (state.pity[mk] >= MACHINES[mk].pityMax) {
+    if (state.pity[mk] >= pityMax) {
       force = true;
       state.pity[mk] = 0;
       pityTriggered = true;
@@ -1341,8 +1639,14 @@ function executePull(count) {
     const item = rollFromMachine(mk, force);
     if (item.rank > bestRank) bestRank = item.rank;
     const prev = owned[item.id] || 0;
-    owned[item.id] = prev + 1;
-    drops.push({ item: item, isNew: prev === 0, lv: prev + 1 });
+    let gain = 1;
+    let starDouble = false;
+    if (prev > 0 && dupStarChance > 0 && Math.random() < dupStarChance) {
+      gain = 2;          /* 이미 보유한 중복 카드가 이 확률로 ★+2 */
+      starDouble = true;
+    }
+    owned[item.id] = prev + gain;
+    drops.push({ item: item, isNew: prev === 0, lv: prev + gain, starDouble: starDouble });
   }
 
   saveAll();
@@ -1355,9 +1659,10 @@ function executePull(count) {
 /* ---------- ⚔️ 스탯 강화 뽑기 ---------- */
 function statCost(count, startN) {
   const n0 = (typeof startN === 'number') ? startN : (state.statPulls || 0);
+  const disc = artifactStatCostMult();   /* 🗿 '스탯 강화 비용 할인' — 표시·차감이 같은 함수를 쓴다 */
   let total = 0;
   for (let i = 0; i < count; i++) {
-    total += Math.round(statUnitCost(n0 + i));
+    total += Math.max(1, Math.round(statUnitCost(n0 + i) * disc));
   }
   return total;
 }
@@ -1850,11 +2155,19 @@ function slotWinFlags(reels) {
   return [s0 === s1 || s0 === s2, s0 === s1 || s1 === s2, s0 === s2 || s1 === s2];
 }
 
-/* 정산: 배당금·치킨 지급 + 누적 통계 저장 */
+/* 정산: 배당금·치킨 지급 + 누적 통계 저장
+   🗿 '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다. */
 function slotSettle(reels, bet) {
   const r = slotOutcome(reels, bet);
   state.gems += r.win;
   if (r.chicken > 0) state.chicken += r.chicken;
+  const freeChance = artifactSlotFreeChance();
+  const free = freeChance > 0 && Math.random() < freeChance;
+  const refund = free ? r.bet : 0;
+  if (refund > 0) state.gems += refund;
+  r.free = free;
+  r.refund = refund;
+  r.net = r.win + refund - r.bet;
   slotGame.spins += 1;
   if (r.win > 0) slotGame.wins += 1;
   if (r.kind === 'jackpot') slotGame.jackpots += 1;
@@ -2019,7 +2332,30 @@ function achValue(a) {
   if (a.metric === 'boostLv') return state.boostLv || 0;
   if (a.metric === 'totalStars') return achTotalStars();
   if (a.metric === 'gps') return calcEconomy().gps;
+  if (a.metric === 'artifactPulls') return artifact.pulls || 0;
+  if (a.metric === 'artifactBestTier') return artifact.bestTier || 0;
   return 0;
+}
+
+/* 🗿 숨겨진 업적 — 아티팩트 해금 전에는 목록·달성 합계·수령 보상 어디에도 나타나지 않는다.
+   (해금 조건은 artifactUnlocked() — 모든 유물 전설 Lv.10 또는 이미 아티팩트를 뽑은 상태) */
+function achHiddenNow(a) {
+  return !!(a && a.hidden) && !artifactUnlocked();
+}
+
+function achVisibleSteps(group) {
+  return (ACH_CHAIN_STEPS[group] || []).filter(function (a) { return !achHiddenNow(a); });
+}
+
+function achVisibleChainOrder() {
+  return ACH_CHAIN_ORDER.filter(function (g) { return achVisibleSteps(g).length > 0; });
+}
+
+/* 화면·통계에 보이는 업적 총 개수 (숨긴 업적 제외) */
+function achTotalSteps() {
+  let n = 0;
+  for (const g of ACH_CHAIN_ORDER) n += achVisibleSteps(g).length;
+  return n;
 }
 
 function isAchClaimed(id) {
@@ -2027,6 +2363,7 @@ function isAchClaimed(id) {
 }
 
 function achReady(a) {
+  if (achHiddenNow(a)) return false;
   return !isAchClaimed(a.id) && achValue(a) >= a.target;
 }
 
@@ -2045,6 +2382,7 @@ function achReadyList() {
 function achChainOpen(group) {
   const steps = ACH_CHAIN_STEPS[group] || [];
   for (const a of steps) {
+    if (achHiddenNow(a)) continue;
     if (!isAchClaimed(a.id)) return a;
   }
   return null;
@@ -2069,6 +2407,7 @@ function achRewardText(a) {
 function claimAch(id) {
   const a = ACH_BY_ID[id];
   if (!a) return false;
+  if (achHiddenNow(a)) return false;
   if (isAchClaimed(a.id)) { toast('이미 수령한 업적이에요'); return false; }
   if (achValue(a) < a.target) { toast('아직 조건을 채우지 못했어요'); return false; }
 

@@ -821,6 +821,35 @@ const STAT_GRADES = [
   { key: 'legend',   name: '전설 강화', rate: 1,  pct: 8, color: '#fb7185' }
 ];
 
+/* ============ 🗿 아티팩트 — 유물 30종 전설 Lv.10 달성 후 해금 (2026-12-21) ============
+   기존 저장 키와 완전히 분리된 ng_artifact_v1 에만 저장한다 (환생해도 초기화하지 않는다).
+   해금 전에는 화면 어디에도 존재를 드러내지 않는다.
+   · 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착 (1슬롯)
+   · 5단계 등급 확률 30 / 30 / 25 / 11 / 4% — 각 등급 구간 [min, max] 안에서 효과 범위 [min, max] 의 일부가 정해진다 */
+const ARTIFACT_KEY = 'ng_artifact_v1';
+const ARTIFACT_BASE_COST = 100000;
+const ARTIFACT_PITY_MIN = 10;          /* 천장 단축 하한 — 천장은 아무리 줄어도 10회 밑으로 내려가지 않는다 */
+const ARTIFACT_TIERS = [
+  { tier: 1, name: '최하급', rate: 30, min: 0.00, max: 0.20 },
+  { tier: 2, name: '하급',   rate: 30, min: 0.20, max: 0.40 },
+  { tier: 3, name: '중급',   rate: 25, min: 0.40, max: 0.60 },
+  { tier: 4, name: '상급',   rate: 11, min: 0.60, max: 0.80 },
+  { tier: 5, name: '최상급', rate: 4,  min: 0.80, max: 1.00 }
+];
+const ARTIFACT_TIER_MAX = ARTIFACT_TIERS.length;
+
+/* 유일 효과 6종 — 기존 유물·환생 상점·강화·업적과 겹치지 않는 효과만 */
+const ARTIFACT_EFFECTS = [
+  { id: 'prestige_coin', icon: '💫', name: '환생 코인 추가',       min: 10, max: 100, kind: 'pct' },
+  { id: 'pity_cut',      icon: '🎯', name: '뽑기 천장 단축',       min: 2,  max: 20,  kind: 'int' },
+  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  min: 5,  max: 35,  kind: 'pct' },
+  { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   min: 5,  max: 50,  kind: 'pct' },
+  { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  min: 5,  max: 35,  kind: 'pct' },
+  { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   min: 5,  max: 35,  kind: 'pct' }
+];
+const ARTIFACT_BY_ID = {};
+for (const e of ARTIFACT_EFFECTS) ARTIFACT_BY_ID[e.id] = e;
+
 /* ================= 강화 비용 · 각성 · 도감 상수 ================= */
 
 const RELIC_MAX_SLOTS = 3;
@@ -857,7 +886,7 @@ const CODEX_RANK_STEP = {
   10: { kind: 0.220,  star: 0.0880 }    // 챌린저   종류 +22%   / ★ +8.8%
 };
 
-/* ================= 🏆 업적 — 계열 · 145종 ================= */
+/* ================= 🏆 업적 — 계열 · 표시 145종 + 숨겨진 아티팩트 4종 ================= */
 
 /* 계열(chain)별 단계 업적: 한 계열은 카드 1장으로만 보이고,
    앞 단계를 수령하면 다음 단계가 열린다. id 는 기존 저장값(ng_ach_v5)과 100% 호환되도록 그대로 유지. */
@@ -880,7 +909,8 @@ const ACH_CHAINS = {
   relic_max_lv: { icon: '🏵️', name: '최고 유물' },
   boost_lv:     { icon: '🍗', name: '치킨 채굴' },
   total_stars:  { icon: '✨', name: '별의 총합' },
-  gps:          { icon: '🍔', name: '채굴 속도' }
+  gps:          { icon: '🍔', name: '채굴 속도' },
+  artifact:     { icon: '🗿', name: '아티팩트' }   /* 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계에서 제외 */
 };
 
 /* 보상은 전부 '영구 배율' — miningPct(🍔 채굴 %p) / statPct(⚔️ 전투 HP·ATK %p).
@@ -1068,7 +1098,13 @@ const ACHIEVEMENTS = [
   { id: 'gps_5000000',   group: 'gps', title: '채굴 성단', cond: '초당 🍔 5,000,000',   metric: 'gps', target: 5000000,   miningPct: 6.5 },
   { id: 'gps_25000000',  group: 'gps', title: '채굴 은하', cond: '초당 🍔 25,000,000',  metric: 'gps', target: 25000000,  miningPct: 7.5 },
   { id: 'gps_100000000', group: 'gps', title: '채굴 우주', cond: '초당 🍔 100,000,000', metric: 'gps', target: 100000000, miningPct: 8.5 },
-  { id: 'gps_500000000', group: 'gps', title: '채굴 차원', cond: '초당 🍔 500,000,000', metric: 'gps', target: 500000000, miningPct: 9.5, statPct: 1 }
+  { id: 'gps_500000000', group: 'gps', title: '채굴 차원', cond: '초당 🍔 500,000,000', metric: 'gps', target: 500000000, miningPct: 9.5, statPct: 1 },
+
+  /* ===== 🗿 아티팩트 (4단계 · 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계·보상 계산에 나타나지 않음) ===== */
+  { id: 'art_pull_1',   group: 'artifact', title: '고대의 문',     cond: '아티팩트 1회 뽑기',     metric: 'artifactPulls',    target: 1, miningPct: 0.5, statPct: 0.5, hidden: true },
+  { id: 'art_pull_5',   group: 'artifact', title: '끝없는 탐구',   cond: '아티팩트 5회 뽑기',     metric: 'artifactPulls',    target: 5, miningPct: 1, statPct: 1, hidden: true },
+  { id: 'art_pull_10',  group: 'artifact', title: '장인의 집념',   cond: '아티팩트 10회 뽑기',    metric: 'artifactPulls',    target: 10, miningPct: 1.5, statPct: 1.5, hidden: true },
+  { id: 'art_top_tier', group: 'artifact', title: '신화의 한 조각', cond: '최상급 아티팩트 획득', metric: 'artifactBestTier', target: 5, miningPct: 2, statPct: 2, hidden: true }
 ];
 
 const ACH_BY_ID = {};
@@ -1091,7 +1127,7 @@ for (const g of ACH_CHAIN_ORDER) {
     steps[i].steps = steps.length;
   }
 }
-const ACH_TOTAL_STEPS = ACHIEVEMENTS.length;
+/* 화면·통계에 보이는 업적 총 개수는 숨김 업적을 제외한 achTotalSteps() (engine.js) 를 쓴다. */
 
 /* ================= 🎵 BGM 목록 — 12곡 ================= */
 

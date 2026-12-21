@@ -87,6 +87,7 @@ let relicDetailOpen = Object.create(null); /* 펼친 유물 id → true (저장 
 let isPulling = false;
 let isStatPulling = false;
 let lastRelicPulls = null;
+let lastArtifactPull = null;       /* 🗿 마지막 아티팩트 뽑기 결과 (engine.executeArtifactPull 이 채운다) */
 let lastShopResultsHtml = null;
 let lastGachaResultsHtml = null;
 let battle = null;
@@ -395,6 +396,7 @@ function renderStatSummary() {
   const rcs = relicCodexStats();
   const amp = achMiningPct();
   const asp = achStatPct();
+  const artifactSection = artifactUnlocked() ? artifactSpecSectionHtml() : '';   /* 해금 전에는 섹션 자체가 없음 */
   const curDeck = deckItems();
   const eqRelics = equippedRelicIds()
     .map(function (rid) { return RELIC_BY_ID[rid]; })
@@ -440,7 +442,8 @@ function renderStatSummary() {
     '<div class="spec-section">' +
       '<div class="spec-sec-head"><span>🛒 환생 상점 특성</span><span class="spec-badge">💫 ' + fmtChicken(shopCoins) + ' · 총 ' + shopTotal + 'Lv</span></div>' +
       shopRowsHtml +
-    '</div>';
+    '</div>' +
+    artifactSection;
 }
 
 /* ================= 🪟 모달 · 공통 헬퍼 ================= */
@@ -613,7 +616,7 @@ function renderShopRelic() {
 
   const p1 = document.getElementById('shopRelicPull1Btn');
   const p5 = document.getElementById('shopRelicPull5Btn');
-  const shopEmpty = relicPullPool().length === 0;
+  const shopEmpty = relicPullPool().length === 0 || artifactUnlocked();
   if (p1) p1.disabled = shopEmpty || state.chicken < relicPullNeed(1);
   if (p5) p5.disabled = shopEmpty || state.chicken < relicPullNeed(5);
   const shopNote = document.getElementById('shopRelicNote');
@@ -652,8 +655,9 @@ function renderGachaRelic() {
   const g1 = document.getElementById('gachaRelicPull1Btn');
   const g5 = document.getElementById('gachaRelicPull5Btn');
   const gachaEmpty = relicPullPool().length === 0;
-  if (g1) g1.disabled = running || gachaEmpty || state.chicken < relicPullNeed(1);
-  if (g5) g5.disabled = running || gachaEmpty || state.chicken < relicPullNeed(5);
+  const artOpen = artifactUnlocked();   /* 모든 유물 전설 Lv.10 → 유물 뽑기 버튼 비활성화, 아티팩트 뽑기로 전환 */
+  if (g1) g1.disabled = running || gachaEmpty || artOpen || state.chicken < relicPullNeed(1);
+  if (g5) g5.disabled = running || gachaEmpty || artOpen || state.chicken < relicPullNeed(5);
   const gNote = document.getElementById('gachaRelicNote');
   if (gNote) gNote.textContent = relicPoolNoteLine();
 
@@ -665,6 +669,262 @@ function renderGachaRelic() {
       lastGachaResultsHtml = ghtml;
     }
   }
+}
+
+/* ================= 🗿 아티팩트 화면 — 해금 후에만 보이고 동작한다 =================
+   · 해금 전: 상단 아이콘·뽑기 패널·도움말·상세 모달·내 스펙 항목이 전부 없다 (빈 자리도 남기지 않음).
+   · 해금 후: 상단 고정 바에는 아이콘 하나만(수치·글자 없음), 상세 효과는 아이콘을 눌렀을 때
+     또는 내 스펙 내역에서만 보여 준다.
+   · 뽑기는 🎰 뽑기 탭에서만 가능 (상점 탭·다른 탭에는 뽑기 버튼을 두지 않는다). */
+
+/* 상단 고정 바 미니멀 아이콘 — 해금 후에만 보인다 (숨길 때는 자리도 차지하지 않음) */
+function updateArtifactTopIcon() {
+  const btn = document.getElementById('artifactPill');
+  if (!btn) return;
+  const on = artifactUnlocked();
+  btn.hidden = !on;
+  btn.classList.toggle('hidden', !on);
+  btn.setAttribute('aria-hidden', on ? 'false' : 'true');
+}
+
+/* 아티팩트 뽑기 패널은 해금 후 '전체'·'유물' 서브탭에서만 보인다 */
+function artifactPanelAllowed() {
+  return artifactUnlocked() && (gachaSubTab === 'all' || gachaSubTab === 'relic');
+}
+
+function syncArtifactPanelVisibility() {
+  const panel = document.getElementById('artifactPanel');
+  const div = document.getElementById('artifactTopDivider');
+  const show = artifactPanelAllowed();
+  if (panel) {
+    panel.classList.toggle('hidden', !show);
+    panel.hidden = !show;
+  }
+  if (div) div.classList.toggle('hidden', !show);
+}
+
+/* 장착 중인 아티팩트 한 줄 요약 — 뽑기 패널과 상세 모달이 같은 문구를 쓴다 */
+function artifactEqLine() {
+  const cur = artifact.current;
+  if (!cur) {
+    return {
+      on: false,
+      html: '<span class="sre-ico">🗿</span>' +
+        '<span class="sre-name">아직 뽑은 아티팩트가 없어요</span>' +
+        '<span class="sre-tag">뽑기 대기</span>'
+    };
+  }
+  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+  return {
+    on: true,
+    html: '<span class="sre-ico">' + eff.icon + '</span>' +
+      '<span class="sre-name">' + eff.name + '</span>' +
+      artifactTierBadge(cur.tier) +
+      '<span class="sre-lv">' + artifactValText(cur.id, cur.val) + '</span>'
+  };
+}
+
+/* 도움말 본문 — 상세 모달의 ? 와 뽑기 패널의 ? 가 같은 내용을 공유한다 */
+function artifactHelpHtml() {
+  const tiers = ARTIFACT_TIERS.map(function (t) {
+    return '<span class="ah-tier">' + artifactTierBadge(t.tier) + ' ' + t.rate + '%</span>' +
+      '<span class="ah-band">' + Math.round(t.min * 100) + '% ~ ' + Math.round(t.max * 100) + '%</span>';
+  }).join('');
+  const lines = {
+    prestige_coin: '환생 1회마다 기본 💫1에 +X%를 적립해요 (100%가 차면 +1개 지급)',
+    pity_cut: '카드 뽑기 천장이 그만큼 줄어요 (하한 10회)',
+    dup_star: '이미 보유한 중복 카드가 나올 때 ★+2',
+    dsp_double: '파견 수령 시 그 확률로 치킨 2배',
+    stat_disc: '스탯 강화 비용이 그만큼 싸져요 (표시·차감 동일)',
+    slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급'
+  };
+  const effs = ARTIFACT_EFFECTS.map(function (e) {
+    const range = (e.kind === 'int')
+      ? ('-' + e.min + ' ~ -' + e.max + '회')
+      : ('+' + artifactPctText(e.min) + '% ~ +' + artifactPctText(e.max) + '%');
+    return '<div class="ah-eff"><b>' + e.icon + ' ' + e.name + '</b> <span>' + range + '</span>' +
+      '<div class="ah-eff-d">' + (lines[e.id] || '') + '</div></div>';
+  }).join('');
+  return '<div class="ah-sec"><b>🗿 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 1개만 장착되고 환생해도 유지돼요.</div>' +
+    '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 뽑는 즉시 자동 장착돼요. 다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요.</div>' +
+    '<div class="ah-sec"><b>🔒 효과 종류 고정</b><br>한 번 이상 뽑은 뒤에 켤 수 있어요. 켜면 지금 효과 종류만 다시 뽑고, 비용은 ×2 → ×3 → ×4 … 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
+    '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무석위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
+    '<div class="ah-sec"><b>유일 효과 6종 (전체 범위)</b>' + effs + '</div>';
+}
+
+/* 뽑기 탭 아티팩트 패널 갱신 */
+function renderArtifactPanel() {
+  syncArtifactPanelVisibility();
+  if (!artifactUnlocked()) return;
+
+  const cnt = document.getElementById('artifactPullCount');
+  if (cnt) cnt.textContent = '뽑기 ' + (artifact.pulls || 0) + '회';
+
+  const curEl = document.getElementById('artifactPanelCurrent');
+  if (curEl) {
+    const parts = artifactEqLine();
+    curEl.className = 'shop-relic-eq artifact-eq' + (parts.on ? ' on' : '');
+    if (curEl.innerHTML !== parts.html) curEl.innerHTML = parts.html;
+  }
+
+  const cost = artifactCost();
+  const costEl = document.getElementById('artifactCostText');
+  if (costEl) {
+    const txt = '🍗 ' + fmtChicken(cost);
+    if (costEl.textContent !== txt) costEl.textContent = txt;
+  }
+  const btn = document.getElementById('artifactPullBtn');
+  if (btn) btn.disabled = !!(battle && battle.running) || state.chicken < cost;
+
+  const lockBtn = document.getElementById('artifactPanelLockBtn');
+  const lockState = document.getElementById('artifactPanelLockState');
+  const lockOn = !!artifact.locked;
+  const canLock = (artifact.pulls || 0) > 0;
+  if (lockBtn) {
+    lockBtn.classList.toggle('on', lockOn);
+    lockBtn.disabled = !canLock;
+    lockBtn.title = canLock ? '효과 종류 고정' : '아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요';
+  }
+  if (lockState) lockState.textContent = lockOn ? ('ON ×' + artifactLockMult()) : 'OFF';
+
+  const note = document.getElementById('artifactNote');
+  if (note) {
+    const txt = lockOn
+      ? '🔒 종류 고정 ON · 같은 효과만 다시 뽑아요 (뽑을 때마다 비용 ×1 증가)'
+      : (artifact.current ? '다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요');
+    if (note.textContent !== txt) note.textContent = txt;
+  }
+
+  const help = document.getElementById('artifactPanelHelpBox');
+  if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
+}
+
+function toggleArtifactPanelHelp() {
+  const box = document.getElementById('artifactPanelHelpBox');
+  const btn = document.getElementById('artifactPanelHelpBtn');
+  if (!box || !artifactUnlocked()) return;
+  const open = box.hidden;
+  box.hidden = !open;
+  if (btn) {
+    btn.classList.toggle('on', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+}
+
+/* 상세 모달 본문 — 현재 장착(또는 미보유 안내) · 고정 토글 — 뽑기 버튼은 넣지 않는다 */
+function renderArtifactModal() {
+  const body = document.getElementById('artifactDetailBody');
+  if (!body) return;
+  if (!artifactUnlocked()) { body.innerHTML = ''; return; }
+  const cur = artifact.current;
+  let curHtml = '';
+  if (cur) {
+    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+    curHtml = '<div class="am-cur on">' +
+      '<div class="am-cur-label">현재 장착 중</div>' +
+      '<div class="am-cur-top"><span class="am-ico">' + eff.icon + '</span>' +
+        '<span class="am-name">' + eff.name + '</span>' + artifactTierBadge(cur.tier) +
+        '<span class="am-val">' + artifactValText(cur.id, cur.val) + '</span></div>' +
+      '<div class="am-eff">' + artifactEffectText(cur.id, cur.val) + '</div>' +
+    '</div>';
+  } else {
+    curHtml = '<div class="am-cur"><div class="am-empty">아직 뽑은 아티팩트가 없어요.<br>🎰 뽑기 탭에서 뽑으면 바로 장착돼요.</div></div>';
+  }
+  const lockOn = !!artifact.locked;
+  const canLock = (artifact.pulls || 0) > 0;
+  const lockLabel = lockOn
+    ? ('🔒 효과 종류 고정 ON · ×' + artifactLockMult() + ' (다음 🍗' + fmtChicken(artifactCost()) + ')')
+    : '🔒 효과 종류 고정 OFF';
+  body.innerHTML = curHtml +
+    '<div class="am-meta">총 뽑기 <b>' + (artifact.pulls || 0) + '회</b> · 최고 등급 ' +
+      (artifact.bestTier > 0 ? artifactTierBadge(artifact.bestTier) : '<span class="am-none">—</span>') + '</div>' +
+    '<button class="am-lock-btn' + (lockOn ? ' on' : '') + '" id="artifactLockBtn" type="button"' + (canLock ? '' : ' disabled') + '>' + lockLabel + '</button>' +
+    '<div class="am-lock-hint">' + (canLock
+      ? '고정하면 같은 종류만 다시 뽑아요. 비용은 ×2 → ×3 → ×4 … 로 오르고, 고정을 끄면 🍗100,000으로 돌아가요.'
+      : '아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요.') + '</div>';
+  const help = document.getElementById('artifactHelpBox');
+  if (help) help.innerHTML = artifactHelpHtml();
+}
+
+function openArtifactDetail() {
+  if (!artifactUnlocked()) return;
+  renderArtifactModal();
+  const help = document.getElementById('artifactHelpBox');
+  const helpBtn = document.getElementById('artifactHelpBtn');
+  if (help) help.hidden = true;
+  if (helpBtn) { helpBtn.classList.remove('on'); helpBtn.setAttribute('aria-expanded', 'false'); }
+  openModal('artifactModal');
+}
+
+/* 뽑기 버튼 — 이미 보유 중이면 경고 확인창을 먼저 띄우고, 첫 뽑기는 바로 실행 */
+function onArtifactPullClick() {
+  if (!artifactUnlocked()) return;
+  if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return; }
+  if (artifact.current) {
+    renderArtifactConfirm();
+    openModal('artifactConfirmModal');
+    return;
+  }
+  executeArtifactPull();
+}
+
+/* 재뽑기 경고 확인창 — 현재 효과·차감될 치킨·고정 여부를 명확히 */
+function renderArtifactConfirm() {
+  const body = document.getElementById('artifactConfirmBody');
+  if (!body) return;
+  const cur = artifact.current;
+  if (!cur) { body.innerHTML = ''; return; }
+  const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+  const cost = artifactCost();
+  const lockOn = !!artifact.locked;
+  body.innerHTML =
+    '<div class="ac-cur">' +
+      '<div class="ac-cur-label">현재 장착 중</div>' +
+      '<div class="am-cur-top"><span class="am-ico">' + eff.icon + '</span>' +
+        '<span class="am-name">' + eff.name + '</span>' + artifactTierBadge(cur.tier) +
+        '<span class="am-val">' + artifactValText(cur.id, cur.val) + '</span></div>' +
+      '<div class="am-eff">' + artifactEffectText(cur.id, cur.val) + '</div>' +
+    '</div>' +
+    '<div class="ac-warn">⚠️ 새로 뽑으면 기존 효과는 사라지며 복구할 수 없어요.</div>' +
+    '<div class="ac-row"><span>차감될 치킨</span><b>🍗 ' + fmtChicken(cost) + '</b></div>' +
+    '<div class="ac-row"><span>🔒 종류 고정</span><b>' + (lockOn
+      ? ('ON · ×' + artifactLockMult() + ' (' + eff.icon + ' ' + eff.name + '만 다시 뽑아요)')
+      : 'OFF · 아무 효과나 나와요') + '</b></div>' +
+    (lockOn ? '<div class="ac-sub">뽑은 뒤 다음 비용은 🍗' + fmtChicken(ARTIFACT_BASE_COST * (artifactLockMult() + 1)) + ' (×' + (artifactLockMult() + 1) + ') 이 돼요.</div>' : '');
+  const execBtn = document.getElementById('artifactConfirmExecBtn');
+  if (execBtn) {
+    execBtn.textContent = '재뽑기 (🍗' + fmtChicken(cost) + ')';
+    execBtn.disabled = state.chicken < cost;
+  }
+}
+
+/* 해금 순간 1회 자동 팝업 — renderAll() 끝에서 매번 안전 체크한다 */
+function checkArtifactUnlockPopup() {
+  if (!artifactUnlocked() || artifact.seenUnlock) return false;
+  artifact.seenUnlock = true;
+  saveArtifact();
+  renderArtifactPanel();
+  openModal('artifactUnlockModal');
+  return true;
+}
+
+/* 내 스펙 내역 — 해금 후에만 아티팩트 섹션을 추가한다 */
+function artifactSpecSectionHtml() {
+  if (!artifactUnlocked()) return '';
+  const cur = artifact.current;
+  let rows = '';
+  if (cur) {
+    const eff = ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' };
+    rows += '<div class="spec-row"><span>' + eff.icon + ' ' + eff.name + ' ' + artifactTierBadge(cur.tier) + '</span><b>' + artifactValText(cur.id, cur.val) + '</b></div>' +
+      '<div class="spec-art-eff">' + artifactEffectText(cur.id, cur.val) + '</div>';
+  } else {
+    rows += '<div class="spec-row"><span>장착 중인 아티팩트 없음</span><b>—</b></div>';
+  }
+  rows += '<div class="spec-row"><span>총 뽑기 · 최고 등급</span><b>' + (artifact.pulls || 0) + '회 · ' +
+    (artifact.bestTier > 0 ? artifactTierBadge(artifact.bestTier) : '—') + '</b></div>';
+  return '<div class="spec-section artifact-spec-sec">' +
+    '<div class="spec-sec-head"><span>🗿 아티팩트</span><span class="spec-badge">' +
+      (cur ? artifactValText(cur.id, cur.val) : '미보유') + '</span></div>' + rows + '</div>';
 }
 
 /* ================= 🏺 유물 목록 (2026-12-15 개편) =================
@@ -1043,7 +1303,7 @@ function renderResults(drops) {
       '<span class="tier-badge bg-' + d.item.rank + '">' + TIER_NAMES[d.item.rank] + '</span>' +
       '<div class="card-emoji">' + d.item.icon + '</div>' +
       '<div class="card-name">' + d.item.name + '</div>' +
-      '<div class="card-sub">' + (d.isNew ? '+' + fmt(d.item.gps) + '/s' : '★' + d.lv + ' 강화!') + '</div>';
+      '<div class="card-sub">' + (d.isNew ? '+' + fmt(d.item.gps) + '/s' : '★' + d.lv + ' 강화!' + (d.starDouble ? ' 🎲★2배' : '')) + '</div>';
     grid.appendChild(card);
   };
   if (many) {
@@ -1138,6 +1398,7 @@ function syncGachaSub() {
       d.classList.toggle('hidden', !all);
     });
   }
+  syncArtifactPanelVisibility();   /* 🗿 아티팩트 패널은 해금 후 '전체'·'유물' 서브탭에서만 */
 }
 
 function renderGacha() {
@@ -1157,15 +1418,16 @@ function renderGacha() {
     if (ico) ico.textContent = tabOpen ? MACHINES[k].icon : '🔒';
     const sub = document.getElementById('sub-' + k);
     if (sub) sub.textContent = tabOpen
-      ? state.pulls[k] + '회 · P' + state.pity[k] + '/' + MACHINES[k].pityMax
+      ? state.pulls[k] + '회 · P' + Math.min(state.pity[k], machinePityMax(k)) + '/' + machinePityMax(k)
       : 'STAGE ' + machineUnlockStage(k);
   }
 
   document.getElementById('pityLabel').textContent = '🎯 ' + m.pityName + ' 천장';
-  document.getElementById('pityText').textContent = state.pity[state.machine] + ' / ' + m.pityMax;
-  document.getElementById('pityBar').style.width = Math.min(100, (state.pity[state.machine] / m.pityMax) * 100) + '%';
+  const pityCap = machinePityMax(state.machine);   /* 🗿 '뽑기 천장 단축' 반영 */
+  document.getElementById('pityText').textContent = Math.min(state.pity[state.machine], pityCap) + ' / ' + pityCap;
+  document.getElementById('pityBar').style.width = Math.min(100, (state.pity[state.machine] / pityCap) * 100) + '%';
   document.getElementById('machineNote').textContent =
-    m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + m.pityMax + '회 ' + m.pityName +
+    m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + pityCap + '회 ' + m.pityName +
     ' · 뽑을수록 +2.5% (50회부터 +1.2%)' +
     (unlocked ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
   document.getElementById('machineIcon').textContent = unlocked ? m.icon : '🔒';
@@ -1211,6 +1473,7 @@ function renderGacha() {
   renderStat();
   renderSlot();
   renderGachaRelic();
+  renderArtifactPanel();
 }
 
 function updatePullButtons() {
@@ -1227,6 +1490,7 @@ function updatePullButtons() {
 function renderTop() {
   updateBoostUI();
   updatePrestigeUI();
+  updateArtifactTopIcon();
   const econ = calcEconomy();
   document.getElementById('gemText').textContent = fmt(state.gems);
   document.getElementById('gpsText').textContent = '+' + fmt(econ.gps) + ' /초';
@@ -1556,6 +1820,7 @@ function renderPrestigeModal() {
     '<li>🏆 업적 수령 기록 (영구 배율)</li>' +
     '<li>💫 환생 누적 배율</li>' +
     '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtChicken(syncPShopCoins()) + '</b></li>' +
+    (artifactUnlocked() ? '<li>🗿 아티팩트 (효과 유지)</li>' : '') +
   '</ul></div>';
 
   if (!unlocked) {
@@ -1572,11 +1837,15 @@ function openPrestigeConfirmModal() {
   if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
+  const cg = prestigeCoinNextGain();   /* 🗿 '환생 코인 추가' 보너스 포함 미리보기 */
+  const pcEff = artifactActiveEffect('prestige_coin');
+  const coinTxt = '💫 코인 +' + cg.total +
+    (pcEff ? (cg.bonus ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🗿 보너스 1)</span>' : ' <span style="opacity:.8;font-weight:600;">(🗿 보너스 적립 중)</span>') : '');
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     body.innerHTML =
       '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 대결 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
-      '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · 💫 코인 +1</div>';
+      '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · ' + coinTxt + '</div>';
   }
   openModal('prestigeConfirmModal');
 }
@@ -1615,10 +1884,12 @@ function executePrestige() {
   lastRelicPulls = null;
   lastShopResultsHtml = null;
 
-  /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 */
+  /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 · 🗿 아티팩트(ng_artifact_v1 은 건드리지 않는다) */
   savePrestige();
-  syncPShopCoins();   /* 💫 환생 코인 +1 — 환생 횟수와 코인을 맞춘다 */
+  const coinsBefore = pshop.coins;
+  syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🗿 아티팩트 '환생 코인 추가' 보너스 적립) — 환생 횟수와 코인을 맞춘다 */
   savePShop();
+  const coinsGained = pshop.coins - coinsBefore;
   saveDispatch();
   saveAll();
 
@@ -1633,7 +1904,7 @@ function executePrestige() {
   spawnParticles(['#c98a5a', '#d8b06a', '#cbb6d4', '#e4e4e7', '#ffffff'], 150);
   playTone(1046, 0.34, 'sine', 0.14);
   toast('💫 환생 ' + prestige.count + '회 · 채굴 +' + prestigePctText(prestige.miningPct) +
-    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +1 (' + fmtChicken(pshop.coins) + ')');
+    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + coinsGained + ' (' + fmtChicken(pshop.coins) + ')');
 
   renderAll();
   renderPrestigeModal();
@@ -1690,7 +1961,11 @@ function renderStat() {
   const bonusEl = document.getElementById('statBonusText');
   if (bonusEl) bonusEl.textContent = '❤ +' + sb.hp + '% · ⚔ +' + sb.atk + '%';
   const subEl = document.getElementById('statSub');
-  if (subEl) subEl.textContent = '덱 전체 카드의 ❤·⚔ 에 영구 적용 · 누적 ' + (state.statPulls || 0) + '회';
+  if (subEl) {
+    const disc = artifactStatCostMult();
+    subEl.textContent = '덱 전체 카드의 ❤·⚔ 에 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
+      (disc < 1 ? ' · 💸 아티팩트 할인 -' + artifactPctText(artifact.current ? artifact.current.val : 0) + '%' : '');
+  }
   const c1 = document.getElementById('statCost1');
   const c5 = document.getElementById('statCost5');
   const c10 = document.getElementById('statCost10');
@@ -1964,12 +2239,14 @@ function slotResultText(last) {
   const icons = last.reels.map(function (id) {
     return SLOT_BY_ID[id] ? SLOT_BY_ID[id].icon : '❓';
   }).join(' ');
+  const freeTag = r.free ? ' · 🆓 무료 스핀 +🍔 ' + fmt(r.refund) : '';
   if (r.kind === 'jackpot') {
     return (r.mult >= 30 ? '👑 잭팟! ' : '✨ 3개 일치! ') + icons +
       ' · ×' + r.mult + ' · +🍔 ' + fmt(r.win) +
-      (r.chicken ? ' · 🍗 +' + fmtChicken(r.chicken) : '');
+      (r.chicken ? ' · 🍗 +' + fmtChicken(r.chicken) : '') + freeTag;
   }
-  if (r.kind === 'pair') return '2개 일치 · ×' + SLOT_PAIR_MULT + ' · +🍔 ' + fmt(r.win);
+  if (r.kind === 'pair') return '2개 일치 · ×' + SLOT_PAIR_MULT + ' · +🍔 ' + fmt(r.win) + freeTag;
+  if (r.free) return '🆓 무료 스핀! · +🍔 ' + fmt(r.refund) + ' 환급';
   return '다음 기회에! · -🍔 ' + fmt(r.bet);
 }
 
@@ -2121,6 +2398,7 @@ function slotFinish() {
 
   const r = slotSettle(p.reels, p.bet);
   slotLast = { reels: p.reels.slice(), r: r };
+  if (r.free && !slotAuto) toast('🆓 무료 스핀! 배팅금 🍔 ' + fmt(r.refund) + ' 환급');
 
   const flags = slotWinFlags(p.reels);
   for (let i = 0; i < 3; i++) {
@@ -2434,7 +2712,8 @@ function renderRelicCodex() {
   if (hint) {
     const txt = '유물은 🍗 치킨 뽑기(1회 ' + relicPullCost() + '🍗 — 보유 유물 누적 레벨이 높을수록 비용이 올라요)로 얻고, ' +
       '중복되면 레벨이 올라 효과가 세져요. Lv.10 에서 ⬆️ 승급하면 일반→고급→희귀→영웅→전설 등급이 오르고, 레벨은 Lv.1 부터 다시 자라지만 효과는 줄지 않고 한 단계 더 올라가요. ' +
-      RELICS.length + '종 중 최대 ' + relicUnlockedSlots() + '종까지 장착할 수 있고, 장착한 효과는 대결에 적용됩니다.';
+      RELICS.length + '종 중 최대 ' + relicUnlockedSlots() + '종까지 장착할 수 있고, 장착한 효과는 대결에 적용됩니다. ' +
+      '전설 Lv.10이 최종 만렙이에요.';
     if (hint.textContent !== txt) hint.textContent = txt;
   }
 
@@ -2597,12 +2876,14 @@ function renderAchievements() {
   const view = document.getElementById('viewAchievements');
   if (!view || view.classList.contains('hidden')) { updateAchBadge(); return; }
 
-  /* 계열당 카드 1장 — 열린 단계(가장 앞선 미수령 단계)만 보여준다 */
+  /* 계열당 카드 1장 — 열린 단계(가장 앞선 미수령 단계)만 보여준다.
+     🗿 숨겨진 아티팩트 업적은 해금 전에는 계열·목록·달성 합계 어디에도 잡히지 않는다. */
+  const chainOrder = achVisibleChainOrder();
   const cards = [];
   let doneCount = 0;
-  for (const g of ACH_CHAIN_ORDER) {
+  for (const g of chainOrder) {
     const meta = ACH_CHAINS[g] || { icon: '🏆', name: '' };
-    const steps = ACH_CHAIN_STEPS[g];
+    const steps = achVisibleSteps(g);
     for (const a of steps) {
       if (isAchClaimed(a.id) || achValue(a) >= a.target) doneCount++;
     }
@@ -2626,10 +2907,10 @@ function renderAchievements() {
   goingCards.sort(function (x, y) { return y.ratio - x.ratio; });
   const ordered = readyCards.concat(goingCards, doneCards);
 
-  const total = ACH_TOTAL_STEPS;
+  const total = achTotalSteps();   /* 숨긴 업적 제외 — 해금 후에는 아티팩트 4단계까지 포함 */
 
   const lbl = view.querySelector('.as-label');
-  if (lbl) lbl.textContent = '🏆 업적 · ' + ACH_CHAIN_ORDER.length + '계열';
+  if (lbl) lbl.textContent = '🏆 업적 · ' + chainOrder.length + '계열';
 
   document.getElementById('achDoneText').textContent = doneCount;
   document.getElementById('achTotalText').textContent = total;
@@ -2671,7 +2952,7 @@ function renderAchievements() {
       const shown = Math.min(c.cur, a.target);
       let chainReady = 0;
       for (const s of c.steps) {
-        if (!isAchClaimed(s.id) && achValue(s) >= s.target) chainReady++;
+        if (!achHiddenNow(s) && !isAchClaimed(s.id) && achValue(s) >= s.target) chainReady++;
       }
       body +=
         '<div class="ac-title">' + a.title + '</div>' +
@@ -3308,6 +3589,7 @@ function closeAutoBuildModal() {
 function renderAll() {
   keepScrollDuring(function () {
     renderTop();
+    updateArtifactTopIcon();
     /* 보이는 탭만 다시 그린다 — 숨은 탭까지 매번 갈아엎으면 강제 리플로우로 렉이 쌓인다 */
     if (appTab === 'battle') renderBattle();
     else if (appTab === 'dispatch') renderDispatch();
@@ -3322,6 +3604,8 @@ function renderAll() {
     updateStatButtons();
     updateSlotButtons();
   });
+  /* 🗿 아티팩트 해금 순간 1회 자동 팝업 — 페이지 로드·모든 렌더에서 안전하게 체크 */
+  checkArtifactUnlockPopup();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -3341,7 +3625,7 @@ function renderRates() {
     list.appendChild(row);
   }
   document.getElementById('ratesNote').textContent =
-    '티어 ' + m.minRank + '~' + m.maxRank + ' · ' + m.pityMax + '회 천장 시 ' + m.pityName +
+    '티어 ' + m.minRank + '~' + m.maxRank + ' · ' + machinePityMax(state.machine) + '회 천장 시 ' + m.pityName +
     ' 확정 · 1회 기본 🍔' + fmt(m.cost1) + ' (뽑을수록 +2.5%, 50회부터 +1.2%)' +
     (isMachineUnlocked(state.machine) ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
 }
@@ -3689,6 +3973,61 @@ function bindEvents() {
   document.getElementById('gachaRelicPull1Btn').addEventListener('click', function () { executeRelicPull(1); });
   document.getElementById('gachaRelicPull5Btn').addEventListener('click', function () { executeRelicPull(5); });
   document.getElementById('gachaRelicBarBtn').addEventListener('click', openRelicModal);
+  /* 🗿 아티팩트 — 해금 후에만 보이는 요소들이지만 이벤트는 미리 걸어 둔다 */
+  const artifactPillBtn = document.getElementById('artifactPill');
+  if (artifactPillBtn) artifactPillBtn.addEventListener('click', openArtifactDetail);
+  const artifactPullBtn = document.getElementById('artifactPullBtn');
+  if (artifactPullBtn) artifactPullBtn.addEventListener('click', onArtifactPullClick);
+  const artifactPanelLockBtn = document.getElementById('artifactPanelLockBtn');
+  if (artifactPanelLockBtn) artifactPanelLockBtn.addEventListener('click', function () {
+    if ((artifact.pulls || 0) <= 0) return;
+    toggleArtifactLock();
+    renderAll();
+  });
+  const artifactPanelHelpBtn = document.getElementById('artifactPanelHelpBtn');
+  if (artifactPanelHelpBtn) artifactPanelHelpBtn.addEventListener('click', toggleArtifactPanelHelp);
+  const artifactDetailBody = document.getElementById('artifactDetailBody');
+  if (artifactDetailBody) artifactDetailBody.addEventListener('click', function (ev) {
+    const b = (ev.target && ev.target.closest) ? ev.target.closest('#artifactLockBtn') : null;
+    if (!b) return;
+    if ((artifact.pulls || 0) <= 0) return;
+    toggleArtifactLock();
+    keepScrollDuring(function () { renderArtifactModal(); renderAll(); });
+  });
+  const artifactHelpBtn = document.getElementById('artifactHelpBtn');
+  if (artifactHelpBtn) artifactHelpBtn.addEventListener('click', function () {
+    const box = document.getElementById('artifactHelpBox');
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    artifactHelpBtn.classList.toggle('on', open);
+    artifactHelpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  const closeArtifactBtn = document.getElementById('closeArtifactBtn');
+  if (closeArtifactBtn) closeArtifactBtn.addEventListener('click', function () { closeModal('artifactModal'); });
+  const artifactGoGachaBtn = document.getElementById('artifactGoGachaBtn');
+  if (artifactGoGachaBtn) artifactGoGachaBtn.addEventListener('click', function () {
+    closeModal('artifactModal');
+    gachaSubTab = 'relic';
+    if (appTab !== 'gacha') switchTab('gacha');
+    else { syncGachaSub(); renderAll(); }
+  });
+  const artifactConfirmCancelBtn = document.getElementById('artifactConfirmCancelBtn');
+  if (artifactConfirmCancelBtn) artifactConfirmCancelBtn.addEventListener('click', function () { closeModal('artifactConfirmModal'); });
+  const artifactConfirmExecBtn = document.getElementById('artifactConfirmExecBtn');
+  if (artifactConfirmExecBtn) artifactConfirmExecBtn.addEventListener('click', function () {
+    closeModal('artifactConfirmModal');
+    executeArtifactPull();
+  });
+  const artifactUnlockCloseBtn = document.getElementById('artifactUnlockCloseBtn');
+  if (artifactUnlockCloseBtn) artifactUnlockCloseBtn.addEventListener('click', function () { closeModal('artifactUnlockModal'); });
+  const artifactUnlockGoBtn = document.getElementById('artifactUnlockGoBtn');
+  if (artifactUnlockGoBtn) artifactUnlockGoBtn.addEventListener('click', function () {
+    closeModal('artifactUnlockModal');
+    gachaSubTab = 'relic';
+    if (appTab !== 'gacha') switchTab('gacha');
+    else { syncGachaSub(); renderAll(); }
+  });
   /* 📉 낮은 등급 우선 — 3곳 체크박스가 모두 같은 설정 하나를 바꾼다 */
   for (const pair of RELIC_LOW_TOGGLES) {
     const box = document.getElementById(pair[0]);
@@ -3997,7 +4336,7 @@ function bindEvents() {
         row('누적 환생 횟수', full(prestige.count || 0) + '회') +
         row('보유 환생 코인', '💫 ' + full(shopCoins) + '개', 'gold') +
         row('환생 상점 투자', psInvText) +
-        row('업적 달성', full(achDone) + ' / ' + full(ACHIEVEMENTS.length) + '개') +
+        row('업적 달성', full(achDone) + ' / ' + full(achTotalSteps()) + '개') +
         '</div>' +
         '<div class="spec-card"><div class="spec-card-title">🎲 슬롯 머신</div>' +
         row('총 스핀', full(slotGame.spins || 0) + '회') +
@@ -4020,7 +4359,7 @@ function bindEvents() {
     document.removeEventListener('pointerdown', unlockAudioOnce);
   }, { passive: true });
 
-  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'prestigeConfirmModal', 'statSummaryModal', 'settingsModal', 'playStatsModal'];
+  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'prestigeConfirmModal', 'statSummaryModal', 'settingsModal', 'playStatsModal', 'artifactModal', 'artifactConfirmModal', 'artifactUnlockModal'];
   for (const id of backdrops) {
     const el = document.getElementById(id);
     el.addEventListener('click', function (ev) {
@@ -4076,6 +4415,7 @@ setInterval(function () {
   updateSlotButtons();
   if (document.getElementById('boostModal').classList.contains('show')) renderBoost();
   updateFightButtonUI();
+  renderArtifactPanel();
 }, 1000);
 
 /* 주기 저장 (마지막 저장 시각 기준 오프라인 정산) */
