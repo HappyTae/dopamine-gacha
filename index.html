@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261222-1" />
+  <meta name="app-version" content="20261222-2" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,7 +26,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222-1" />
+  <link rel="stylesheet" href="styles.css?v=20261222-2" />
   <link rel="stylesheet" href="cloud.css?v=20261221-2" />
 </head>
 <body>
@@ -51,11 +51,11 @@
       <div class="top-multipliers">
         <span class="boost-tags" id="boostTags"></span>
       </div>
-      <!-- 🗿 아티팩트 · 💫 환생 — ⚔️ 카드 전투 줄 아래 별도 줄 -->
+      <!-- 💫 환생 · 🗿 아티팩트 — ⚔️ 카드 전투 줄 아래 별도 줄 -->
       <div class="top-extra-row" id="topExtraRow">
+        <button class="prestige-pill locked" id="prestigePill" title="환생 · 프레스티지">💫<span id="prestigePillText">×1.00</span></button>
         <!-- 🗿 아티팩트 미니멀 아이콘 — 해금 후에만 표시(수치·글자 없이 아이콘만, 숨김 시 자리도 없음) -->
         <button class="artifact-pill hidden" id="artifactPill" type="button" title="아티팩트" aria-label="아티팩트 상세" aria-hidden="true" hidden>🗿</button>
-        <button class="prestige-pill locked" id="prestigePill" title="환생 · 프레스티지">💫<span id="prestigePillText">×1.00</span></button>
       </div>
     </header>
 
@@ -851,7 +851,7 @@
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
   <script src="data.js?v=20261221-3"></script>
   <script src="engine.js?v=20261222-1"></script>
-  <script src="ui.js?v=20261222-1"></script>
+  <script src="ui.js?v=20261222-2"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

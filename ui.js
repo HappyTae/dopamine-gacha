@@ -4002,7 +4002,7 @@ function renderTutorialGuide(mode, focusTab) {
   for (const t of tabs) {
     html += '<div class="tut-step' + (focusTab === t.key ? ' guide-target' : '') + '" data-guide-tab="' + t.key + '">' +
       '<span class="tut-ico">' + t.ico + '</span>' +
-      '<div class="tut-txt"><b>' + t.ico + ' ' + t.name + '</b><span>' + t.text + '</span></div></div>';
+      '<div class="tut-txt"><b>' + t.name + '</b><span>' + t.text + '</span></div></div>';
   }
   html += '<div class="tut-sec-title">📚 쉬운 용어 사전</div><div class="guide-gloss">';
   for (const g of gloss) {

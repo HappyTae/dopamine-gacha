@@ -520,7 +520,7 @@ body.eco-mode *::after {
 /* 2행: 보너스 배지
    1행 = 🍔 채굴 보너스(🍗·🃏)
    2행 = ⚔️ 카드 전투 보너스(❤⚔ 스탯·🏺 유물)
-   그 아래 별도 줄(.top-extra-row)에 🗿 아티팩트 · 💫 환생을 둔다. */
+   그 아래 별도 줄(.top-extra-row)에 💫 환생 · 🗿 아티팩트를 왼쪽부터 둔다. */
 .top-multipliers {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -592,7 +592,7 @@ body.eco-mode *::after {
 .top-extra-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 6px;
   min-width: 0;
   min-height: 24px;
