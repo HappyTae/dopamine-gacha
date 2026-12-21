@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261222-4" />
+  <meta name="app-version" content="20261222-5" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222-4" />
-  <link rel="stylesheet" href="cloud.css?v=20261222-4" />
+  <link rel="stylesheet" href="styles.css?v=20261222-5" />
+  <link rel="stylesheet" href="cloud.css?v=20261222-5" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -327,20 +327,16 @@
       <section class="dsp-banner">
         <div class="dsp-banner-top">
           <div class="dsp-hourly">
-            <span class="hl-label">🗺️ 지금 파견대 기대 수급</span>
-            <span class="hl-val" id="dspHourly">+0 🍗/시간</span>
+            <span class="hl-val" id="dspHourly" title="지금 파견대 시간당 기대 수급">🗺️ +0/h</span>
+            <span class="dsp-tag" id="dspSlotTag" title="가동 중인 슬롯 / 해금된 슬롯">0/0</span>
           </div>
-          <span class="dsp-top-side">
-            <span class="dsp-tag" id="dspSlotTag">가동 0 / 해금 0슬롯</span>
-            <button class="help-btn" id="dspHelpBtn" title="파견 안내">?</button>
-          </span>
+          <div class="dsp-actions">
+            <button class="btn auto-opt-btn" id="autoDspToggleBtn" aria-pressed="false" title="파견 자동 배치">⚡자동</button>
+            <button class="btn btn-1" id="dspClaimAllBtn" title="수령할 파견 치킨 없음">🍗0</button>
+            <button class="help-btn" id="dspHelpBtn" title="파견 안내" aria-label="파견 안내">?</button>
+          </div>
         </div>
-        <div class="dsp-actions">
-          <button class="btn auto-opt-btn" id="autoDspToggleBtn">⚡ 자동 배치 OFF</button>
-          <button class="btn btn-10" id="dspAutoBtn">✨ 최강 배치</button>
-          <button class="btn btn-1" id="dspClaimAllBtn">🍗 모두 수령</button>
-        </div>
-        <div class="dsp-note" id="dspNote">클리어한 스테이지에 카드를 보내면 치킨을 계속 물어옵니다.</div>
+        <div class="dsp-note" id="dspNote">⚡자동을 켜면 즉시 최강 배치되고 그대로 자동 유지돼요 · STAGE 1 클리어 시 다음 슬롯 해금 · 무제한 누적</div>
       </section>
       <div class="dsp-list" id="dspList"></div>
     </main>
@@ -850,8 +846,8 @@
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
   <script src="data.js?v=20261221-3"></script>
-  <script src="engine.js?v=20261222-4"></script>
-  <script src="ui.js?v=20261222-4"></script>
+  <script src="engine.js?v=20261222-5"></script>
+  <script src="ui.js?v=20261222-5"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

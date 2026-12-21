@@ -2134,13 +2134,17 @@ function updateStatButtons() {
 /* ============ 🗺️ 스테이지 파견 ============ */
 let dspEditing = -1;
 
-/* 모두 수령 버튼: 받을 치킨이 없으면 비활성, 있을 때만 합계와 함께 활성 */
+/* 모두 수령 버튼: 받을 치킨이 없으면 비활성(🍗0), 있을 때만 합계(🍗+12)와 함께 활성 */
 function updateClaimAllBtn(now) {
   const btn = document.getElementById('dspClaimAllBtn');
   if (!btn) return;
   const total = dspTotalReady(now);
   btn.disabled = !(total > 0);
-  btn.textContent = total > 0 ? '🍗 모두 수령 +' + fmtChicken(total) : '🍗 모두 수령';
+  const short = fmtChickenShort(total);
+  btn.textContent = total > 0 ? '🍗+' + short : '🍗0';
+  const label = total > 0 ? '파견 치킨 모두 수령 +' + fmtChicken(total) : '수령할 파견 치킨 없음';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
 }
 
 function updateDispatchBadge() {
@@ -2156,8 +2160,10 @@ function renderDispatch() {
   updateClaimAllBtn();
   const autoDspBtn = document.getElementById('autoDspToggleBtn');
   if (autoDspBtn) {
-    autoDspBtn.textContent = state.autoDispatch ? '⚡ 자동 배치 ON' : '⚡ 자동 배치 OFF';
+    /* ⚡자동: 문구는 고정, ON/OFF는 .is-on 색·테두리와 aria-pressed 로 표시 */
     autoDspBtn.classList.toggle('is-on', !!state.autoDispatch);
+    autoDspBtn.setAttribute('aria-pressed', state.autoDispatch ? 'true' : 'false');
+    autoDspBtn.title = state.autoDispatch ? '파견 자동 배치 ON — 누르면 끔' : '파견 자동 배치 OFF — 켜면 즉시 최강 배치';
   }
   const view = document.getElementById('viewDispatch');
   if (!view || view.classList.contains('hidden')) return;
@@ -2170,14 +2176,21 @@ function renderDispatch() {
   }
 
   const hourly = document.getElementById('dspHourly');
-  if (hourly) hourly.textContent = '+' + dspHourText(dspHourly()) + ' 🍗/시간';
+  if (hourly) {
+    const hv = dspHourly();
+    hourly.textContent = '🗺️ +' + (hv >= 1000 ? fmt(hv) : dspHourText(hv)) + '/h';
+  }
   const slotTag = document.getElementById('dspSlotTag');
-  if (slotTag) slotTag.textContent = '가동 ' + filled + ' / 해금 ' + unlocked + '슬롯';
+  if (slotTag) {
+    slotTag.textContent = filled + '/' + unlocked;
+    slotTag.title = '가동 ' + filled + ' / 해금 ' + unlocked + '슬롯';
+    slotTag.setAttribute('aria-label', '가동 ' + filled + ' / 해금 ' + unlocked + '슬롯');
+  }
   const note = document.getElementById('dspNote');
   if (note) {
-    note.textContent = unlocked < DSP_MAX_SLOTS
+    note.textContent = '⚡자동을 켜면 즉시 최강 배치되고 그대로 자동 유지돼요 · ' + (unlocked < DSP_MAX_SLOTS
       ? 'STAGE ' + DSP_UNLOCK[unlocked] + ' 클리어 시 다음 슬롯 해금 · 무제한 누적'
-      : '모든 슬롯 해금 · 미수령분은 상한 없이 무제한 누적';
+      : '모든 슬롯 해금 · 미수령분은 상한 없이 무제한 누적');
   }
 
   const list = document.getElementById('dspList');
@@ -4407,15 +4420,16 @@ function bindEvents() {
     });
   });
 
-  document.getElementById('autoDspToggleBtn').addEventListener('click', function () {
+  const autoDspToggleBtn = document.getElementById('autoDspToggleBtn');
+  if (autoDspToggleBtn) autoDspToggleBtn.addEventListener('click', function () {
     state.autoDispatch = !state.autoDispatch;
     saveAll();
     if (state.autoDispatch && dspUnlocked() >= 1) dspAutoPlace(true);
     renderAll();
     toast(state.autoDispatch ? '⚡ 파견 자동 배치 ON' : '파견 자동 배치 OFF');
   });
-  document.getElementById('dspAutoBtn').addEventListener('click', function () { dspAutoPlace(false); });
-  document.getElementById('dspClaimAllBtn').addEventListener('click', dspClaimAll);
+  const dspClaimAllBtn = document.getElementById('dspClaimAllBtn');
+  if (dspClaimAllBtn) dspClaimAllBtn.addEventListener('click', dspClaimAll);
   document.getElementById('dspHelpBtn').addEventListener('click', function () {
     const note = document.getElementById('dspNote');
     if (!note) return;
