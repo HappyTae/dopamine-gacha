@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261221-13" />
+  <meta name="app-version" content="20261222-1" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,7 +26,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261221-3" />
+  <link rel="stylesheet" href="styles.css?v=20261222-1" />
   <link rel="stylesheet" href="cloud.css?v=20261221-2" />
 </head>
 <body>
@@ -50,6 +50,9 @@
       </div>
       <div class="top-multipliers">
         <span class="boost-tags" id="boostTags"></span>
+      </div>
+      <!-- 🗿 아티팩트 · 💫 환생 — ⚔️ 카드 전투 줄 아래 별도 줄 -->
+      <div class="top-extra-row" id="topExtraRow">
         <!-- 🗿 아티팩트 미니멀 아이콘 — 해금 후에만 표시(수치·글자 없이 아이콘만, 숨김 시 자리도 없음) -->
         <button class="artifact-pill hidden" id="artifactPill" type="button" title="아티팩트" aria-label="아티팩트 상세" aria-hidden="true" hidden>🗿</button>
         <button class="prestige-pill locked" id="prestigePill" title="환생 · 프레스티지">💫<span id="prestigePillText">×1.00</span></button>
@@ -75,7 +78,10 @@
       <section class="machine-panel">
         <div class="card-gacha-head">
           <span class="card-gacha-title">🎴 카드 뽑기</span>
-          <button class="toggle-btn" id="ratesBtn">📊 확률표</button>
+          <span class="card-gacha-head-right">
+            <button class="toggle-btn" id="ratesBtn">📊 확률표</button>
+            <button class="help-btn" id="gachaHelpBtn" type="button" title="가챠 탭 쉬운 안내" aria-label="가챠 탭 쉬운 안내">?</button>
+          </span>
         </div>
 
         <div class="machine-strip" id="machineStrip"></div>
@@ -274,6 +280,7 @@
       <div class="stage-info">
         <div class="si-title" id="stageTitle">STAGE 1</div>
         <div class="si-meta" id="stageMeta"></div>
+        <button class="help-btn stage-help-btn" id="battleHelpBtn" type="button" title="대결 탭 쉬운 안내" aria-label="대결 탭 쉬운 안내">?</button>
       </div>
 
       <!-- 내 덱 조작 바 한 줄 — 카드는 전장(#myFighters)에만 그린다 -->
@@ -306,7 +313,7 @@
       </div>
       <div class="auto-row">
         <button class="btn btn-auto" id="autoBattleBtn">🔁 연속 도전 &amp; 3배속</button>
-        <button class="btn btn-auto btn-retry" id="retryOnLoseBtn">♻️ 패배시 재도전</button>
+        <button class="btn btn-auto btn-retry" id="retryOnLoseBtn">✓ 패배시 재도전</button>
       </div>
       <div class="auto-strip" id="autoStrip">
         <span id="autoStripText">🔁 연속 도전</span>
@@ -378,7 +385,7 @@
     <main id="viewAchievements" class="hidden">
       <section class="ach-summary">
         <div class="as-top">
-          <span class="as-label">🏆 업적 달성</span>
+          <span class="as-label-wrap"><span class="as-label">🏆 업적 달성</span><button class="help-btn" id="achHelpBtn" type="button" title="업적 탭 쉬운 안내" aria-label="업적 탭 쉬운 안내">?</button></span>
           <span class="as-count"><span class="done" id="achDoneText">0</span> / <span id="achTotalText">0</span></span>
         </div>
         <div class="as-track"><div class="as-fill" id="achSummaryBar" style="width:0%"></div></div>
@@ -566,6 +573,19 @@
     </div>
   </div>
 
+  <!-- 🗿 아티팩트 재뽑기 결과 선택창 — 이전 효과와 새 효과를 나란히 비교해 하나를 고른다 -->
+  <div class="modal-backdrop" id="artifactChoiceModal" style="z-index:87;">
+    <div class="modal-box artifact-choice-box">
+      <div class="modal-title">🗿 아티팩트 다시 뽑기 결과</div>
+      <div class="modal-sub">둘 중 어떤 효과를 장착할지 골라 주세요.</div>
+      <div id="artifactChoiceBody" class="artifact-choice-body"></div>
+      <div class="ac-choice-actions">
+        <button class="btn" id="artifactKeepBtn" type="button">이전 거 유지(복구)</button>
+        <button class="btn btn-1" id="artifactTakeBtn" type="button">새 거 등록</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 🗿 아티팩트 해금 순간 1회 자동 안내 팝업 -->
   <div class="modal-backdrop" id="artifactUnlockModal" style="z-index:88;">
     <div class="modal-box artifact-unlock-box">
@@ -573,8 +593,8 @@
       <div class="modal-title">아티팩트 해금!</div>
       <div class="au-text">모든 유물을 <b>전설 Lv.10</b>까지 완성했어요!<br />이제 <b>뽑기 탭</b>에서 🗿 <b>아티팩트</b>를 뽑을 수 있어요.</div>
       <ul class="au-list">
-        <li>뽑는 즉시 자동 장착 · 1개만 보유</li>
-        <li>다시 뽑으면 기존 효과는 사라져요 (복구 불가)</li>
+        <li>처음 뽑으면 바로 자동 장착 · 1개만 보유</li>
+        <li>다시 뽑으면 기존 효과와 새 효과를 비교해서 하나를 골라요</li>
         <li>기본 비용 🍗 100,000 · 환생해도 그대로 유지</li>
         <li>상단 🗿 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
       </ul>
@@ -792,7 +812,7 @@
         </div>
       </div>
       <button class="btn btn-10 settings-act-btn" id="openPlayStatsBtn">📊 내 누적 플레이 통계</button>
-      <button class="btn btn-10 settings-act-btn" id="openTutorialBtn">📖 게임 가이드 다시 보기</button>
+      <button class="btn btn-10 settings-act-btn" id="openTutorialBtn">📖 쉬운 용어 · 탭 안내</button>
       <button class="btn btn-1 settings-act-btn" id="closeSettingsBtn">닫기</button>
       <div id="appVersionLabel" style="text-align:center;font-size:11px;color:var(--muted);margin-top:8px;opacity:0.75;"></div>
     </div>
@@ -800,26 +820,9 @@
 
   <div class="modal-backdrop" id="tutorialModal">
     <div class="modal-box tut-modal">
-      <div class="modal-title">🍔 도파민 가챠 한눈에 보기</div>
-      <div class="modal-sub">처음 시작하셨군요! 핵심 흐름만 10초로 정리했어요.</div>
-      <div class="tut-steps">
-        <div class="tut-step">
-          <span class="tut-ico">🎰</span>
-          <div class="tut-txt"><b>가챠 · 자동 채굴</b><span>🍔로 카드를 뽑으세요. 보유 카드 중 가장 잘 캐는 1장이 덱 편성과 상관없이 자동으로 🍔를 모아 와요.</span></div>
-        </div>
-        <div class="tut-step">
-          <span class="tut-ico">⚔️</span>
-          <div class="tut-txt"><b>대결 · 덱 &amp; 던전</b><span>아래 <b>대결</b> 탭에서 3장 덱을 편성해 스테이지 던전을 깨 보세요. 클리어할수록 새 뽑기기와 채굴 보너스가 열려요.</span></div>
-        </div>
-        <div class="tut-step">
-          <span class="tut-ico">🗺️</span>
-          <div class="tut-txt"><b>파견 · 방치 수익</b><span>클리어한 스테이지에 카드를 보내 두면 접속하지 않아도 추가 🍔를 벌어 와요.</span></div>
-        </div>
-        <div class="tut-step">
-          <span class="tut-ico">📈</span>
-          <div class="tut-txt"><b>도감 · 업적 · 환생</b><span>중복 카드와 유물, 업적 보상으로 영구 배율을 키우고, STAGE 15 이후엔 💫 환생으로 더 크게 성장해요.</span></div>
-        </div>
-      </div>
+      <div class="modal-title" id="tutModalTitle">🍔 도파민 가챠 한눈에 보기</div>
+      <div class="modal-sub" id="tutModalSub">처음 시작하셨군요! 핵심 흐름만 10초로 정리했어요.</div>
+      <div class="tut-steps" id="tutSteps"></div>
       <div class="tut-actions">
         <button type="button" class="btn btn-10" id="tutStartBtn">시작하기</button>
         <button type="button" class="btn tut-skip-btn" id="tutSkipBtn">팁 모두 끄기</button>
@@ -847,8 +850,8 @@
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
   <script src="data.js?v=20261221-3"></script>
-  <script src="engine.js?v=20261221-5"></script>
-  <script src="ui.js?v=20261221-9"></script>
+  <script src="engine.js?v=20261222-1"></script>
+  <script src="ui.js?v=20261222-1"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

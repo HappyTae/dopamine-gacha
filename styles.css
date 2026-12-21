@@ -517,17 +517,18 @@ body.eco-mode *::after {
   color: var(--text);
 }
 
-/* 2행: 보너스 배지를 두 줄로 구분한다.
-   1행 = 🍔 채굴 보너스(🍗·🃏) + 💫 환생 배지(오른쪽 끝)
-   2행 = ⚔️ 카드 전투 보너스(❤⚔ 스탯·🏺 유물) */
+/* 2행: 보너스 배지
+   1행 = 🍔 채굴 보너스(🍗·🃏)
+   2행 = ⚔️ 카드 전투 보너스(❤⚔ 스탯·🏺 유물)
+   그 아래 별도 줄(.top-extra-row)에 🗿 아티팩트 · 💫 환생을 둔다. */
 .top-multipliers {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  column-gap: 6px;
   row-gap: 4px;
   min-width: 0;
 }
+.top-multipliers.empty { display: none; }
 
 .gem-amount {
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -585,12 +586,17 @@ body.eco-mode *::after {
 }
 
 .tag-row.mine { grid-row: 1; grid-column: 1; }
-.tag-row.battle { grid-row: 2; grid-column: 1 / -1; }
-#artifactPill { grid-row: 1; grid-column: 2; justify-self: end; }
-#prestigePill { grid-row: 1; grid-column: 3; justify-self: end; }
-.top-multipliers.solo { grid-template-columns: auto auto; justify-content: start; }
-.top-multipliers.solo #prestigePill { grid-column: 1; justify-self: start; }
-.top-multipliers.solo #artifactPill { grid-column: 2; justify-self: start; }
+.tag-row.battle { grid-row: 2; grid-column: 1; }
+
+/* ⚔️ 카드 전투 줄 아래 별도 줄 — 해금 전 아티팩트는 자리도 차지하지 않는다 */
+.top-extra-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px;
+}
 
 /* 그룹 이름 — 배지보다 낮은 톤의 작은 글자 */
 .boost-group-label {
@@ -1125,6 +1131,12 @@ body.eco-mode *::after {
   gap: 8px;
   width: 100%;
   min-width: 0;
+}
+.card-gacha-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
 }
 
 .card-gacha-title {
@@ -1786,6 +1798,7 @@ main { min-width: 0; }
 }
 
 .stage-info .si-title { font-size: 13px; font-weight: 900; white-space: nowrap; }
+.stage-info .stage-help-btn { margin-left: auto; }
 .stage-info .si-meta {
   font-size: 10px;
   color: var(--text-muted);
@@ -2831,6 +2844,28 @@ main { min-width: 0; }
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 .res-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+/* ✓ 패배 재도전 버튼 — 체크 표시를 동그랗게 담아 직관적으로 */
+.res-retry-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 900;
+}
+.res-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fbbf24;
+  color: #1c1404;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  flex: 0 0 auto;
+}
 
 .detail-grid {
   display: grid;
@@ -4578,8 +4613,8 @@ main { min-width: 0; }
   position: absolute;
   left: 0;
   right: 0;
-  top: -7px;
-  bottom: -7px;
+  top: -5px;
+  bottom: -5px;
 }
 
 .prestige-pill:active { transform: scale(0.94); }
@@ -6119,3 +6154,69 @@ main { min-width: 0; }
   line-height: 1.4;
   padding: 1px 0 4px;
 }
+
+/* 🗿 아티팩트 재뽑기 결과 선택창 — 이전 효과 vs 새 효과 나란히 비교 */
+.artifact-choice-box { text-align: center; }
+.artifact-choice-body { display: flex; flex-direction: column; gap: 8px; }
+.ac-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.ac-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 9px 10px;
+}
+.ac-card.old { border-color: rgba(161, 161, 170, 0.45); }
+.ac-card.new { border-color: rgba(251, 191, 36, 0.65); background: rgba(251, 191, 36, 0.08); }
+.ac-card-label { font-size: 9.5px; font-weight: 800; color: var(--text-muted); letter-spacing: 0.01em; }
+.ac-card.new .ac-card-label { color: #fcd34d; }
+.ac-card-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ac-card-top .am-ico { font-size: 16px; }
+.ac-card-top .am-name { font-size: 11.5px; font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+.ac-card-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.ac-card-meta .am-val { margin-left: 0; font-size: 12px; }
+.ac-card-eff { font-size: 10.5px; line-height: 1.4; color: var(--text-sub); overflow-wrap: anywhere; }
+.ac-cost-note {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.ac-choice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.ac-choice-actions .btn { padding: 11px 6px; font-size: 12.5px; font-weight: 900; line-height: 1.25; white-space: normal; }
+
+/* 📖 쉬운 용어 사전 · 탭 안내 (튜토리얼 모달 공용) */
+.tut-sec-title {
+  margin: 12px 2px 6px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fcd34d;
+  letter-spacing: -0.01em;
+}
+.tut-step .tut-txt b { font-size: 12.5px; }
+.guide-gloss { display: flex; flex-direction: column; gap: 6px; }
+.guide-term {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.guide-term-ico { flex: 0 0 auto; font-size: 15px; line-height: 1.2; }
+.guide-term-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.guide-term-txt b { font-size: 11.5px; font-weight: 900; color: var(--text); }
+.guide-term-txt span { font-size: 10.5px; line-height: 1.45; color: var(--text-sub); }
+.tut-step.guide-target { border-color: rgba(251, 191, 36, 0.65); background: rgba(251, 191, 36, 0.08); }
+.as-label-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* 튜토리얼/가이드 본문은 읽기 쉽게 왼쪽 정렬 (제목·부제만 가운데) */
+.modal-box.tut-modal { text-align: left; }

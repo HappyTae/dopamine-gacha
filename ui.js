@@ -746,9 +746,9 @@ function artifactHelpHtml() {
       '<div class="ah-eff-d">' + (lines[e.id] || '') + '</div></div>';
   }).join('');
   return '<div class="ah-sec"><b>🗿 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 1개만 장착되고 환생해도 유지돼요.</div>' +
-    '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 뽑는 즉시 자동 장착돼요. 다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요.</div>' +
+    '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 처음 뽑으면 바로 장착돼요. 이미 장착 중일 때 다시 뽑으면, 뽑은 뒤 <b>이전 효과</b>와 <b>새 효과</b>를 나란히 비교해서 <b>이전 거 유지(복구)</b> 또는 <b>새 거 등록</b>을 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</div>' +
     '<div class="ah-sec"><b>🔒 효과 종류 고정</b><br>한 번 이상 뽑은 뒤에 켤 수 있어요. 켜면 지금 효과 종류만 다시 뽑고, 비용은 ×2 → ×3 → ×4 … 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
-    '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무석위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
+    '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무작위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
     '<div class="ah-sec"><b>유일 효과 6종 (전체 범위)</b>' + effs + '</div>';
 }
 
@@ -774,7 +774,7 @@ function renderArtifactPanel() {
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
   const btn = document.getElementById('artifactPullBtn');
-  if (btn) btn.disabled = !!(battle && battle.running) || state.chicken < cost;
+  if (btn) btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
 
   const lockBtn = document.getElementById('artifactPanelLockBtn');
   const lockState = document.getElementById('artifactPanelLockState');
@@ -791,7 +791,8 @@ function renderArtifactPanel() {
   if (note) {
     const txt = lockOn
       ? '🔒 종류 고정 ON · 같은 효과만 다시 뽑아요 (뽑을 때마다 비용 ×1 증가)'
-      : (artifact.current ? '다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요');
+      : (artifact.pending ? '이전 효과와 새 효과 중 하나를 골라 주세요'
+        : (artifact.current ? '다시 뽑은 뒤 이전 효과와 새 효과 중 하나를 고를 수 있어요 (비용 먼저 차감)' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요'));
     if (note.textContent !== txt) note.textContent = txt;
   }
 
@@ -828,7 +829,7 @@ function renderShopArtifactCard() {
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
   const btn = document.getElementById('shopArtifactPullBtn');
-  if (btn) btn.disabled = !!(battle && battle.running) || state.chicken < cost;
+  if (btn) btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
 
   const lockBtn = document.getElementById('shopArtifactLockBtn');
   const lockState = document.getElementById('shopArtifactLockState');
@@ -845,7 +846,8 @@ function renderShopArtifactCard() {
   if (note) {
     const txt = lockOn
       ? '🔒 종류 고정 ON · 같은 효과만 다시 뽑아요 (뽑을 때마다 비용 ×1 증가)'
-      : (artifact.current ? '다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요');
+      : (artifact.pending ? '이전 효과와 새 효과 중 하나를 골라 주세요'
+        : (artifact.current ? '다시 뽑은 뒤 이전 효과와 새 효과 중 하나를 고를 수 있어요 (비용 먼저 차감)' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요'));
     if (note.textContent !== txt) note.textContent = txt;
   }
 
@@ -874,7 +876,7 @@ function updateArtifactModalPullBtn() {
     const txt = '🍗 ' + fmtChicken(cost);
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
-  btn.disabled = !!(battle && battle.running) || state.chicken < cost;
+  btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
 }
 
 function toggleArtifactPanelHelp() {
@@ -935,10 +937,14 @@ function openArtifactDetail() {
   openModal('artifactModal');
 }
 
-/* 뽑기 버튼 — 이미 보유 중이면 경고 확인창을 먼저 띄우고, 첫 뽑기는 바로 실행 */
+/* 뽑기 버튼 — 선택 대기 중이면 비교창을 다시 띄우고, 이미 보유 중이면 비용 확인창을 먼저 띄운다 */
 function onArtifactPullClick() {
   if (!artifactUnlocked()) return;
   if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return; }
+  if (artifact.pending) {
+    showArtifactChoiceModal();
+    return;
+  }
   if (artifact.current) {
     renderArtifactConfirm();
     openModal('artifactConfirmModal');
@@ -964,7 +970,7 @@ function renderArtifactConfirm() {
         '<span class="am-val">' + artifactValText(cur.id, cur.val) + '</span></div>' +
       '<div class="am-eff">' + artifactEffectText(cur.id, cur.val) + '</div>' +
     '</div>' +
-    '<div class="ac-warn">⚠️ 새로 뽑으면 기존 효과는 사라지며 복구할 수 없어요.</div>' +
+    '<div class="ac-warn">뽑기 비용이 먼저 차감돼요. 뽑은 뒤 기존 효과와 새 효과를 비교해 <b>이전 거 유지(복구)</b> 또는 <b>새 거 등록</b>을 고를 수 있어요.</div>' +
     '<div class="ac-row"><span>차감될 치킨</span><b>🍗 ' + fmtChicken(cost) + '</b></div>' +
     '<div class="ac-row"><span>🔒 종류 고정</span><b>' + (lockOn
       ? ('ON · ×' + artifactLockMult() + ' (' + eff.icon + ' ' + eff.name + '만 다시 뽑아요)')
@@ -974,6 +980,62 @@ function renderArtifactConfirm() {
   if (execBtn) {
     execBtn.textContent = '재뽑기 (🍗' + fmtChicken(cost) + ')';
     execBtn.disabled = state.chicken < cost;
+  }
+}
+
+/* 재뽑기 결과 비교 카드 한 장 — 이전 효과(왼쪽) · 새로 뽑은 효과(오른쪽) */
+function artifactCompareCardHtml(label, entry, cls) {
+  if (!entry) return '';
+  const eff = ARTIFACT_BY_ID[entry.id] || { icon: '🗿', name: '' };
+  return '<div class="ac-card ' + cls + '">' +
+    '<div class="ac-card-label">' + label + '</div>' +
+    '<div class="ac-card-top"><span class="am-ico">' + eff.icon + '</span>' +
+      '<span class="am-name">' + eff.name + '</span></div>' +
+    '<div class="ac-card-meta">' + artifactTierBadge(entry.tier) +
+      '<span class="am-val">' + artifactValText(entry.id, entry.val) + '</span></div>' +
+    '<div class="ac-card-eff">' + artifactEffectText(entry.id, entry.val) + '</div>' +
+  '</div>';
+}
+
+/* 재뽑기 결과 선택창 — 기존 효과 vs 새로 뽑힌 효과를 나란히 비교 */
+function renderArtifactChoice() {
+  const body = document.getElementById('artifactChoiceBody');
+  if (!body) return;
+  const cur = artifact.current;
+  const pend = artifact.pending;
+  if (!pend) { body.innerHTML = ''; return; }
+  body.innerHTML =
+    '<div class="ac-compare">' +
+      artifactCompareCardHtml('이전 효과 (지금 장착)', cur, 'old') +
+      artifactCompareCardHtml('새로 뽑은 효과', pend, 'new') +
+    '</div>' +
+    '<div class="ac-cost-note">뽑기 비용은 이미 차감됐어요. 어느 쪽을 장착할지 골라 주세요.</div>';
+}
+
+function showArtifactChoiceModal() {
+  if (!artifact.pending) return;
+  renderArtifactChoice();
+  openModal('artifactChoiceModal');
+}
+
+/* 선택 처리 — take=true 새 거 등록 / false 이전 거 유지(복구) */
+function onArtifactChoice(take) {
+  if (!artifact.pending) return;
+  const pend = artifact.pending;
+  const peff = ARTIFACT_BY_ID[pend.id] || { icon: '🗿', name: '' };
+  resolveArtifactChoice(take);
+  closeModal('artifactChoiceModal');
+  keepScrollDuring(function () {
+    renderAll();
+    if (document.getElementById('artifactModal').classList.contains('show')) renderArtifactModal();
+  });
+  if (take) {
+    toast('🗿 새 아티팩트 장착! · ' + peff.icon + ' ' + peff.name + ' ' +
+      artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val));
+  } else {
+    const cur = artifact.current;
+    const ceff = cur ? (ARTIFACT_BY_ID[cur.id] || { icon: '🗿', name: '' }) : null;
+    toast('↩️ 이전 아티팩트를 유지했어요' + (ceff ? ' · ' + ceff.icon + ' ' + ceff.name : ''));
   }
 }
 
@@ -1622,9 +1684,9 @@ function updateBoostUI() {
   // 💫 환생 배율은 1행 오른쪽의 #prestigePill 배지가 보여 주므로 여기서 중복 표기하지 않는다
   const tagBox = document.getElementById('boostTags');
   if (tagBox.innerHTML !== tags) tagBox.innerHTML = tags;
-  /* 배지가 하나도 없으면 환생 배지만 왼쪽에 서게 한다 */
+  /* 배지가 하나도 없으면 빈 줄을 남기지 않는다 (환생·아티팩트는 아래 별도 줄에 있음) */
   const multiRow = tagBox.parentElement;
-  if (multiRow) multiRow.classList.toggle('solo', !tags);
+  if (multiRow) multiRow.classList.toggle('empty', !tags);
 }
 
 function renderBoost() {
@@ -3320,8 +3382,8 @@ function toggleRetryOnLose() {
   try { localStorage.setItem(RETRY_ON_LOSE_KEY, battleRetryOnLose ? '1' : '0'); } catch (e) {}
   updateAutoBattleUI();
   toast(battleRetryOnLose
-    ? '♻️ 패배해도 같은 스테이지에 계속 도전'
-    : '♻️ 패배하면 연속 도전을 멈춥니다');
+    ? '✓ 패배해도 같은 스테이지에 계속 도전'
+    : '✓ 패배하면 연속 도전을 멈춥니다');
 }
 
 function updateAutoBattleUI() {
@@ -3336,7 +3398,7 @@ function updateAutoBattleUI() {
   const rbtn = document.getElementById('retryOnLoseBtn');
   if (rbtn) {
     rbtn.classList.toggle('on', battleRetryOnLose);
-    rbtn.textContent = '♻️ 패배시 재도전';
+    rbtn.textContent = '✓ 패배시 재도전';
   }
   const strip = document.getElementById('autoStrip');
   if (strip) strip.classList.toggle('show', active);
@@ -3405,7 +3467,7 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       '<div class="modal-sub">적 전투력이 더 높아요. 카드를 더 모으거나 각성을 올리고, 덱을 바꿔 보세요.</div>' +
       (pending ? '<div class="res-reward" style="color: var(--text-muted);">첫 클리어 보상은 아직 남아 있어요</div>' : '') +
       '<div class="res-btns">' +
-        '<button class="btn btn-1" id="retryBtn" style="padding:11px;">다시 도전</button>' +
+        '<button class="btn btn-1 res-retry-check" id="retryBtn" style="padding:11px;" aria-label="다시 도전"><span class="res-check" aria-hidden="true">✓</span><span>다시 도전</span></button>' +
         '<button class="btn btn-10" id="closeResultBtn" style="padding:11px;">닫기</button>' +
       '</div>';
     const retryBtn = document.getElementById('retryBtn');
@@ -3808,6 +3870,11 @@ function switchTab(tab) {
 const TUT_WELCOME_KEY = 'dg_tut_welcome_v1';
 const TUT_TABS_KEY = 'dg_tut_tabs_v1';
 const TUT_TAB_TIPS = {
+  gacha: {
+    viewId: 'viewGacha',
+    title: '💡 뽑기 가이드',
+    desc: '🍔를 모아 카드를 뽑아 보세요. 같은 카드를 또 뽑으면 ★이 오르고 카드가 세져요.'
+  },
   battle: {
     viewId: 'viewBattle',
     title: '💡 덱 편성 & 던전 가이드',
@@ -3816,7 +3883,7 @@ const TUT_TAB_TIPS = {
   dispatch: {
     viewId: 'viewDispatch',
     title: '💡 파견 가이드',
-    desc: '클리어한 스테이지에 카드를 보내 두면 접속하지 않아도 추가 🍔를 모아 와요. 수령 버튼으로 한 번에 챙길 수 있어요.'
+    desc: '클리어한 스테이지에 카드를 보내 두면 접속하지 않아도 🍗 치킨을 모아 와요. 수령 버튼으로 한 번에 챙길 수 있어요.'
   },
   collection: {
     viewId: 'viewCollection',
@@ -3846,7 +3913,9 @@ function writeTutTabs(obj) {
 
 function markAllTutSeen() {
   try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
-  writeTutTabs({ battle: 1, dispatch: 1, collection: 1, achievements: 1 });
+  const all = {};
+  for (const k in TUT_TAB_TIPS) all[k] = 1;
+  writeTutTabs(all);
   document.querySelectorAll('.tut-banner').forEach(function (el) { el.remove(); });
 }
 
@@ -3883,7 +3952,86 @@ function maybeShowTabTip(tab) {
   view.insertBefore(banner, view.firstChild);
 }
 
+/* ---------- 📖 처음 하는 사람을 위한 쉬운 용어 사전 · 탭 안내 (2026-12-22) ----------
+   · 탭별 한눈에 보기 + 쉬운 용어 사전을 튜토리얼 모달 하나에 담는다.
+   · 아티팩트는 해금 전에는 용어 사전에도 넣지 않는다. */
+function guideTabList() {
+  return [
+    { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑고, ⚔️로 스탯을 강화해요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
+    { key: 'battle', ico: '⚔️', name: '대결', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
+    { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 30분마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
+    { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요.' },
+    { key: 'achievements', ico: '🏆', name: '업적', text: '조건을 채우면 보상을 받아요. 보상은 전부 영구 배율이라 환생해도 사라지지 않아요. 빨간 숫자가 보이면 받아 가요.' }
+  ];
+}
+
+function guideGlossary() {
+  const list = [
+    { ico: '🍔', term: '햄버거', text: '카드를 뽑고 스탯을 올리는 기본 돈이에요. 가만히 있어도 저절로 차요.' },
+    { ico: '🍗', term: '치킨', text: '대결·파견으로 버는 돈이에요. 치킨 상점에서 영구 강화와 유물 뽑기에 써요.' },
+    { ico: '🎰', term: '뽑기', text: '돈을 내고 카드를 무작위로 받는 것이에요. 높은 등급일수록 세요.' },
+    { ico: '🎯', term: '천장', text: '정해진 횟수(보통 50회)만큼 뽑으면 높은 등급이 확정으로 나오는 안전장치예요.' },
+    { ico: '✖️', term: '배율', text: '내 힘에 곱해지는 숫자예요. ×1.50이면 1.5배라는 뜻이에요.' },
+    { ico: '⭐', term: '★ 강화 · 각성', text: '같은 카드를 또 뽑으면 ★이 오르고 세져요. ★5·10·20·30을 채우면 각성이 자동으로 붙어요.' },
+    { ico: '📚', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
+    { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. 3칸까지 장착하고, 많이 모을수록 도감 보너스가 붙어요.' },
+    { ico: '🗺️', term: '파견', text: '카드를 보내 두고 시간이 지나면 🍗 치킨을 버는 것이에요.' },
+    { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. STAGE 15부터 할 수 있어요.' },
+    { ico: '🛒', term: '환생 코인 · 상점', text: '환생할 때마다 1개씩 쌓여요. 환생 상점에서 시작 버거 증가 같은 영구 특성을 살 수 있어요.' },
+    { ico: '🏆', term: '업적', text: '조건을 채우면 영구 배율 보상을 받아요.' }
+  ];
+  if (artifactUnlocked()) {
+    list.push({ ico: '🗿', term: '아티팩트', text: '유물 30종을 모두 전설 Lv.10까지 모으면 열리는 아주 특별한 영구 효과예요. 1개만 장착되고, 다시 뽑으면 이전 효과와 새 효과 중 하나를 고를 수 있어요.' });
+  }
+  return list;
+}
+
+let tutorialMode = 'welcome';
+
+function renderTutorialGuide(mode, focusTab) {
+  const steps = document.getElementById('tutSteps');
+  if (!steps) return;
+  const isGuide = (mode === 'guide');
+  const title = document.getElementById('tutModalTitle');
+  const sub = document.getElementById('tutModalSub');
+  if (title) title.textContent = isGuide ? '📖 쉬운 용어 · 탭 안내' : '🍔 도파민 가챠 한눈에 보기';
+  if (sub) sub.textContent = isGuide ? '어려운 말 없이 탭과 용어를 풀어 놨어요.' : '처음 시작하셨군요! 핵심 흐름만 10초로 정리했어요.';
+  const tabs = guideTabList();
+  const gloss = guideGlossary();
+  let html = '<div class="tut-sec-title">🗂️ 탭 한눈에 보기</div>';
+  for (const t of tabs) {
+    html += '<div class="tut-step' + (focusTab === t.key ? ' guide-target' : '') + '" data-guide-tab="' + t.key + '">' +
+      '<span class="tut-ico">' + t.ico + '</span>' +
+      '<div class="tut-txt"><b>' + t.ico + ' ' + t.name + '</b><span>' + t.text + '</span></div></div>';
+  }
+  html += '<div class="tut-sec-title">📚 쉬운 용어 사전</div><div class="guide-gloss">';
+  for (const g of gloss) {
+    html += '<div class="guide-term"><span class="guide-term-ico">' + g.ico + '</span>' +
+      '<div class="guide-term-txt"><b>' + g.term + '</b><span>' + g.text + '</span></div></div>';
+  }
+  html += '</div>';
+  steps.innerHTML = html;
+  const startBtn = document.getElementById('tutStartBtn');
+  const skipBtn = document.getElementById('tutSkipBtn');
+  if (startBtn) startBtn.textContent = isGuide ? '닫기' : '시작하기';
+  if (skipBtn) skipBtn.hidden = isGuide;
+  if (isGuide && focusTab) {
+    setTimeout(function () {
+      const target = steps.querySelector('[data-guide-tab="' + focusTab + '"]');
+      if (target && target.scrollIntoView) { try { target.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    }, 40);
+  }
+}
+
 function openTutorialModal() {
+  tutorialMode = 'welcome';
+  renderTutorialGuide('welcome', null);
+  openModal('tutorialModal');
+}
+
+function openEasyGuide(tab) {
+  tutorialMode = 'guide';
+  renderTutorialGuide('guide', tab || null);
   openModal('tutorialModal');
 }
 
@@ -3895,7 +4043,7 @@ function initTutorial() {
 
   if (startBtn) {
     startBtn.addEventListener('click', function () {
-      try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
+      if (tutorialMode === 'welcome') { try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {} }
       closeModal('tutorialModal');
     });
   }
@@ -3908,18 +4056,22 @@ function initTutorial() {
   if (backdrop) {
     backdrop.addEventListener('click', function (e) {
       if (e.target === backdrop) {
-        try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {}
+        if (tutorialMode === 'welcome') { try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {} }
         closeModal('tutorialModal');
       }
     });
   }
   if (reopenBtn) {
     reopenBtn.addEventListener('click', function () {
-      try { localStorage.removeItem(TUT_WELCOME_KEY); } catch (e) {}
-      writeTutTabs({});
       closeModal('settingsModal');
-      openTutorialModal();
+      openEasyGuide(null);
     });
+  }
+  /* 각 탭의 ? — 그 탭 설명을 맨 위에 놓고 연다 */
+  const tabHelpPairs = [['gachaHelpBtn', 'gacha'], ['battleHelpBtn', 'battle'], ['achHelpBtn', 'achievements']];
+  for (const pair of tabHelpPairs) {
+    const b = document.getElementById(pair[0]);
+    if (b) b.addEventListener('click', function () { openEasyGuide(pair[1]); });
   }
 
   let seenWelcome = null;
@@ -4102,6 +4254,10 @@ function bindEvents() {
     closeModal('artifactConfirmModal');
     executeArtifactPull();
   });
+  const artifactKeepBtn = document.getElementById('artifactKeepBtn');
+  if (artifactKeepBtn) artifactKeepBtn.addEventListener('click', function () { onArtifactChoice(false); });
+  const artifactTakeBtn = document.getElementById('artifactTakeBtn');
+  if (artifactTakeBtn) artifactTakeBtn.addEventListener('click', function () { onArtifactChoice(true); });
   const artifactUnlockCloseBtn = document.getElementById('artifactUnlockCloseBtn');
   if (artifactUnlockCloseBtn) artifactUnlockCloseBtn.addEventListener('click', function () { closeModal('artifactUnlockModal'); });
   const artifactUnlockGoBtn = document.getElementById('artifactUnlockGoBtn');
@@ -4481,8 +4637,10 @@ syncRelicLowUI();   /* 저장된 📉 낮은 등급 우선 체크 상태를 첫 
 checkOffline();
 renderAll();
 syncGachaSub();
-updateAutoBattleUI();   /* 저장된 ♻️ 패배시 재도전 상태를 첫 화면에 바로 반영 */
+updateAutoBattleUI();   /* 저장된 ✓ 패배시 재도전 상태를 첫 화면에 바로 반영 */
 initTutorial();
+/* 🗿 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
+if (artifact.pending) showArtifactChoiceModal();
 
 /* 초당 채굴 */
 setInterval(function () {

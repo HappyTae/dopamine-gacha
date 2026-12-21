@@ -179,7 +179,22 @@ function prestigePctText(v) {
 /* =================   · 🗿 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
    유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
-let artifact = { current: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false };
+let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false };
+
+/* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다 */
+function parseArtifactEntry(cur) {
+  if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return null;
+  if (!ARTIFACT_BY_ID[cur.id]) return null;
+  const t = Math.floor(Number(cur.tier));
+  const v = Number(cur.val);
+  if (!(isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX && isFinite(v) && v >= 0)) return null;
+  return {
+    id: cur.id,
+    tier: Math.min(ARTIFACT_TIER_MAX, t),
+    val: v,
+    pulledAt: Number(cur.pulledAt) || 0
+  };
+}
 
 (function loadArtifact() {
   let parsed = null;
@@ -188,19 +203,9 @@ let artifact = { current: null, locked: false, lockPulls: 0, pulls: 0, bestTier:
     if (raw) parsed = JSON.parse(raw);
   } catch (e) { parsed = null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-  const cur = parsed.current;
-  if (cur && typeof cur === 'object' && ARTIFACT_BY_ID[cur.id]) {
-    const t = Math.floor(Number(cur.tier));
-    const v = Number(cur.val);
-    if (isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX && isFinite(v) && v >= 0) {
-      artifact.current = {
-        id: cur.id,
-        tier: Math.min(ARTIFACT_TIER_MAX, t),
-        val: v,
-        pulledAt: Number(cur.pulledAt) || 0
-      };
-    }
-  }
+  artifact.current = parseArtifactEntry(parsed.current);
+  /* pending = 다시 뽑아서 나온 새 결과(아직 선택 전). 예전 저장값에는 없으므로 없으면 null */
+  artifact.pending = parseArtifactEntry(parsed.pending);
   artifact.locked = !!parsed.locked;
   const lp = Math.floor(Number(parsed.lockPulls));
   artifact.lockPulls = (isFinite(lp) && lp > 0) ? lp : 0;
@@ -220,6 +225,12 @@ function saveArtifact() {
         tier: artifact.current.tier,
         val: artifact.current.val,
         pulledAt: artifact.current.pulledAt
+      } : null,
+      pending: artifact.pending ? {
+        id: artifact.pending.id,
+        tier: artifact.pending.tier,
+        val: artifact.pending.val,
+        pulledAt: artifact.pending.pulledAt
       } : null,
       locked: !!artifact.locked,
       lockPulls: artifact.locked ? Math.max(0, Math.floor(artifact.lockPulls || 0)) : 0,
@@ -1106,10 +1117,15 @@ function rollArtifactValue(effect, tierDef) {
   return Math.round(Math.max(effect.min, Math.min(effect.max, raw)) * 10) / 10;
 }
 
-/* 아티팩트 1회 뽑기 — 치킨을 차감하고 즉시 장착·저장한다. 재뽑기 경고 확인창은 화면(ui.js)이 먼저 띄운다. */
+/* 아티팩트 1회 뽑기 — 치킨을 차감하고 결과를 뽑는다.
+   · 기존 장착이 없으면(첫 뽑기) 바로 장착·저장한다.
+   · 이미 장착 중이면 이전 효과는 그대로 두고 새 결과를 pending 에 담아 둔 뒤, 화면(ui.js)이
+     비교 선택창을 띄워 '이전 거 유지(복구)' / '새 거 등록'을 고르게 한다. 선택 전에 닫거나
+     새로고침해도 이전 효과가 유지되고, pending 은 다음 로드에서 다시 물어본다. */
 function executeArtifactPull() {
   if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return false; }
   if (!artifactUnlocked()) return false;
+  if (artifact.pending) { toast('먼저 이전 효과와 새 효과 중 하나를 골라 주세요'); return false; }
   const cost = artifactCost();
   if ((state.chicken || 0) < cost) { toast('🍗 치킨이 부족해요 (아티팩트 🍗' + fmtChicken(cost) + ')'); return false; }
 
@@ -1119,32 +1135,55 @@ function executeArtifactPull() {
     : ARTIFACT_EFFECTS[Math.floor(Math.random() * ARTIFACT_EFFECTS.length)];
   const tierDef = rollArtifactTier();
   const val = rollArtifactValue(effect, tierDef);
-
-  const prev = artifact.current ? clone(artifact.current) : null;
+  const rolled = { id: effect.id, tier: tierDef.tier, val: val, pulledAt: Date.now() };
 
   state.chicken -= cost;
-  artifact.current = { id: effect.id, tier: tierDef.tier, val: val, pulledAt: Date.now() };
   artifact.pulls = (artifact.pulls || 0) + 1;
   artifact.bestTier = Math.max(artifact.bestTier || 0, tierDef.tier);
   artifact.seenUnlock = true;          /* 뽑았다면 해금 안내는 이미 본 것으로 */
   if (wasLocked) artifact.lockPulls = (artifact.lockPulls || 0) + 1;
   else artifact.lockPulls = 0;
-  saveArtifact();
-  saveAll();
-
-  lastArtifactPull = { id: effect.id, tier: tierDef.tier, val: val, prev: prev, cost: cost };
 
   playTone(tierDef.tier >= 4 ? 988 : 760, 0.18, 'triangle', 0.1);
   spawnParticles(tierDef.tier >= 4 ? ['#fbbf24', '#fb7185', '#ffffff', '#d8b06a'] : ['#d8b06a', '#a1a1aa', '#ffffff'], tierDef.tier >= 4 ? 80 : 40);
   if (tierDef.tier >= 4) flashScreen();
 
+  const prev = artifact.current ? clone(artifact.current) : null;
+  if (prev) {
+    artifact.pending = rolled;
+    saveArtifact();
+    saveAll();
+    lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: prev, cost: cost, pending: true };
+    keepScrollDuring(function () {
+      renderAll();
+      if (typeof showArtifactChoiceModal === 'function') showArtifactChoiceModal();
+      if (typeof renderArtifactModal === 'function') renderArtifactModal();
+    });
+    return true;
+  }
+
+  artifact.current = rolled;
+  saveArtifact();
+  saveAll();
+  lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: null, cost: cost, pending: false };
   keepScrollDuring(function () {
     renderAll();
     if (typeof renderArtifactModal === 'function') renderArtifactModal();
   });
-  toast('🗿 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierBadge(tierDef.tier) +
+  toast('🗿 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
     ' ' + artifactValText(effect.id, val) + ' 장착!' +
     (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
+  return true;
+}
+
+/* 재뽑기 결과 선택 — take=true 면 새 거 등록, false 면 이전 거 유지(복구).
+   비용·뽑기 횟수·최고 등급·고정 배수는 뽑기 시점에 이미 반영돼 있고 여기서는 되돌리지 않는다. */
+function resolveArtifactChoice(take) {
+  if (!artifact.pending) return false;
+  if (take) artifact.current = artifact.pending;
+  artifact.pending = null;
+  saveArtifact();
+  saveAll();
   return true;
 }
 
