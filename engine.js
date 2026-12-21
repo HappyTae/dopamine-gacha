@@ -248,40 +248,52 @@ let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatc
   } catch (e) { parsed = null; }
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const c = Math.floor(Number(parsed.coins));
+    const rawC = Number(parsed.coins);
     const sc = Math.floor(Number(parsed.syncedCount));
-    pshop.coins = (isFinite(c) && c > 0) ? c : 0;
+    const fr = Number(parsed.frac);
+    const migratedFrac = (isFinite(fr) && fr > 0 && fr < 1) ? fr : 0;
+    pshop.coins = (isFinite(rawC) && rawC > 0) ? Math.round((rawC + migratedFrac) * 1000) / 1000 : migratedFrac;
     pshop.syncedCount = (isFinite(sc) && sc > 0) ? sc : 0;
     const lv = (parsed.levels && typeof parsed.levels === 'object') ? parsed.levels : {};
     for (const it of PSHOP_ITEMS) {
       const v = Math.floor(Number(lv[it.id]));
       pshop.levels[it.id] = (isFinite(v) && v > 0) ? Math.min(PSHOP_MAX[it.id], v) : 0;
     }
-    /* 🗿 아티팩트 '환생 코인 추가' 보너스 적립분 (0 이상 1 미만) */
-    const fr = Number(parsed.frac);
-    pshop.frac = (isFinite(fr) && fr > 0 && fr < 1) ? fr : 0;
+    pshop.frac = 0;
   }
   syncPShopCoins();   /* 메모리에서만 소급 지급 — 저장은 하지 않는다 */
 })();
 
+function pshopRoundCoins(v) {
+  const n = Number(v);
+  if (!isFinite(n) || n <= 0) return 0;
+  return Math.round(n * 1000) / 1000;
+}
+
+function fmtCoin(v) {
+  const n = pshopRoundCoins(v);
+  const parts = n.toFixed(3).replace(/\.?0+$/, '').split('.');
+  parts[0] = Number(parts[0]).toLocaleString();
+  return parts.join('.');
+}
+
 /* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다)
-   🗿 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인에 +X%를 적립하고,
-   100%가 차면 정수 +1코인으로 지급한다 (최소 1개, 남은 소수는 다음 환생으로 이월). */
+   🗿 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인 + 소수점 보너스(+X%)를 즉시 지급한다. */
 function syncPShopCoins() {
   const cnt = Math.max(0, Math.floor(prestige.count || 0));
   if (cnt > pshop.syncedCount) {
     const add = cnt - pshop.syncedCount;
-    pshop.coins += add + artifactPrestigeCoinBonus(add);
+    pshop.coins = pshopRoundCoins((pshop.coins || 0) + add + artifactPrestigeCoinBonus(add));
     pshop.syncedCount = cnt;
   }
-  return pshop.coins;
+  return pshopRoundCoins(pshop.coins || 0);
 }
 
 function savePShop() {
   try {
     localStorage.setItem(PSHOP_KEY, JSON.stringify({
-      coins: Math.max(0, Math.floor(pshop.coins || 0)),
+      coins: pshopRoundCoins(pshop.coins || 0),
       syncedCount: Math.max(0, Math.floor(pshop.syncedCount || 0)),
-      frac: Math.round(Math.max(0, Math.min(0.999999, Number(pshop.frac) || 0)) * 1000000) / 1000000,
       levels: {
         burger: pshopLv('burger'),
         jackpot: pshopLv('jackpot'),
@@ -338,11 +350,11 @@ function buyPShop(id, n) {
   const cur = pshopLv(id);
   if (cur >= max) { toast('이미 최고 레벨이에요 (Lv.' + max + ')'); return false; }
   const want = Math.max(1, Math.floor(Number(n) || 1));
-  const buy = Math.min(want, max - cur, Math.floor(pshop.coins / PSHOP_COST));
+  const buy = Math.min(want, max - cur, Math.floor((pshop.coins + 1e-9) / PSHOP_COST));
   if (buy <= 0) { toast('💫 환생 코인이 부족해요 (1레벨 = 💫' + PSHOP_COST + ')'); return false; }
 
   pshop.levels[id] = cur + buy;
-  pshop.coins -= buy * PSHOP_COST;
+  pshop.coins = pshopRoundCoins(pshop.coins - buy * PSHOP_COST);
   savePShop();
 
   const after = pshop.levels[id];
@@ -1039,7 +1051,7 @@ function artifactEffectText(id, val) {
   const eff = ARTIFACT_BY_ID[id];
   const v = Number(val) || 0;
   if (!eff) return '';
-  if (id === 'prestige_coin') return '환생할 때 💫 코인 +' + artifactPctText(v) + '% 추가 적립 (100%가 차면 +1개)';
+  if (id === 'prestige_coin') return '환생할 때 💫 코인 +' + artifactPctText(v) + '% 추가 지급 (소수점 누적)';
   if (id === 'pity_cut') return '카드 뽑기 천장 -' + Math.round(v) + '회 (최소 ' + ARTIFACT_PITY_MIN + '회)에 적용';
   if (id === 'dup_star') return '중복 카드가 나올 때 ' + artifactPctText(v) + '% 확률로 ★2배';
   if (id === 'dsp_double') return '파견 수령 시 ' + artifactPctText(v) + '% 확률로 치킨 2배';
@@ -1180,38 +1192,21 @@ function artifactSlotFreeChance() {
   return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
 }
 
-/* 🗿 '환생 코인 추가' — 새 환생 1회분마다 기본 1코인에 +X%를 적립한다.
-   100%가 차면 정수 +1코인으로 지급 (최소 1개 · 남은 소수는 pshop.frac 에 이월). */
+/* 🗿 '환생 코인 추가' — 새 환생 1회분마다 소수점 보너스(+X%)를 그대로 반환한다.
+   예: +34.5% → 0.345 코인 추가 지급 (기본 1코인 + 0.345 = 1.345 코인). */
 function artifactPrestigeCoinBonus(n) {
   const cnt = Math.max(0, Math.floor(Number(n) || 0));
   if (cnt <= 0) return 0;
   const eff = artifactActiveEffect('prestige_coin');
   if (!eff) return 0;
   const pct = Math.max(0, Math.min(100, Number(artifact.current.val) || 0));
-  let frac = Math.max(0, Math.min(0.999999, Number(pshop && pshop.frac) || 0));
-  let bonus = 0;
-  for (let i = 0; i < cnt; i++) {
-    frac += pct / 100;
-    if (frac >= 1 - 1e-9) {
-      const add = Math.floor(frac + 1e-9);
-      bonus += add;
-      frac -= add;
-    }
-  }
-  if (pshop) pshop.frac = Math.round(frac * 1000000) / 1000000;
-  return bonus;
+  return pshopRoundCoins(cnt * (pct / 100));
 }
 
 /* 다음 환생 1회에서 받을 코인 미리보기 (확인창 표시용 · 상태를 바꾸지 않는다) */
 function prestigeCoinNextGain() {
-  let bonus = 0;
-  const eff = artifactActiveEffect('prestige_coin');
-  if (eff) {
-    const pct = Math.max(0, Math.min(100, Number(artifact.current.val) || 0));
-    const frac = Math.max(0, Math.min(0.999999, Number(pshop && pshop.frac) || 0));
-    if (frac + pct / 100 >= 1 - 1e-9) bonus = 1;
-  }
-  return { base: 1, bonus: bonus, total: 1 + bonus };
+  const bonus = artifactPrestigeCoinBonus(1);
+  return { base: 1, bonus: bonus, total: pshopRoundCoins(1 + bonus) };
 }
 
 /* ================= 🗺️ 파견 — 주기 · 보상 · 배치 ================= */

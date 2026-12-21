@@ -409,7 +409,7 @@ function renderStatSummary() {
     : '<span class="spec-sub" style="font-size:11px;color:var(--text-muted);">장착된 유물이 없어요</span>';
 
   /* 🛒 환생 상점 특성 — 💫 코인·투자 레벨·3종 현재 효과 (환생 상점 탭과 같은 함수로 숫자를 낸다) */
-  const shopCoins = Math.max(0, Math.floor(syncPShopCoins()));
+  const shopCoins = syncPShopCoins();
   const shopLv = { burger: pshopLv('burger'), jackpot: pshopLv('jackpot'), dispatch: pshopLv('dispatch') };
   const shopTotal = shopLv.burger + shopLv.jackpot + shopLv.dispatch;
   const shopRowsHtml = PSHOP_ITEMS.map(function (it) {
@@ -440,7 +440,7 @@ function renderStatSummary() {
       '<div class="spec-relic-chips">' + relicChipsHtml + '</div>' +
     '</div>' +
     '<div class="spec-section">' +
-      '<div class="spec-sec-head"><span>🛒 환생 상점 특성</span><span class="spec-badge">💫 ' + fmtChicken(shopCoins) + ' · 총 ' + shopTotal + 'Lv</span></div>' +
+      '<div class="spec-sec-head"><span>🛒 환생 상점 특성</span><span class="spec-badge">💫 ' + fmtCoin(shopCoins) + ' · 총 ' + shopTotal + 'Lv</span></div>' +
       shopRowsHtml +
     '</div>' +
     artifactSection;
@@ -731,7 +731,7 @@ function artifactHelpHtml() {
       '<span class="ah-band">' + Math.round(t.min * 100) + '% ~ ' + Math.round(t.max * 100) + '%</span>';
   }).join('');
   const lines = {
-    prestige_coin: '환생 1회마다 기본 💫1에 +X%를 적립해요 (100%가 차면 +1개 지급)',
+    prestige_coin: '환생 1회마다 기본 💫1 + 소수점 보너스를 바로 지급해요 (예: +34.5% → +1.345)',
     pity_cut: '카드 뽑기 천장이 그만큼 줄어요 (하한 10회)',
     dup_star: '이미 보유한 중복 카드가 나올 때 ★+2',
     dsp_double: '파견 수령 시 그 확률로 치킨 2배',
@@ -1617,7 +1617,7 @@ function updatePrestigeUI() {
   const pill = document.getElementById('prestigePill');
   if (pill) {
     pill.classList.toggle('locked', mp <= 0 && sp <= 0 && !unlocked);
-    pill.title = '환생 ' + cnt + '회 · 💫 코인 ' + fmtChicken(syncPShopCoins()) +
+    pill.title = '환생 ' + cnt + '회 · 💫 코인 ' + fmtCoin(syncPShopCoins()) +
       ' · 채굴 +' + prestigePctText(mp) + '% · 전투 +' + prestigePctText(sp) + '%';
   }
 
@@ -1700,10 +1700,9 @@ function pshopFx(id, lv) {
 }
 
 function pshopHtml() {
-  syncPShopCoins();   /* 환생 횟수와 코인을 맞춘다 (화면만, 저장 안 함) */
-  const coins = Math.max(0, Math.floor(pshop.coins || 0));
+  const coins = syncPShopCoins();   /* 환생 횟수와 코인을 맞춘다 (화면만, 저장 안 함) */
   let html = '<div class="pshop-hero">' +
-    '<div class="pshop-coin"><span class="pc-ico">💫</span><b>' + fmtChicken(coins) + '</b>' +
+    '<div class="pshop-coin"><span class="pc-ico">💫</span><b>' + fmtCoin(coins) + '</b>' +
       '<span class="pc-unit">환생 코인</span></div>' +
     '<div class="pshop-hero-sub">환생 1회 = 💫1 · 특성 1레벨 = 💫1 · 환생해도 유지</div>' +
   '</div>';
@@ -1819,7 +1818,7 @@ function renderPrestigeModal() {
     '<li>🏺 유물 <b>' + prestigeRelicKinds() + '종</b> (레벨·장착 유지)</li>' +
     '<li>🏆 업적 수령 기록 (영구 배율)</li>' +
     '<li>💫 환생 누적 배율</li>' +
-    '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtChicken(syncPShopCoins()) + '</b></li>' +
+    '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtCoin(syncPShopCoins()) + '</b></li>' +
     (artifactUnlocked() ? '<li>🗿 아티팩트 (효과 유지)</li>' : '') +
   '</ul></div>';
 
@@ -1839,8 +1838,8 @@ function openPrestigeConfirmModal() {
   const gain = prestigeGain(mc);
   const cg = prestigeCoinNextGain();   /* 🗿 '환생 코인 추가' 보너스 포함 미리보기 */
   const pcEff = artifactActiveEffect('prestige_coin');
-  const coinTxt = '💫 코인 +' + cg.total +
-    (pcEff ? (cg.bonus ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🗿 보너스 1)</span>' : ' <span style="opacity:.8;font-weight:600;">(🗿 보너스 적립 중)</span>') : '');
+  const coinTxt = '💫 코인 +' + fmtCoin(cg.total) +
+    (pcEff && cg.bonus > 0 ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🗿 보너스 ' + fmtCoin(cg.bonus) + ')</span>' : '');
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     body.innerHTML =
@@ -1889,7 +1888,7 @@ function executePrestige() {
   const coinsBefore = pshop.coins;
   syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🗿 아티팩트 '환생 코인 추가' 보너스 적립) — 환생 횟수와 코인을 맞춘다 */
   savePShop();
-  const coinsGained = pshop.coins - coinsBefore;
+  const coinsGained = pshopRoundCoins(pshop.coins - coinsBefore);
   saveDispatch();
   saveAll();
 
@@ -1904,7 +1903,7 @@ function executePrestige() {
   spawnParticles(['#c98a5a', '#d8b06a', '#cbb6d4', '#e4e4e7', '#ffffff'], 150);
   playTone(1046, 0.34, 'sine', 0.14);
   toast('💫 환생 ' + prestige.count + '회 · 채굴 +' + prestigePctText(prestige.miningPct) +
-    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + coinsGained + ' (' + fmtChicken(pshop.coins) + ')');
+    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + fmtCoin(coinsGained) + ' (' + fmtCoin(pshop.coins) + ')');
 
   renderAll();
   renderPrestigeModal();
@@ -4314,7 +4313,7 @@ function bindEvents() {
       const slotPairs = Math.max(0, (slotGame.wins || 0) - (slotGame.jackpots || 0));
       const achDone = (ach && Array.isArray(ach.claimed)) ? ach.claimed.length : 0;
       /* 🛒 환생 상점 — 💫 코인·투자 레벨도 같은 화면에서 보이게 */
-      const shopCoins = Math.max(0, Math.floor(syncPShopCoins()));
+      const shopCoins = syncPShopCoins();
       const psB = pshopLv('burger');
       const psJ = pshopLv('jackpot');
       const psD = pshopLv('dispatch');
@@ -4334,7 +4333,7 @@ function bindEvents() {
         '<div class="spec-card"><div class="spec-card-title">⚔️ 전투 · 환생 · 업적</div>' +
         row('최고 클리어 스테이지', 'STAGE ' + full(pve.maxCleared || 0), 'gold') +
         row('누적 환생 횟수', full(prestige.count || 0) + '회') +
-        row('보유 환생 코인', '💫 ' + full(shopCoins) + '개', 'gold') +
+        row('보유 환생 코인', '💫 ' + fmtCoin(shopCoins) + '개', 'gold') +
         row('환생 상점 투자', psInvText) +
         row('업적 달성', full(achDone) + ' / ' + full(achTotalSteps()) + '개') +
         '</div>' +
