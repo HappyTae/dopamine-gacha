@@ -1575,6 +1575,12 @@ function renderGacha() {
     m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + pityCap + '회 ' + m.pityName +
     ' · 뽑을수록 +2.5% (50회부터 +1.2%)' +
     (unlocked ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
+  const gachaHelpMachine = document.getElementById('gachaHelpMachine');
+  if (gachaHelpMachine) {
+    const gmTxt = '지금 기계: ' + m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + pityCap + '회 ' + m.pityName + ' 확정' +
+      (unlocked ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
+    if (gachaHelpMachine.textContent !== gmTxt) gachaHelpMachine.textContent = gmTxt;
+  }
   document.getElementById('machineIcon').textContent = unlocked ? m.icon : '🔒';
 
   const miner = baseGps().miner;
@@ -2107,8 +2113,8 @@ function renderStat() {
   const subEl = document.getElementById('statSub');
   if (subEl) {
     const disc = artifactStatCostMult();
-    subEl.textContent = '덱 전체 카드의 ❤·⚔ 에 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
-      (disc < 1 ? ' · 💸 아티팩트 할인 -' + artifactPctText(artifact.current ? artifact.current.val : 0) + '%' : '');
+    subEl.textContent = '덱 전체 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
+      (disc < 1 ? ' · 💸 할인 -' + artifactPctText(artifact.current ? artifact.current.val : 0) + '%' : '');
   }
   const c1 = document.getElementById('statCost1');
   const c5 = document.getElementById('statCost5');
@@ -2851,7 +2857,10 @@ function toggleColHelp() {
   const on = view.classList.toggle('help-open');
   ['colHelpBtn', 'rcxHelpBtn'].forEach(function (id) {
     const b = document.getElementById(id);
-    if (b) b.classList.toggle('on', !!on);
+    if (b) {
+      b.classList.toggle('on', !!on);
+      b.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
   });
 }
 
@@ -4021,9 +4030,31 @@ function guideGlossary() {
   return list;
 }
 
+/* ============ 접이식 인라인 도움말 — ? 버튼과 자기 자리 박스 한 쌍 ============
+   박스는 hidden 기본값. 누를 때마다 hidden · 버튼 .on · aria-expanded 를 함께 맞춘다. */
+function toggleHelpBox(btnId, boxId) {
+  const btn = document.getElementById(btnId);
+  const box = document.getElementById(boxId);
+  if (!btn || !box) return false;
+  const open = box.hidden;
+  box.hidden = !open;
+  btn.classList.toggle('on', open);
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  return open;
+}
+
+const INLINE_HELP_PAIRS = [
+  ['gachaHelpBtn', 'gachaHelpBox'],
+  ['statHelpBtn', 'statHelpBox'],
+  ['relicPanelHelpBtn', 'relicPanelHelpBox'],
+  ['battleHelpBtn', 'battleHelpBox'],
+  ['achHelpBtn', 'achHelpBox'],
+  ['prestigeHelpBtn', 'prestigeHelpBox']
+];
+
 let tutorialMode = 'welcome';
 
-function renderTutorialGuide(mode, focusTab) {
+function renderTutorialGuide(mode) {
   const steps = document.getElementById('tutSteps');
   if (!steps) return;
   const isGuide = (mode === 'guide');
@@ -4035,7 +4066,7 @@ function renderTutorialGuide(mode, focusTab) {
   const gloss = guideGlossary();
   let html = '<div class="tut-sec-title">🗂️ 탭 한눈에 보기</div>';
   for (const t of tabs) {
-    html += '<div class="tut-step' + (focusTab === t.key ? ' guide-target' : '') + '" data-guide-tab="' + t.key + '">' +
+    html += '<div class="tut-step" data-guide-tab="' + t.key + '">' +
       '<span class="tut-ico">' + t.ico + '</span>' +
       '<div class="tut-txt"><b>' + t.name + '</b><span>' + t.text + '</span></div></div>';
   }
@@ -4050,24 +4081,41 @@ function renderTutorialGuide(mode, focusTab) {
   const skipBtn = document.getElementById('tutSkipBtn');
   if (startBtn) startBtn.textContent = isGuide ? '닫기' : '시작하기';
   if (skipBtn) skipBtn.hidden = isGuide;
-  if (isGuide && focusTab) {
-    setTimeout(function () {
-      const target = steps.querySelector('[data-guide-tab="' + focusTab + '"]');
-      if (target && target.scrollIntoView) { try { target.scrollIntoView({ block: 'start' }); } catch (e) {} }
-    }, 40);
-  }
+}
+
+/* 쉬운 용어 · 탭 안내 모달은 어떤 경로로 열든 제목줄 포함 맨 위부터 보여 준다.
+   모달(#tutorialModal)과 실제 스크롤되는 안쪽(.modal-box.tut-modal, #tutSteps)를
+   즉시 + 다음 프레임 + 잠깐 뒤까지 세 번 0으로 되돌려 직전 스크롤·포커스 영향을 지운다. */
+function resetTutorialScroll() {
+  const modal = document.getElementById('tutorialModal');
+  if (!modal) return;
+  const zero = function () {
+    modal.scrollTop = 0;
+    const boxes = modal.querySelectorAll('.modal-box, .tut-modal, #tutSteps');
+    for (let i = 0; i < boxes.length; i++) boxes[i].scrollTop = 0;
+  };
+  zero();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(zero);
+  setTimeout(zero, 60);
+}
+
+function closeTutorialModal() {
+  resetTutorialScroll();
+  closeModal('tutorialModal');
 }
 
 function openTutorialModal() {
   tutorialMode = 'welcome';
-  renderTutorialGuide('welcome', null);
+  renderTutorialGuide('welcome');
   openModal('tutorialModal');
+  resetTutorialScroll();
 }
 
-function openEasyGuide(tab) {
+function openEasyGuide() {
   tutorialMode = 'guide';
-  renderTutorialGuide('guide', tab || null);
+  renderTutorialGuide('guide');
   openModal('tutorialModal');
+  resetTutorialScroll();
 }
 
 function initTutorial() {
@@ -4079,34 +4127,33 @@ function initTutorial() {
   if (startBtn) {
     startBtn.addEventListener('click', function () {
       if (tutorialMode === 'welcome') { try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {} }
-      closeModal('tutorialModal');
+      closeTutorialModal();
     });
   }
   if (skipBtn) {
     skipBtn.addEventListener('click', function () {
       markAllTutSeen();
-      closeModal('tutorialModal');
+      closeTutorialModal();
     });
   }
   if (backdrop) {
     backdrop.addEventListener('click', function (e) {
       if (e.target === backdrop) {
         if (tutorialMode === 'welcome') { try { localStorage.setItem(TUT_WELCOME_KEY, '1'); } catch (e) {} }
-        closeModal('tutorialModal');
+        closeTutorialModal();
       }
     });
   }
   if (reopenBtn) {
     reopenBtn.addEventListener('click', function () {
       closeModal('settingsModal');
-      openEasyGuide(null);
+      openEasyGuide();
     });
   }
-  /* 각 탭의 ? — 그 탭 설명을 맨 위에 놓고 연다 */
-  const tabHelpPairs = [['gachaHelpBtn', 'gacha'], ['battleHelpBtn', 'battle'], ['achHelpBtn', 'achievements']];
-  for (const pair of tabHelpPairs) {
+  /* 각 메뉴의 ? — 자기 자리에 있는 접이식 도움말 박스만 여닫는다 (전체 안내 모달 아님) */
+  for (const pair of INLINE_HELP_PAIRS) {
     const b = document.getElementById(pair[0]);
-    if (b) b.addEventListener('click', function () { openEasyGuide(pair[1]); });
+    if (b) b.addEventListener('click', function () { toggleHelpBox(pair[0], pair[1]); });
   }
 
   let seenWelcome = null;
@@ -4445,6 +4492,7 @@ function bindEvents() {
     if (!note) return;
     const on = note.classList.toggle('show');
     this.classList.toggle('on', !!on);
+    this.setAttribute('aria-expanded', on ? 'true' : 'false');
   });
   document.getElementById('colHelpBtn').addEventListener('click', toggleColHelp);
   document.getElementById('rcxHelpBtn').addEventListener('click', toggleColHelp);

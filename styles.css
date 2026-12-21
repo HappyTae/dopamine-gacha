@@ -5174,8 +5174,37 @@ main { min-width: 0; }
   color: #fcd34d;
 }
 /* 장문 안내 줄은 화면에서 접어 둔다 (수치·상태는 그대로 노출) */
-.machine-note,
-.stat-sub { display: none; }
+.machine-note { display: none; }
+
+/* 접이식 인라인 도움말 — 카드 뽑기 · 스탯 · 유물 · 대결 · 업적 · 환생 공용 */
+.inline-help {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.inline-help b { color: var(--text); font-weight: 800; }
+.inline-help .ih-line { display: flex; flex-direction: column; gap: 1px; }
+.inline-help .ih-machine {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+.inline-help .ih-machine:empty { display: none; }
+.modal-box > .inline-help { margin: 6px 0 9px; }
+#achHelpBox { margin-bottom: 10px; }
+
+.stat-title-row { display: flex; align-items: center; gap: 6px; }
 #viewDispatch .dsp-note { display: none; }
 #viewDispatch .dsp-note.show { display: block; }
 #viewCollection .col-hint,
