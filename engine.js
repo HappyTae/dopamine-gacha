@@ -603,24 +603,30 @@ function relicIsMaxed(id) {
   return relicLv(id) >= RELIC_MAX_LV && relicGradeOf(id) >= RELIC_GRADE_MAX;
 }
 
-/* 뽑기 풀 = 최고 등급 Lv.10 미만인 유물 (1~4등급은 Lv.10 이후에도 계속 뽑혀 누적, 승급 시 이월) */
+function relicAllMaxed() {
+  return RELIC_IDS.every(function (id) { return relicIsMaxed(id); });
+}
+
+/* 뽑기 풀 = 최고 등급 Lv.10 미만인 유물 (1~4등급은 Lv.10 이후에도 계속 뽑혀 누적, 승급 시 이월).
+   모든 유물이 전설 Lv.10에 도달하면 초월(+N) 뽑기가 열려 전체 30종을 다시 뽑을 수 있다. */
 function relicPullPool() {
-  return RELIC_IDS.filter(function (id) { return !relicIsMaxed(id); });
+  const open = RELIC_IDS.filter(function (id) { return !relicIsMaxed(id); });
+  return open.length ? open : RELIC_IDS.slice();
 }
 
 /* 풀이 비었거나 승급할 유물이 있으면 안내 문구 */
 function relicPoolNote() {
   const promote = RELIC_IDS.some(function (id) { return relicCanPromote(id); });
-  if (!relicPullPool().length) {
-    return '모든 유물 최고 등급 Lv.10 달성!';
+  if (relicAllMaxed()) {
+    return '✨ 모든 유물 만렙! 초월(+N) 뽑기 중 (도감 HP·ATK +0.2%/회)';
   }
   return promote ? '⬆️ 승급 가능한 유물이 있어요' : '';
 }
 
-/* Lv.X/10 표기 (10 초과 누적 시 +N 표시) */
+/* Lv.X/10 표기 (10 초과 누적·초월 시 +N 표시) */
 function relicLvText(id) {
   const lv = relicLv(id);
-  if (lv > RELIC_MAX_LV && relicGradeOf(id) < RELIC_GRADE_MAX) {
+  if (lv > RELIC_MAX_LV) {
     return 'Lv.' + RELIC_MAX_LV + '/' + RELIC_MAX_LV + ' (+' + (lv - RELIC_MAX_LV) + ')';
   }
   return 'Lv.' + relicEffLv(id) + '/' + RELIC_MAX_LV;
@@ -753,8 +759,10 @@ function relicPullTotalCumLv() {
   return sum;
 }
 
-/* 지금 실제로 더 뽑을 수 있는 횟수 — 최고 등급 Lv.10 미만인 유물의 남은 총 스텝 */
+/* 지금 실제로 더 뽑을 수 있는 횟수 — 최고 등급 Lv.10 미만인 유물의 남은 총 스텝.
+   모든 유물이 전설 Lv.10이면 초월(+N) 뽑기가 열려 상한이 없다. */
 function relicPullRemainingLv() {
+  if (relicAllMaxed()) return Infinity;
   let n = 0;
   for (const rid of relicPullPool()) {
     const g = relicGradeOf(rid);
@@ -792,14 +800,14 @@ function executeRelicPull(count) {
   const pulls = [];
   let newCount = 0;
   let spent = 0;
+  const wasAllMaxed = relicAllMaxed();
   const plan = relicPullPlan(count);   /* 회차별 비용 — 표시 금액과 1🍗도 틀리지 않게 그대로 쓴다 */
   let planned = 0;
   for (const c of plan) planned += c;  /* 뽑기 전 표시 금액 (뽑은 뒤에는 누적 레벨이 올라 다시 못 구한다) */
   for (let i = 0; i < count; i++) {
-    const pool = relicPullPool();   /* 뽑는 동안 Lv.10 이 되면 즉시 풀에서 빠진다 */
-    if (!pool.length) break;
-    const cost = (i < plan.length) ? plan[i]
-      : relicPullCostAt(relicPullTotalCumLv());   /* 예정에 없는 회차는 현재 누적 레벨로 */
+    const pool = relicPullPool();
+    if (!pool.length || i >= plan.length) break;
+    const cost = plan[i];
     if (state.chicken - spent < cost) break;
     spent += cost;
     const id = drawRelicId(pool);
@@ -843,7 +851,7 @@ function executeRelicPull(count) {
   });
   const refund = planned - spent;
   toast('🎰 유물 ' + pulls.length + '회 뽑기 · ' +
-    (newCount > 0 ? '새 유물 ' + newCount + '종!' : '보유 유물 강화!') +
+    (newCount > 0 ? '새 유물 ' + newCount + '종!' : (wasAllMaxed ? '초월 강화 (+' + pulls.length + ')!' : '보유 유물 강화!')) +
     (refund > 0 ? ' · 미만렙 ' + poolAtStart + '종뿐이라 🍗' + refund + ' 절약' : ''));
 }
 
