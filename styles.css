@@ -2435,6 +2435,11 @@ main { min-width: 0; }
   font-variant-numeric: tabular-nums;
 }
 
+/* 버튼 라벨 반응형 — 넓은 모바일(≥375px)은 풀 라벨(⚡자동 배치 · 🍗모두 수령 +12), 좁은 폭(<375px)은 짧은 라벨(⚡자동 · 🍗+12) */
+.dsp-actions .dsp-lbl-full,
+.dsp-actions .dsp-lbl-short { white-space: nowrap; }
+.dsp-actions .dsp-lbl-short { display: none; }
+
 #dspHelpBtn {
   width: 30px;
   height: 30px;
@@ -5905,6 +5910,26 @@ main { min-width: 0; }
 
   /* 🎼 배경음악 목록 — '미드나잇 로즈'가 한 줄에 남도록 */
   .bgm-track-btn { font-size: 9px; letter-spacing: -0.25px; padding: 6px 2px; }
+}
+
+/* 🗺️ 파견 배너 풀 라벨(≥375px) — ⚡자동 배치 · 🍗모두 수령 +9,999 가 375~390px에서도 한 줄에 들어가게 미세 조정 */
+@media (max-width: 374px) {
+  .dsp-actions .dsp-lbl-full { display: none; }
+  .dsp-actions .dsp-lbl-short { display: inline; }
+}
+@media (min-width: 375px) and (max-width: 430px) {
+  .dsp-banner-top { gap: 4px; }
+  .dsp-hourly { gap: 4px; }
+  .dsp-hourly .hl-val { font-size: 13px; letter-spacing: -0.03em; }
+  #dspSlotTag { padding: 3px 6px; font-size: 10px; }
+  .dsp-actions { gap: 4px; }
+  .dsp-actions .btn {
+    gap: 2px;
+    padding: 0 6px;
+    font-size: 10.5px;
+    letter-spacing: -0.25px;
+  }
+  #dspHelpBtn { padding: 0; letter-spacing: 0; }
 }
 
 /* ================= 🖥️ 태블릿·PC 화면 폭별 자동 확대 (2026-12-19) =================

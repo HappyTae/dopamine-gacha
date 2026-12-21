@@ -2134,14 +2134,19 @@ function updateStatButtons() {
 /* ============ 🗺️ 스테이지 파견 ============ */
 let dspEditing = -1;
 
-/* 모두 수령 버튼: 받을 치킨이 없으면 비활성(🍗0), 있을 때만 합계(🍗+12)와 함께 활성 */
+/* 모두 수령 버튼: 받을 치킨이 없으면 비활성(🍗모두 수령 / 🍗0), 있을 때만 합계(🍗모두 수령 +12 / 🍗+12)와 함께 활성.
+   넓은 폭(≥375px)은 .dsp-lbl-full, 좁은 폭(<375px)은 .dsp-lbl-short 라벨을 CSS로 골라 표시한다. */
 function updateClaimAllBtn(now) {
   const btn = document.getElementById('dspClaimAllBtn');
   if (!btn) return;
   const total = dspTotalReady(now);
   btn.disabled = !(total > 0);
   const short = fmtChickenShort(total);
-  btn.textContent = total > 0 ? '🍗+' + short : '🍗0';
+  const fullLbl = btn.querySelector('.dsp-lbl-full');
+  const shortLbl = btn.querySelector('.dsp-lbl-short');
+  if (fullLbl) fullLbl.textContent = total > 0 ? '🍗모두 수령 +' + short : '🍗모두 수령';
+  if (shortLbl) shortLbl.textContent = total > 0 ? '🍗+' + short : '🍗0';
+  btn.dataset.claimAmount = total > 0 ? '+' + short : '0';
   const label = total > 0 ? '파견 치킨 모두 수령 +' + fmtChicken(total) : '수령할 파견 치킨 없음';
   btn.title = label;
   btn.setAttribute('aria-label', label);
@@ -2160,9 +2165,14 @@ function renderDispatch() {
   updateClaimAllBtn();
   const autoDspBtn = document.getElementById('autoDspToggleBtn');
   if (autoDspBtn) {
-    /* ⚡자동: 문구는 고정, ON/OFF는 .is-on 색·테두리와 aria-pressed 로 표시 */
+    /* ⚡자동 배치: ON/OFF는 .is-on 색·테두리와 aria-pressed 로 표시 (라벨은 폭에 따라 풀/짧은 span) */
+    const autoFull = autoDspBtn.querySelector('.dsp-lbl-full');
+    const autoShort = autoDspBtn.querySelector('.dsp-lbl-short');
+    if (autoFull) autoFull.textContent = '⚡자동 배치';
+    if (autoShort) autoShort.textContent = '⚡자동';
     autoDspBtn.classList.toggle('is-on', !!state.autoDispatch);
     autoDspBtn.setAttribute('aria-pressed', state.autoDispatch ? 'true' : 'false');
+    autoDspBtn.dataset.autoState = state.autoDispatch ? 'on' : 'off';
     autoDspBtn.title = state.autoDispatch ? '파견 자동 배치 ON — 누르면 끔' : '파견 자동 배치 OFF — 켜면 즉시 최강 배치';
   }
   const view = document.getElementById('viewDispatch');
