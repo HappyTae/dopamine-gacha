@@ -1793,6 +1793,13 @@ function fmtChicken(n) {
   return Math.floor(n).toLocaleString();
 }
 
+/* 상단 🍗 알약용 축약 표시 — 1만 미만은 정확한 숫자, 그 이상은 fmt() 단위(K·M·B·T)와 맞춘다.
+   치킨 상점 모달(#shopWallet)은 fmtChicken() 풀 숫자를 그대로 보여 준다. */
+function fmtChickenShort(n) {
+  n = Math.floor(Number(n) || 0);
+  return n < 10000 ? n.toLocaleString() : fmt(n);
+}
+
 function awakenOf(lv) {
   const l = Math.max(0, Math.floor(Number(lv) || 0));
   let cur = null;

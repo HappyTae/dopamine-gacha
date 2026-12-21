@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261222-3" />
+  <meta name="app-version" content="20261222-4" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222-3" />
-  <link rel="stylesheet" href="cloud.css?v=20261221-2" />
+  <link rel="stylesheet" href="styles.css?v=20261222-4" />
+  <link rel="stylesheet" href="cloud.css?v=20261222-4" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -554,7 +554,7 @@
       <div class="am-actions">
         <button class="btn btn-1" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
           <span id="artifactModalPullLabel">🗿 1회 뽑기</span>
-          <span class="pull-sub" id="artifactModalCostText" style="margin-left:6px;">🍗 100,000</span>
+          <span class="pull-sub" id="artifactModalCostText">🍗 100,000</span>
         </button>
         <button class="btn btn-10" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
       </div>
@@ -567,8 +567,8 @@
       <div class="modal-title">⚠️ 아티팩트 다시 뽑기</div>
       <div id="artifactConfirmBody" class="artifact-confirm-body"></div>
       <div class="ap-confirm-actions">
-        <button class="btn" id="artifactConfirmCancelBtn" type="button" style="padding:11px;font-size:13px;">취소</button>
-        <button class="btn" id="artifactConfirmExecBtn" type="button" style="padding:11px;font-size:13px;font-weight:900;border-color:#fb7185;background:#2d1016;color:#ffe4e6;">재뽑기</button>
+        <button class="btn" id="artifactConfirmCancelBtn" type="button">취소</button>
+        <button class="btn" id="artifactConfirmExecBtn" type="button">재뽑기</button>
       </div>
     </div>
   </div>
@@ -850,8 +850,8 @@
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
   <script src="data.js?v=20261221-3"></script>
-  <script src="engine.js?v=20261222-1"></script>
-  <script src="ui.js?v=20261222-3"></script>
+  <script src="engine.js?v=20261222-4"></script>
+  <script src="ui.js?v=20261222-4"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

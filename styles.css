@@ -173,18 +173,21 @@ body::before {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
 }
 
-/* 1행: 재화(🍔 버거 · 🍗 치킨)를 한 줄에 나란히 */
+/* 1행: 재화(🍔 버거 · 🍗 치킨)를 한 줄에 나란히.
+   폭이 모자라면(아주 긴 숫자 등) 치킨 알약이 아랫줄 오른쪽으로 내려가고, 겹침은 구조적으로 생기지 않는다. */
 .top-currencies {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
 }
 .top-right-pills {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
+  margin-left: auto;   /* 한 줄일 때도 아랫줄로 내려갔을 때도 오른쪽 정렬 */
 }
 .settings-pill {
   display: inline-flex;
@@ -5817,9 +5820,14 @@ main { min-width: 0; }
 
 /* 좁은 폭(≤380px): 상단 재화·배율 칩·파견 버튼·설정 라벨·스펙 라벨을 한 단계 줄여 한 줄 유지 */
 @media (max-width: 380px) {
+  .top-bar { padding: 11px 10px; }
+  .top-currencies { gap: 4px; }
+  .gem-display { gap: 5px; }
   .gem-amount { font-size: 18px; }
   .gem-rate { font-size: 10px; letter-spacing: -0.2px; }
-  .spec-chip-hint { font-size: 10px; }
+  .spec-chip-hint { font-size: 10px; margin-left: -1px; }
+  .chicken-pill { padding: 6px 8px; gap: 3px; font-size: 12.5px; }
+  .chicken-pill .cp-plus { margin-left: 0; }
 
   .tag-row { gap: 4px; }
   .boost-group-label { font-size: 9px; }
@@ -5844,6 +5852,9 @@ main { min-width: 0; }
   .rcx-btns { gap: 4px; }
   .rcx-btns .rc-btn-up { font-size: 10px; padding: 4px 7px; }
   .rcx-btns .btn-1 { font-size: 10.5px; padding: 4px 7px; }
+
+  /* 유물 목록 승급 버튼에 🍗를 붙여도 320px에서 줄이 넘치지 않게 */
+  .btn.rc-btn.rc-btn-up { font-size: 10px; padding: 4px 7px; letter-spacing: 0; }
 }
 
 /* 아주 좁은 폭(≤330px): 승급 버튼·설정 라벨·스펙 라벨 글자를 더 줄여 두 줄이 되지 않게 */
@@ -6118,6 +6129,22 @@ main { min-width: 0; }
 .ac-row b { color: var(--text); font-weight: 800; text-align: right; }
 .ac-sub { font-size: 10px; color: var(--text-muted); opacity: 0.85; line-height: 1.35; }
 .ap-confirm-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; margin-top: 10px; }
+.ap-confirm-actions .btn {
+  padding: 11px 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ap-confirm-actions #artifactConfirmExecBtn {
+  font-weight: 900;
+  border-color: #fb7185;
+  background: #2d1016;
+  color: #ffe4e6;
+}
+/* 320px대에서도 '재뽑기 · 🍗100,000'이 한 줄에 들어가게 — 취소 칸은 좁게, 재뽑기 칸은 넓게 */
+@media (max-width: 360px) {
+  .ap-confirm-actions { grid-template-columns: 0.72fr 1.6fr; gap: 6px; }
+  .ap-confirm-actions .btn { padding: 11px 4px; font-size: 12px; }
+}
 
 /* 해금 순간 1회 팝업 */
 .artifact-unlock-box { text-align: center; }

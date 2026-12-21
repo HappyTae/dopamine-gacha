@@ -124,6 +124,14 @@
   text-align: right;
   line-height: 1.3;
   min-width: 0;
+  word-break: keep-all;   /* '저/장'처럼 단어 중간에서 끊기지 않게 */
+}
+
+/* 좁은 폭(≤380px): 제목과 상태 문구를 두 줄로 나눠 상태가 한 줄에 온전히 보이게 한다 */
+@media (max-width: 380px) {
+  .cloud-acc-head { flex-wrap: wrap; row-gap: 3px; }
+  .cloud-acc-right { flex: 1 1 100%; }
+  .cloud-status { font-size: 9.5px; }
 }
 
 .cloud-input {

@@ -978,7 +978,7 @@ function renderArtifactConfirm() {
     (lockOn ? '<div class="ac-sub">뽑은 뒤 다음 비용은 🍗' + fmtChicken(ARTIFACT_BASE_COST * (artifactLockMult() + 1)) + ' (×' + (artifactLockMult() + 1) + ') 이 돼요.</div>' : '');
   const execBtn = document.getElementById('artifactConfirmExecBtn');
   if (execBtn) {
-    execBtn.textContent = '재뽑기 (🍗' + fmtChicken(cost) + ')';
+    execBtn.textContent = '재뽑기 · 🍗' + fmtChicken(cost);
     execBtn.disabled = state.chicken < cost;
   }
 }
@@ -1238,7 +1238,7 @@ function relicRowItem(r) {
       ? '<button class="btn rc-btn rc-btn-off" data-act="unequip" data-id="' + id + '">해제</button>'
       : '<button class="btn btn-1 rc-btn" data-act="equip" data-id="' + id + '">장착</button>';
     const upBtn = r.promotable
-      ? '<button class="btn rc-btn rc-btn-up" data-act="promote" data-id="' + id + '">⬆️ ' + relicNextGradeCost(id) + '</button>'
+      ? '<button class="btn rc-btn rc-btn-up" data-act="promote" data-id="' + id + '">⬆️ 🍗' + relicNextGradeCost(id) + '</button>'
       : '';
     /* ⬆️ 승급은 줄의 맨 오른쪽 끝 — 장착/해제 버튼이 있어도 승급이 가장 오른쪽 */
     btns = '<div class="rc-btns">' + eqBtn + upBtn + '</div>';
@@ -1366,16 +1366,20 @@ function openRelicModal() {
   openModal('relicModal');
 }
 
-/* 1회/5회 뽑기 버튼 안의 비용 표시를 현재 누적 레벨 기준으로 다시 쓴다 */
+/* 1회/5회 뽑기 버튼 안의 비용 표시를 현재 누적 레벨 기준으로 다시 쓴다.
+   풀이 비었을 때(모든 유물 만렙)는 1회·5회 모두 '🏆 만렙'으로 통일한다 — 1회만 기본가가 남아 불일치하던 것 방지. */
 function relicCostLabels() {
+  const empty = relicPullRemainingLv() <= 0;
+  const c1 = empty ? null : relicPullNeed(1);
+  const c5 = empty ? null : relicPullNeed(5);
   const sets = [
-    ['gachaRelicCost1', relicPullCost()], ['gachaRelicCost5', relicPull5Cost()],
-    ['shopRelicCost1', relicPullCost()],  ['shopRelicCost5', relicPull5Cost()]
+    ['gachaRelicCost1', c1], ['gachaRelicCost5', c5],
+    ['shopRelicCost1', c1],  ['shopRelicCost5', c5]
   ];
   for (const s of sets) {
     const el = document.getElementById(s[0]);
     if (!el) continue;
-    const txt = '🍗 ' + s[1];
+    const txt = s[1] === null ? '🏆 만렙' : ('🍗 ' + s[1]);
     if (el.textContent !== txt) el.textContent = txt;
   }
 }
@@ -1640,7 +1644,7 @@ function renderTop() {
 
 /* ---------- 🍗 치킨 · 영구 채굴 배율 ---------- */
 function updateBoostUI() {
-  document.getElementById('chickenText').textContent = fmtChicken(state.chicken);
+  document.getElementById('chickenText').textContent = fmtChickenShort(state.chicken);
 
   /* 1행 = 🍔 채굴 보너스(치킨·도감), 2행 = ⚔️ 카드 전투 보너스(스탯·유물) */
   let mine = '';
@@ -4647,6 +4651,8 @@ renderAll();
 syncGachaSub();
 updateAutoBattleUI();   /* 저장된 ✓ 패배시 재도전 상태를 첫 화면에 바로 반영 */
 initTutorial();
+/* 첫 부팅도 가챠 탭에서 시작하므로 탭 가이드 배너를 여기서도 띄운다 (switchTab에만 있어 첫 방문 때 안 뜨던 것) */
+maybeShowTabTip('gacha');
 /* 🗿 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
