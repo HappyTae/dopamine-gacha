@@ -797,6 +797,84 @@ function renderArtifactPanel() {
 
   const help = document.getElementById('artifactPanelHelpBox');
   if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
+
+  renderShopArtifactCard();
+  const am = document.getElementById('artifactModal');
+  if (am && am.classList.contains('show')) updateArtifactModalPullBtn();
+}
+
+function renderShopArtifactCard() {
+  const card = document.getElementById('shopArtifactCard');
+  if (!card) return;
+  const open = artifactUnlocked();
+  card.classList.toggle('hidden', !open);
+  card.hidden = !open;
+  if (!open) return;
+
+  const cnt = document.getElementById('shopArtifactPullCount');
+  if (cnt) cnt.textContent = '뽑기 ' + (artifact.pulls || 0) + '회';
+
+  const curEl = document.getElementById('shopArtifactCurrent');
+  if (curEl) {
+    const parts = artifactEqLine();
+    curEl.className = 'shop-relic-eq artifact-eq' + (parts.on ? ' on' : '');
+    if (curEl.innerHTML !== parts.html) curEl.innerHTML = parts.html;
+  }
+
+  const cost = artifactCost();
+  const costEl = document.getElementById('shopArtifactCostText');
+  if (costEl) {
+    const txt = '🍗 ' + fmtChicken(cost);
+    if (costEl.textContent !== txt) costEl.textContent = txt;
+  }
+  const btn = document.getElementById('shopArtifactPullBtn');
+  if (btn) btn.disabled = !!(battle && battle.running) || state.chicken < cost;
+
+  const lockBtn = document.getElementById('shopArtifactLockBtn');
+  const lockState = document.getElementById('shopArtifactLockState');
+  const lockOn = !!artifact.locked;
+  const canLock = (artifact.pulls || 0) > 0;
+  if (lockBtn) {
+    lockBtn.classList.toggle('on', lockOn);
+    lockBtn.disabled = !canLock;
+    lockBtn.title = canLock ? '효과 종류 고정' : '아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요';
+  }
+  if (lockState) lockState.textContent = lockOn ? ('ON ×' + artifactLockMult()) : 'OFF';
+
+  const note = document.getElementById('shopArtifactNote');
+  if (note) {
+    const txt = lockOn
+      ? '🔒 종류 고정 ON · 같은 효과만 다시 뽑아요 (뽑을 때마다 비용 ×1 증가)'
+      : (artifact.current ? '다시 뽑으면 기존 효과는 사라지며 복구할 수 없어요' : '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요');
+    if (note.textContent !== txt) note.textContent = txt;
+  }
+
+  const help = document.getElementById('shopArtifactHelpBox');
+  if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
+}
+
+function toggleShopArtifactHelp() {
+  const box = document.getElementById('shopArtifactHelpBox');
+  const btn = document.getElementById('shopArtifactHelpBtn');
+  if (!box || !artifactUnlocked()) return;
+  const open = box.hidden;
+  box.hidden = !open;
+  if (btn) {
+    btn.classList.toggle('on', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+}
+
+function updateArtifactModalPullBtn() {
+  const btn = document.getElementById('artifactModalPullBtn');
+  if (!btn || !artifactUnlocked()) return;
+  const cost = artifactCost();
+  const costEl = document.getElementById('artifactModalCostText');
+  if (costEl) {
+    const txt = '🍗 ' + fmtChicken(cost);
+    if (costEl.textContent !== txt) costEl.textContent = txt;
+  }
+  btn.disabled = !!(battle && battle.running) || state.chicken < cost;
 }
 
 function toggleArtifactPanelHelp() {
@@ -811,7 +889,7 @@ function toggleArtifactPanelHelp() {
   }
 }
 
-/* 상세 모달 본문 — 현재 장착(또는 미보유 안내) · 고정 토글 — 뽑기 버튼은 넣지 않는다 */
+/* 상세 모달 본문 — 현재 장착(또는 미보유 안내) · 고정 토글 · 뽑기 버튼 상태 */
 function renderArtifactModal() {
   const body = document.getElementById('artifactDetailBody');
   if (!body) return;
@@ -844,6 +922,7 @@ function renderArtifactModal() {
       : '아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요.') + '</div>';
   const help = document.getElementById('artifactHelpBox');
   if (help) help.innerHTML = artifactHelpHtml();
+  updateArtifactModalPullBtn();
 }
 
 function openArtifactDetail() {
@@ -3985,6 +4064,16 @@ function bindEvents() {
   });
   const artifactPanelHelpBtn = document.getElementById('artifactPanelHelpBtn');
   if (artifactPanelHelpBtn) artifactPanelHelpBtn.addEventListener('click', toggleArtifactPanelHelp);
+  const shopArtifactPullBtn = document.getElementById('shopArtifactPullBtn');
+  if (shopArtifactPullBtn) shopArtifactPullBtn.addEventListener('click', onArtifactPullClick);
+  const shopArtifactLockBtn = document.getElementById('shopArtifactLockBtn');
+  if (shopArtifactLockBtn) shopArtifactLockBtn.addEventListener('click', function () {
+    if ((artifact.pulls || 0) <= 0) return;
+    toggleArtifactLock();
+    renderAll();
+  });
+  const shopArtifactHelpBtn = document.getElementById('shopArtifactHelpBtn');
+  if (shopArtifactHelpBtn) shopArtifactHelpBtn.addEventListener('click', toggleShopArtifactHelp);
   const artifactDetailBody = document.getElementById('artifactDetailBody');
   if (artifactDetailBody) artifactDetailBody.addEventListener('click', function (ev) {
     const b = (ev.target && ev.target.closest) ? ev.target.closest('#artifactLockBtn') : null;
@@ -4004,13 +4093,8 @@ function bindEvents() {
   });
   const closeArtifactBtn = document.getElementById('closeArtifactBtn');
   if (closeArtifactBtn) closeArtifactBtn.addEventListener('click', function () { closeModal('artifactModal'); });
-  const artifactGoGachaBtn = document.getElementById('artifactGoGachaBtn');
-  if (artifactGoGachaBtn) artifactGoGachaBtn.addEventListener('click', function () {
-    closeModal('artifactModal');
-    gachaSubTab = 'relic';
-    if (appTab !== 'gacha') switchTab('gacha');
-    else { syncGachaSub(); renderAll(); }
-  });
+  const artifactModalPullBtn = document.getElementById('artifactModalPullBtn');
+  if (artifactModalPullBtn) artifactModalPullBtn.addEventListener('click', onArtifactPullClick);
   const artifactConfirmCancelBtn = document.getElementById('artifactConfirmCancelBtn');
   if (artifactConfirmCancelBtn) artifactConfirmCancelBtn.addEventListener('click', function () { closeModal('artifactConfirmModal'); });
   const artifactConfirmExecBtn = document.getElementById('artifactConfirmExecBtn');

@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261221-12" />
+  <meta name="app-version" content="20261221-13" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -481,6 +481,29 @@
         <button class="btn shop-relic-open" id="relicFromShopBtn">🏺 유물 목록 · 장착하기</button>
       </div>
 
+      <div class="shop-card artifact-panel hidden" id="shopArtifactCard" hidden>
+        <div class="rp-head">
+          <span class="rp-title">🗿 아티팩트 뽑기</span>
+          <span class="rp-head-right">
+            <span class="rp-count" id="shopArtifactPullCount">뽑기 0회</span>
+            <button class="help-btn" id="shopArtifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="shopArtifactHelpBox">?</button>
+          </span>
+        </div>
+        <div class="shop-relic-eq artifact-eq" id="shopArtifactCurrent"></div>
+        <div class="ap-btns">
+          <button class="btn btn-1" id="shopArtifactPullBtn" type="button">
+            <span>1회 뽑기</span>
+            <span class="pull-sub" id="shopArtifactCostText">🍗 100,000</span>
+          </button>
+          <button class="ap-lock" id="shopArtifactLockBtn" type="button" title="효과 종류 고정">
+            <span class="ap-lock-top">🔒 종류 고정</span>
+            <span class="ap-lock-state" id="shopArtifactLockState">OFF</span>
+          </button>
+        </div>
+        <div class="ap-note" id="shopArtifactNote"></div>
+        <div class="artifact-help" id="shopArtifactHelpBox" hidden></div>
+      </div>
+
       <button class="btn shop-close" id="closeBoostBtn">닫기</button>
     </div>
   </div>
@@ -515,14 +538,17 @@
     </div>
   </div>
 
-  <!-- 🗿 아티팩트 상세 모달 — 해금 후 상단 🗿 아이콘을 누르면 열림 (뽑기 버튼은 없음) -->
+  <!-- 🗿 아티팩트 상세 모달 — 해금 후 상단 🗿 아이콘을 누르면 열림 -->
   <div class="modal-backdrop" id="artifactModal">
     <div class="modal-box artifact-modal-box" style="text-align:left;">
       <div class="modal-title" style="text-align:center;">🗿 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
       <div id="artifactDetailBody"></div>
       <div class="artifact-help" id="artifactHelpBox" hidden></div>
       <div class="am-actions">
-        <button class="btn btn-1" id="artifactGoGachaBtn" type="button" style="padding:10px;font-size:12px;">🎰 뽑기 탭으로 이동</button>
+        <button class="btn btn-1" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
+          <span id="artifactModalPullLabel">🗿 1회 뽑기</span>
+          <span class="pull-sub" id="artifactModalCostText" style="margin-left:6px;">🍗 100,000</span>
+        </button>
         <button class="btn btn-10" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
       </div>
     </div>
