@@ -1471,6 +1471,8 @@ body.eco-mode *::after {
 .results-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  align-content: start;   /* 높이 고정(min-height) 중에도 카드 줄이 늘어나지 않게 */
+  overflow-anchor: none;  /* 새 결과가 한 장씩 붙어도 브라우저가 스크롤을 임의로 보정하지 않게 */
   gap: 8px;
   width: 100%;
 }

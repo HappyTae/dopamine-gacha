@@ -1728,9 +1728,24 @@ function renderResults(drops) {
   const grid = document.getElementById('resultsGrid');
   resultsSeq += 1;
   const seq = resultsSeq;
+  /* 결과를 비우기 전에 지금 높이를 minHeight로 잠시 잡아 둔다 — innerHTML='' 로 그리드가
+     0px로 줄면 문서 높이도 줄어 브라우저가 scrollY를 위로 끌어올려(연타할수록 맨 위로 튄다).
+     연타 중 아직 다 못 그린 이전 결과의 높이도 함께 지켜 준다. */
+  const prevH = Math.max(grid.offsetHeight, parseFloat(grid.style.minHeight) || 0);
+  if (prevH > 0) grid.style.minHeight = prevH + 'px';
   grid.innerHTML = '';
   const sorted = drops.slice().sort(function (a, b) { return b.item.rank - a.item.rank; });
   const many = drops.length > 10;
+  /* 카드를 다 그린 뒤(더 새로운 뽑기가 끼어들지 않았을 때만) 높이 고정을 푼다.
+     더 짧은 결과로 바뀌어 문서가 줄어도 보던 위치는 최대한 그대로 둔다. */
+  const releaseHeight = function () {
+    if (seq !== resultsSeq) return;
+    if (!grid.style.minHeight) return;
+    const y = window.scrollY || window.pageYOffset || 0;
+    grid.style.minHeight = '';
+    void grid.offsetHeight;   /* 바뀐 높이로 레이아웃을 먼저 확정 */
+    if ((window.scrollY || window.pageYOffset || 0) !== y) window.scrollTo(0, y);
+  };
   const makeCard = function (d) {
     if (seq !== resultsSeq) return;   /* 더 새로운 결과가 이미 그려졌으면 버린다 */
     const card = document.createElement('div');
@@ -1752,10 +1767,15 @@ function renderResults(drops) {
   }
   if (ecoMode || many) {
     sorted.forEach(makeCard);
+    releaseHeight();
     return;
   }
+  if (!sorted.length) { releaseHeight(); return; }
   sorted.forEach(function (d, idx) {
-    setTimeout(function () { makeCard(d); }, idx * 45);
+    setTimeout(function () {
+      makeCard(d);
+      if (idx === sorted.length - 1) releaseHeight();
+    }, idx * 45);
   });
 }
 
