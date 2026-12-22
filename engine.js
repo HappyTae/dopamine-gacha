@@ -2636,6 +2636,8 @@ function makeFighter(item, side, idx) {
 function buildEnemyFighters(stageDef) {
   const out = [];
   let seed = ((stageDef.stage * 2654435761) ^ 0x9e3779b9) >>> 0;
+  /* 🎲 적 이름·이모지 뽑기(enemySkinSeed)는 이름용 난수에만 섞는다 — HP·ATK 계산에는 쓰이지 않는다 */
+  if (enemySkinSeed) seed = (seed ^ Math.imul(enemySkinSeed, 0x85ebca6b)) >>> 0;
   const nextRand = function () {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed;
@@ -2666,6 +2668,40 @@ function buildEnemyFighters(stageDef) {
     });
   }
   return out;
+}
+
+/* 🎲 적 이름·이모지 교체 — 순수 재미 요소(2026-12-23). 저장하지 않는 메모리 시드다.
+   ENEMY_ADJ × ENEMY_POOL = 100×80 = 8,000가지 조합에서 이름·이모지만 새로 뽑는다.
+   HP·maxHP·ATK·보스 왕관·인원 수는 buildEnemyFighters 가 시드와 무관하게 그대로 계산한다. */
+let enemySkinSeed = 0;
+
+/* 직전과 비교해 모든 적의 이름·이모지가 달라졌는지 */
+function enemySkinsAllChanged(before, after) {
+  if (!before || before.length !== after.length) return true;
+  for (let i = 0; i < before.length; i++) {
+    if (before[i].name === after[i].name && before[i].icon === after[i].icon) return false;
+  }
+  return true;
+}
+
+/* 버튼이 잠겨야 하는 순간: 전투 진행 중 · 연속 도전 중 · 스킵 연출 중 */
+function enemyRerollLocked() {
+  return !!(battle && battle.running) || !!battleAuto || !!battleSkipBusy ||
+    ((typeof battleAutoStopPending === 'function') && battleAutoStopPending());
+}
+
+/* 시드를 1씩 올려, 모든 적의 이름·이모지가 직전과 달라지는 조합이 나올 때까지 다시 뽑는다 */
+function rerollEnemySkins() {
+  if (enemyRerollLocked()) return false;
+  const st = getStage(pve.stage);
+  const before = buildEnemyFighters(st);
+  for (let tries = 0; tries < 64; tries++) {
+    enemySkinSeed = (enemySkinSeed + 1) >>> 0;
+    if (enemySkinSeed === 0) enemySkinSeed = 1;
+    const after = buildEnemyFighters(st);
+    if (enemySkinsAllChanged(before, after)) return true;
+  }
+  return true;
 }
 
 /* ============ 전투 ============ */

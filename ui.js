@@ -2695,6 +2695,14 @@ function updateFightButtonUI() {
     sb.classList.toggle('ready', !!ok);
     sb.title = ok ? '100% 승리 확정 — 바로 클리어' : '전투 스킵';
   }
+  updateEnemyRerollBtn();
+}
+
+/* 🎲 적 이름·이모지 교체 버튼 — 전투 진행 중 · 연속 도전 중 · 스킵 연출 중에는 잠근다 */
+function updateEnemyRerollBtn() {
+  const btn = document.getElementById('enemyRerollBtn');
+  if (!btn) return;
+  btn.disabled = enemyRerollLocked();
 }
 
 /* ⏭️ 전투 스킵 파괴 연출 — 상대 카드가 쓰러질 때(markDead)와 같은 파편·효과음·반동을 한꺼번에 */
@@ -3775,6 +3783,7 @@ function updateAutoBattleUI() {
       : '';
   const sk = document.getElementById('autoStreak');
   if (sk) sk.textContent = battleAutoStreak > 0 ? (battleAutoStreak + '연승') : '—';
+  updateEnemyRerollBtn();
 }
 
 function showResult(win, reward, firstClear, stageNum, relicFill) {
@@ -4963,6 +4972,15 @@ function bindEvents() {
   document.getElementById('fightBtn').addEventListener('click', function () {
     if (battleAuto) battleAutoOff('manual');
     startBattle();
+  });
+  /* 🎲 적 이름·이모지 교체 — 이름·이모지만 새로 뽑고 전투력은 그대로 */
+  const enemyRerollBtn = document.getElementById('enemyRerollBtn');
+  if (enemyRerollBtn) enemyRerollBtn.addEventListener('click', function () {
+    if (enemyRerollLocked()) return;
+    if (!rerollEnemySkins()) return;
+    playSfxKey('tap');
+    renderArena();
+    updateEnemyRerollBtn();
   });
   const battleSkipBtn = document.getElementById('battleSkipBtn');
   if (battleSkipBtn) battleSkipBtn.addEventListener('click', function () {
