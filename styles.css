@@ -1414,6 +1414,27 @@ body.eco-mode *::after {
 .btn:active:not(:disabled) { transform: scale(0.95); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
+/* ⏱️ 꾹 누르기 연속 실행 (2026-12-23) — 길게 누를 때 iOS 선택·콜아웃 팝업 방지 */
+#pull1Btn, #pull10Btn, #pull50Btn,
+#statPull1Btn, #statPull5Btn, #statPull10Btn,
+#gachaRelicPull1Btn, #gachaRelicPull5Btn,
+#battleSkipBtn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* 연속 실행 중 표시 — 은은한 골드 테두리 + 눌린 느낌 */
+.btn.hold-active:not(:disabled) {
+  border-color: #fde68a;
+  box-shadow: 0 0 0 2px rgba(253, 230, 138, 0.5), 0 0 12px rgba(251, 191, 36, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  transform: scale(0.96);
+  filter: brightness(1.08);
+}
+.btn-skip.hold-active:not(:disabled) {
+  background: rgba(253, 230, 138, 0.28);
+  color: #fef3c7;
+}
+
 .btn-1 {
   border-color: #d97706;
   background: #291e07;

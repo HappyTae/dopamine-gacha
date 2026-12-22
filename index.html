@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261223-2" />
-  <link rel="manifest" href="manifest.json?v=20261223-2" />
+  <meta name="app-version" content="20261223-3" />
+  <link rel="manifest" href="manifest.json?v=20261223-3" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261223-2" />
-  <link rel="stylesheet" href="cloud.css?v=20261223-2" />
+  <link rel="stylesheet" href="styles.css?v=20261223-3" />
+  <link rel="stylesheet" href="cloud.css?v=20261223-3" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -91,6 +91,7 @@
           <div class="ih-line"><b>🎯 천장</b>정해진 횟수만큼 뽑으면 높은 등급이 확정으로 나오는 안전장치예요. 지금 기계의 천장 횟수는 위의 막대에 보여요.</div>
           <div class="ih-line"><b>⛏ 자동 채굴</b>보유한 카드 중 제일 센 1장이 가만히 있어도 🍔를 알아서 모아 줘요.</div>
           <div class="ih-line"><b>📚 도감 보너스</b>카드를 새로 모으거나 ★을 올릴수록 🍔 채굴 배율이 영구히 올라가요.</div>
+          <div class="ih-line"><b>⏱️ 꾹 누르기</b>뽑기 버튼을 1초 이상 누르고 있으면 1초마다 자동으로 실행돼요.</div>
           <div class="ih-machine" id="gachaHelpMachine"></div>
         </div>
 
@@ -151,6 +152,7 @@
         <div class="inline-help" id="statHelpBox" hidden>
           <div class="ih-line"><b>❤ HP · ⚔ ATK 영구 강화</b>🍔 햄버거로 1·5·10회 강화해요. 결과는 덱 전체 카드의 ❤ HP와 ⚔ ATK에 영구히 더해져요.</div>
           <div class="ih-line"><b>💡 참고</b>강화할수록 비용이 올라가고, 환생하면 이 회차의 스탯 강화는 초기화돼요.</div>
+          <div class="ih-line"><b>⏱️ 꾹 누르기</b>강화 버튼을 1초 이상 누르고 있으면 1초마다 자동으로 실행돼요.</div>
         </div>
         <div class="stat-rates" id="statRates"></div>
         <div class="stat-buttons">
@@ -204,6 +206,7 @@
           <div class="ih-line"><b>⬆️ 중복 · 승급</b>같은 유물이 또 나오면 레벨이 올라 효과가 세져요. Lv.10에서 승급하면 다음 등급 Lv.1이 되고, 전설 Lv.10이 최종 만렙이에요.</div>
           <div class="ih-line"><b>🛡️ 장착</b>보유한 유물 중 최대 3종까지 장착해 전투에 써요. 스테이지 10·20 클리어 시 칸이 하나씩 늘어요.</div>
           <div class="ih-line"><b>📉 낮은 등급 우선</b>체크하면 아직 덜 모은 낮은 등급 유물부터 골라 키워요.</div>
+          <div class="ih-line"><b>⏱️ 꾹 누르기</b>뽑기 버튼을 1초 이상 누르고 있으면 1초마다 자동으로 실행돼요.</div>
         </div>
 
         <div class="relic-pool-note" id="gachaRelicNote"></div>
@@ -315,6 +318,7 @@
         <div class="ih-line"><b>🔁 연속 도전 &amp; 3배속</b>켜면 결과 창 없이 다음 스테이지로 계속 도전하고 3배속으로 빨라져요. 다시 누르면 지금 싸우는 판까지만 끝내고 멈춰요.</div>
         <div class="ih-line"><b>✓ 패배시 재도전</b>켜 두면 연속 도전 중에 져도 같은 스테이지에 계속 다시 도전해요. 끄면 패배했을 때 멈춰요.</div>
         <div class="ih-line"><b>⏭️ 스킵</b>지금 덱으로 100% 이기는 게 확정된 판만, 전투를 길게 돌리지 않고 상대 카드를 바로 격파해요. 클리어 팝업 없이 바로 다음 스테이지로 넘어가요. 그런 판에서만 버튼이 켜지고, 아슬아슬한 판에는 열리지 않아요.</div>
+        <div class="ih-line"><b>⏱️ 꾹 누르기</b>스킵 버튼을 1초 이상 누르고 있으면 1초마다 자동으로 실행되고, 100% 승리 판이 끝나면 멈춰요.</div>
       </div>
 
       <!-- 내 덱 조작 바 한 줄 — 카드는 전장(#myFighters)에만 그린다 -->
@@ -909,9 +913,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261223-2"></script>
-  <script src="engine.js?v=20261223-2"></script>
-  <script src="ui.js?v=20261223-2"></script>
-  <script src="cloud.js?v=20261223-2"></script>
+  <script src="data.js?v=20261223-3"></script>
+  <script src="engine.js?v=20261223-3"></script>
+  <script src="ui.js?v=20261223-3"></script>
+  <script src="cloud.js?v=20261223-3"></script>
 </body>
 </html>

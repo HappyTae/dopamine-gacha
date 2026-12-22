@@ -537,7 +537,7 @@ function openStatSummary() {
   openModal('statSummaryModal');
 }
 
-function openModal(id) { document.getElementById(id).classList.add('show'); }
+function openModal(id) { holdCancel('modal'); document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
 /* ================= 🎴 가챠 화면 — 카드 · 강화 · 유물 · 상점 · 환생 ================= */
@@ -4219,6 +4219,7 @@ function resetScrollToTop() {
 }
 
 function switchTab(tab) {
+  holdCancel('tab');   /* 탭을 옮기면 꾹 누르기 연속 실행은 즉시 끝낸다 */
   appTab = tab;
   /* 다른 탭으로 나가면 연속 도전은 조용히 끝낸다 */
   if (tab !== 'battle' && battleAuto) battleAutoOff('tab');
@@ -4525,6 +4526,171 @@ function buildMachineTabs() {
     })(k);
     wrap.appendChild(btn);
   }
+}
+
+/* ================= ⏱️ 꾹 누르기 연속 실행 (2026-12-23) =================
+   뽑기 · 스탯 강화 · 유물 뽑기 · 전투 스킵 버튼을 1초 이상 누르고 있으면
+   1초마다 자동으로 실행한다.
+   · 1초 미만 탭: 기존 click 1회와 똑같이 동작 (중복 실행 없음)
+   · 1,000ms 유지: 즉시 1회 실행 + 1,000ms 간격 반복 + .hold-active 표시
+   · 손 떼기 · 취소 · 이탈 · 화면 숨김 · 탭 전환 · 모달 · 비활성(disabled) 시 즉시 정지
+   · 연속 실행이 발동한 뒤 손을 뗄 때 오는 click 1회는 무시한다 (마지막 중복 방지)
+   대상에서 아티팩트 뽑기 · 슬롯 스핀 · 환생/구매/모달 확인 버튼은 제외한다. */
+const HOLD_DELAY_MS = 1000;
+const HOLD_REPEAT_MS = 1000;
+const HOLD_MOVE_CANCEL_PX = 12;
+const HOLD_BUTTON_IDS = [
+  'pull1Btn', 'pull10Btn', 'pull50Btn',
+  'statPull1Btn', 'statPull5Btn', 'statPull10Btn',
+  'gachaRelicPull1Btn', 'gachaRelicPull5Btn',
+  'battleSkipBtn'
+];
+
+const holdRepeat = {
+  btn: null,          /* 지금 꾹 누르고 있는 버튼 (1초 대기 중이거나 연속 실행 중) */
+  pointerId: null,
+  downX: 0,
+  downY: 0,
+  delayTimer: null,   /* 1,000ms 유지 대기 */
+  repeatTimer: null,  /* 1,000ms 반복 간격 */
+  watchdogTimer: null,/* 중지 안전장치 (비활성 · 모달 · 숨김) */
+  active: false,      /* 연속 실행 모드에 들어갔는지 */
+  suppressBtn: null   /* 손 뗄 때 따라오는 브라우저 click 1회를 무시할 버튼 */
+};
+
+/* 연출 중 잠깐 비활성화되는 경우 — 이때는 멈추지 않고 다음 틱에 다시 본다
+   (카드 뽑기 160ms 연출 · 전투 스킵 360ms 파괴 연출) */
+function holdTransientBusy(btn) {
+  if (!btn) return false;
+  if (btn.id === 'battleSkipBtn') return (typeof battleSkipBusy !== 'undefined') && battleSkipBusy;
+  if (btn.id === 'pull1Btn' || btn.id === 'pull10Btn' || btn.id === 'pull50Btn') return isPulling;
+  if (btn.id === 'statPull1Btn' || btn.id === 'statPull5Btn' || btn.id === 'statPull10Btn') return isStatPulling;
+  return false;
+}
+
+function holdAnyModalOpen() {
+  return !!document.querySelector('.modal-backdrop.show');
+}
+
+function holdClearTimers() {
+  if (holdRepeat.delayTimer) { clearTimeout(holdRepeat.delayTimer); holdRepeat.delayTimer = null; }
+  if (holdRepeat.repeatTimer) { clearInterval(holdRepeat.repeatTimer); holdRepeat.repeatTimer = null; }
+  if (holdRepeat.watchdogTimer) { clearInterval(holdRepeat.watchdogTimer); holdRepeat.watchdogTimer = null; }
+}
+
+/* 꾹 누르기 제스처 종료 — 타이머 정리 + .hold-active 제거.
+   연속 실행이 한 번이라도 발동했으면 손 뗄 때 따라오는 click 1회를 무시하도록 표시한다. */
+function holdEndGesture(suppressTrailingClick) {
+  if (!holdRepeat.btn) return;
+  const b = holdRepeat.btn;
+  const wasActive = holdRepeat.active;
+  holdClearTimers();
+  b.classList.remove('hold-active');
+  holdRepeat.btn = null;
+  holdRepeat.pointerId = null;
+  holdRepeat.active = false;
+  if (suppressTrailingClick && wasActive) holdRepeat.suppressBtn = b;
+}
+
+function holdCancel(reason) { holdEndGesture(true); }
+
+/* 1,000ms 유지 → 연속 실행 모드 진입: 즉시 1회 + 1,000ms 간격 반복 */
+function holdBeginRepeat(b) {
+  holdRepeat.delayTimer = null;
+  if (holdRepeat.btn !== b) return;
+  if (b.disabled) { holdEndGesture(false); return; }
+  holdRepeat.active = true;
+  b.classList.add('hold-active');
+  b.click();   /* 스크립트 click(isTrusted=false) — 기존 click 처리기를 그대로 탄다 */
+  holdRepeat.repeatTimer = setInterval(holdTick, HOLD_REPEAT_MS);
+  holdRepeat.watchdogTimer = setInterval(holdWatchdog, 100);
+}
+
+/* 1,000ms 마다 반복 실행 — 비활성이면 정지, 연출 중 일시 비활성이면 이번 틱만 건너뛴다 */
+function holdTick() {
+  const b = holdRepeat.btn;
+  if (!b || !holdRepeat.active) return;
+  if (holdAnyModalOpen() || document.visibilityState === 'hidden') { holdEndGesture(true); return; }
+  if (b.disabled) {
+    if (holdTransientBusy(b)) return;
+    holdEndGesture(true);
+    return;
+  }
+  b.click();
+}
+
+/* 100ms 안전장치 — 재화 부족(disabled) · 모달 · 화면 숨김 · 요소가 숨겨졌을 때 즉시 정지 */
+function holdWatchdog() {
+  const b = holdRepeat.btn;
+  if (!b || !holdRepeat.active) return;
+  if (holdAnyModalOpen() || document.visibilityState === 'hidden' || b.getClientRects().length === 0) {
+    holdEndGesture(true);
+    return;
+  }
+  if (b.disabled && !holdTransientBusy(b)) holdEndGesture(true);
+}
+
+function bindHoldRepeat() {
+  for (const id of HOLD_BUTTON_IDS) {
+    (function (btn) {
+      if (!btn) return;
+      btn.addEventListener('pointerdown', function (ev) {
+        if (ev.isPrimary === false) return;
+        if (ev.button !== 0) return;                 /* 왼쪽 버튼 · 터치 · 펜만 */
+        if (btn.disabled) return;
+        if (holdRepeat.btn && holdRepeat.btn !== btn) holdEndGesture(true);
+        holdClearTimers();
+        btn.classList.remove('hold-active');
+        holdRepeat.btn = btn;
+        holdRepeat.pointerId = ev.pointerId;
+        holdRepeat.downX = ev.clientX || 0;
+        holdRepeat.downY = ev.clientY || 0;
+        holdRepeat.active = false;
+        holdRepeat.delayTimer = setTimeout(function () { holdBeginRepeat(btn); }, HOLD_DELAY_MS);
+      });
+      btn.addEventListener('pointermove', function (ev) {
+        if (holdRepeat.btn !== btn || holdRepeat.pointerId !== ev.pointerId) return;
+        const dx = (ev.clientX || 0) - holdRepeat.downX;
+        const dy = (ev.clientY || 0) - holdRepeat.downY;
+        if (dx * dx + dy * dy > HOLD_MOVE_CANCEL_PX * HOLD_MOVE_CANCEL_PX) {
+          holdEndGesture(true);   /* 스크롤 의도 — 길게 누르기 취소 */
+        }
+      });
+      btn.addEventListener('pointerup', function (ev) {
+        if (holdRepeat.btn !== btn || holdRepeat.pointerId !== ev.pointerId) return;
+        holdEndGesture(true);
+      });
+      btn.addEventListener('pointercancel', function (ev) {
+        if (holdRepeat.btn !== btn || holdRepeat.pointerId !== ev.pointerId) return;
+        holdEndGesture(true);
+      });
+      btn.addEventListener('pointerleave', function () {
+        if (holdRepeat.btn !== btn) return;
+        holdEndGesture(true);
+      });
+      btn.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });   /* iOS/Android 길게 누르기 팝업 방지 */
+    })(document.getElementById(id));
+  }
+
+  /* 연속 실행 뒤 손을 뗄 때 따라오는 브라우저 click 1회 무시 (스크립트 click은 isTrusted=false 라 통과) */
+  document.addEventListener('click', function (ev) {
+    if (!ev.isTrusted || !holdRepeat.suppressBtn) return;
+    const target = (ev.target && ev.target.closest) ? ev.target.closest('button') : null;
+    if (target === holdRepeat.suppressBtn) {
+      holdRepeat.suppressBtn = null;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+    }
+  }, true);
+
+  /* 새 제스처가 시작되면 지난번 무시 표시는 지운다 */
+  document.addEventListener('pointerdown', function () { holdRepeat.suppressBtn = null; }, true);
+
+  window.addEventListener('blur', function () { holdCancel('blur'); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') holdCancel('hidden');
+  });
 }
 
 /* ================= 🖱 이벤트 바인딩 · 부팅 · 타이머 ================= */
@@ -4868,6 +5034,7 @@ function bindEvents() {
     const next = btn.getAttribute('data-gacha-sub');
     if (GACHA_SUB_KEYS.indexOf(next) < 0) return;
     if (gachaSubTab === next) return;
+    holdCancel('subtab');   /* 서브탭을 옮기면 꾹 누르기 연속 실행은 즉시 끝낸다 */
     gachaSubTab = next;
     syncGachaSub();
   });
@@ -5093,6 +5260,7 @@ buildStatRates();
 buildBgmTrackList();
 setBgmAccordion(false);   /* 첫 화면에서도 접힌 상태 */
 bindEvents();
+bindHoldRepeat();   /* ⏱️ 뽑기·강화·스킵 버튼 꾹 누르기 연속 실행 */
 syncRelicLowUI();   /* 저장된 📉 낮은 등급 우선 체크 상태를 첫 화면에 바로 반영 */
 checkOffline();
 renderAll();
