@@ -4042,7 +4042,7 @@ function checkOffline() {
   const now = Date.now();
   const rawMs = now - (state.lastSavedAt || now);
   if (rawMs < 20000) return;
-  const cappedMs = Math.min(rawMs, OFFLINE_CAP_SEC * 1000); // 최대 100시간 · 지급률 100%
+  const cappedMs = Math.min(rawMs, OFFLINE_CAP_SEC * 1000); // 최대 24시간 · 지급률 100%
   pendingOff = offlineGain(cappedMs);
   if (pendingOff <= 0) return;
   const mins = Math.floor(cappedMs / 60000);
