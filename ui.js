@@ -523,10 +523,26 @@ function renderRelicBar() {
     '</div>';
   }
 
+  /* 잠금 칸 — 처음부터 3칸 자리를 고정해 두어 해금될 때 화면이 밀리지 않게 한다 */
+  function lockedSlotHtml(idx) {
+    const unlockStage = idx === 1 ? 10 : 20;
+    return '<div class="relic-slot locked" aria-disabled="true">' +
+      '<button class="relic-hit" type="button" disabled>' +
+        '<span class="relic-ico">🔒</span>' +
+        '<span class="relic-main">' +
+          '<span class="relic-name">유물 슬롯 ' + (idx + 1) + '</span>' +
+          '<span class="relic-eff">STAGE ' + unlockStage + ' 클리어 시 사용 가능</span>' +
+        '</span>' +
+      '</button>' +
+    '</div>';
+  }
+
   const wrap = document.getElementById('relicBar');
   if (!wrap) return;
   const rows = [];
-  for (let i = 0; i < maxS; i++) rows.push(slotHtml(i, eq[i] || null));
+  for (let i = 0; i < RELIC_MAX_SLOTS; i++) {
+    rows.push(i < maxS ? slotHtml(i, eq[i] || null) : lockedSlotHtml(i));
+  }
   wrap.innerHTML = '<div class="relic-stack">' + rows.join('') + '</div>';
   wrap.querySelectorAll('[data-relicopen]').forEach(function (el) {
     el.addEventListener('click', openRelicModal);
