@@ -2027,24 +2027,26 @@ main { min-width: 0; }
 .side-label.foe { color: #fb7185; }
 .side-label.mine { color: #d4d4d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* 🎲 적 이름·이모지 교체 — '적' 라벨 바로 옆. 절대 배치라 전장 높이·다른 요소 위치가 변하지 않는다 */
+/* 🎲 적 이름·이모지 교체 — 전장 상단 오른쪽 끝. 절대 배치라 전장 높이·다른 요소 위치가 변하지 않는다 */
 .foe-reroll-btn {
   position: absolute;
-  left: 20px;
-  top: 5px;
-  width: 16px;
-  height: 16px;
-  padding: 0;
+  right: 8px;
+  top: 3px;
+  height: 18px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
+  gap: 3px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.05);
   color: #c7c7d1;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   opacity: 0.9;
   transition: transform 0.08s ease, background 0.12s ease, opacity 0.12s ease;
