@@ -885,8 +885,6 @@ function relicPullNeed(count) {
   return sum;
 }
 
-function relicPull5Cost() { return relicPullNeed(5); }
-
 function executeRelicPull(count) {
   if (!(count === 1 || count === 5)) return;
   if (battle && battle.running) { toast('전투 중에는 유물을 뽑을 수 없어요'); return; }

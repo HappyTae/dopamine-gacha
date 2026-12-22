@@ -851,8 +851,12 @@ function artifactLockTargetHtml() {
   const chip = function (slot) {
     const e = artifactSlotEntry(slot);
     const eff = e ? ARTIFACT_BY_ID[e.id] : null;
-    return '<button type="button" class="as-target-chip' + (t === slot ? ' on' : '') + '" data-art-lockslot="' + slot + '"' + (dis ? ' disabled' : '') + '>' +
-      slot + '번 고정' + (eff ? ' · ' + eff.icon + ' ' + eff.name : '') + '</button>';
+    /* 칩이 좁아 효과 이름까지 넣으면 390px·320px 모두 말줄임(…)으로 잘렸다(2026-12-23).
+       칩에는 슬롯 번호와 아이콘만 두고, 전체 이름은 title·aria-label 로 남긴다 */
+    const full = slot + '번 슬롯 고정' + (eff ? ' · ' + eff.icon + ' ' + eff.name : '');
+    return '<button type="button" class="as-target-chip' + (t === slot ? ' on' : '') + '" data-art-lockslot="' + slot + '"' +
+      ' title="' + full + '" aria-label="' + full + '"' + (dis ? ' disabled' : '') + '>' +
+      slot + '번 고정' + (eff ? ' · ' + eff.icon : '') + '</button>';
   };
   return '<div class="as-target-row"><span class="as-target-lbl">🔒 고정 대상</span>' + chip(1) + chip(2) + '</div>' +
     (artifact.locked ? '<div class="as-target-note">고정을 끈 뒤에 고정할 슬롯을 바꿀 수 있어요</div>' : '');

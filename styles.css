@@ -2083,6 +2083,20 @@ main { min-width: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 좁은 화면(360px 이하)의 전투 카드 — 한 줄 고정으로는 긴 적·카드 이름이 말줄임(…)으로 잘려
+   (2026-12-23 320px에서 8,000조합·왕관 포함 16,000개 중 240개) 어절 단위 두 줄 허용으로 바꾼다. 390px 이상은 기존 그대로. */
+@media (max-width: 360px) {
+  .fighter .f-name {
+    width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: keep-all;
+    text-align: center;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+}
 .fighter .f-hp {
   font-size: 8px;
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -4473,11 +4487,14 @@ main { min-width: 0; }
   color: var(--text-muted);
   cursor: pointer;
 }
+/* 장착 칩 이름 — 칸보다 긴 이름(30종 중 6종)은 말줄임(…) 대신 어절 단위 두 줄로 보여 준다.
+   한 줄에 들어가는 이름은 모양 그대로다. */
 .relic-sum-chip > span:first-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  line-height: 1.15;
+  text-align: left;
 }
 .relic-sum-chip > span:last-child {
   flex: 0 0 auto;
@@ -4491,6 +4508,13 @@ main { min-width: 0; }
 .relic-sum-chip.lock {
   opacity: 0.48;
   cursor: default;
+}
+/* 좁은 화면(360px 이하) 유물 목록 모달 — 장착 칩 3열은 한 칸이 83px뿐이라
+   이름이 거의 다 말줄임(…)으로 잘렸다(320px에서 30종 중 29종). 2열로 넓혀 한 줄에 다 들어가게 한다.
+   390px 이상은 기존 3열 그대로. */
+@media (max-width: 360px) {
+  .relic-slot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .relic-sum-chip { padding: 4px 6px; gap: 3px; font-size: 10px; }
 }
 
 @keyframes upGlow {
