@@ -179,7 +179,7 @@ function prestigePctText(v) {
 /* =================   · 🏵️ 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
    유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
-let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false };
+let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1 };
 
 /* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다 */
 function parseArtifactEntry(cur) {
@@ -214,6 +214,13 @@ function parseArtifactEntry(cur) {
   const bt = Math.floor(Number(parsed.bestTier));
   artifact.bestTier = (isFinite(bt) && bt >= 0) ? Math.min(ARTIFACT_TIER_MAX, bt) : 0;
   artifact.seenUnlock = !!parsed.seenUnlock;
+  /* 🔓 2번째 슬롯(2026-12-22 추가) — 예전 저장값에는 없으므로 없으면 잠김 · 2번 슬롯 비어 있음 */
+  const eq2 = parseArtifactEntry(parsed.equipped2);
+  artifact.equipped2 = eq2;
+  artifact.slot2Unlocked = !!parsed.slot2Unlocked || !!eq2;
+  artifact.lockSlot = parsed.lockSlot === 2 ? 2 : 1;
+  /* 같은 효과가 두 슬롯에 동시에 장착된 손상된 저장값은 중복 효과 불가 원칙에 따라 2번 슬롯만 비운다 */
+  if (artifact.equipped2 && artifact.current && artifact.equipped2.id === artifact.current.id) artifact.equipped2 = null;
   if (!artifact.locked) artifact.lockPulls = 0;   /* 고정 OFF면 배수는 항상 초기화 */
 })();
 
@@ -236,7 +243,15 @@ function saveArtifact() {
       lockPulls: artifact.locked ? Math.max(0, Math.floor(artifact.lockPulls || 0)) : 0,
       pulls: Math.max(0, Math.floor(artifact.pulls || 0)),
       bestTier: Math.max(0, Math.min(ARTIFACT_TIER_MAX, Math.floor(artifact.bestTier || 0))),
-      seenUnlock: !!artifact.seenUnlock
+      seenUnlock: !!artifact.seenUnlock,
+      slot2Unlocked: !!artifact.slot2Unlocked,
+      equipped2: artifact.equipped2 ? {
+        id: artifact.equipped2.id,
+        tier: artifact.equipped2.tier,
+        val: artifact.equipped2.val,
+        pulledAt: artifact.equipped2.pulledAt
+      } : null,
+      lockSlot: artifact.lockSlot === 2 ? 2 : 1
     }));
   } catch (e) {}
 }
@@ -1015,21 +1030,68 @@ function relicAction(act, id) {
 }
 
 /* ================= 🏵️ 아티팩트 (유물 30종 전설 Lv.10 달성 후 해금) =================
-   · 뽑기는 🎰 뽑기 탭에서만. 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착(1슬롯).
+   · 뽑기는 🎰 뽑기 탭에서만. 기본 비용 100,000🍗 · 빈 슬롯이 있으면 뽑는 즉시 그 슬롯에 자동 장착.
    · 5단계 등급 확률 30/30/25/11/4% · 각 등급 구간 안에서 효과 범위의 일부가 무작위로 정해진다.
-   · 🔒 종류 고정 ON: 같은 종류만 다시 뽑고 비용 ×2 → ×3 → ×4 … (뽑을 때마다 ×1 증가, 해제 시 초기화). */
+   · 🔒 종류 고정 ON: 고른 슬롯의 효과 종류만 다시 뽑고 비용 ×2 → ×3 → ×4 … (뽑을 때마다 ×1 증가, 해제 시 초기화).
+   · 🔓 2번째 슬롯(2026-12-22): 🍗1,000,000으로 영구 해금 · 환생해도 유지 · 같은 효과는 두 슬롯에 중복 장착 불가. */
 
 /* 해금 여부 — 모든 유물이 전설 Lv.10 이거나, 이미 아티팩트를 뽑은 적이 있으면 유지 */
 function artifactUnlocked() {
-  if (artifact.pulls > 0 || artifact.current) return true;
+  if (artifact.pulls > 0 || artifact.current || artifact.equipped2 || artifact.slot2Unlocked) return true;
   return relicAllMaxed();
 }
 
-/* 현재 장착 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 */
+/* 효과 id가 어느 슬롯에 장착돼 있는지 — 중복 효과가 없으므로 최대 1개만 찾는다 */
+function artifactEquippedSlotOf(id) {
+  if (artifact.current && artifact.current.id === id) return { slot: 1, entry: artifact.current };
+  if (artifact.equipped2 && artifact.equipped2.id === id) return { slot: 2, entry: artifact.equipped2 };
+  return null;
+}
+
+function artifactEquippedIds() {
+  const ids = [];
+  if (artifact.current) ids.push(artifact.current.id);
+  if (artifact.equipped2) ids.push(artifact.equipped2.id);
+  return ids;
+}
+
+/* 지금 바로 새 결과를 받을 빈 슬롯 번호 — 없으면 0 */
+function artifactHasEmptySlot() {
+  if (!artifact.current) return 1;
+  if (artifact.slot2Unlocked && !artifact.equipped2) return 2;
+  return 0;
+}
+
+function artifactSlotEntry(slot) {
+  return slot === 2 ? artifact.equipped2 : artifact.current;
+}
+
+/* 장착된 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 (1번·2번 슬롯 모두) */
 function artifactActiveEffect(id) {
-  if (!artifact.current) return null;
-  if (artifact.current.id !== id) return null;
-  return ARTIFACT_BY_ID[id] || null;
+  return artifactEquippedSlotOf(id) ? (ARTIFACT_BY_ID[id] || null) : null;
+}
+
+/* 🔒 종류 고정 대상 슬롯 — 두 슬롯이 모두 차 있을 때만 2번을 고를 수 있고, 빈 슬롯은 대상이 되지 않는다 */
+function artifactLockTargetSlot() {
+  if (artifact.lockSlot === 2 && artifact.equipped2) return 2;
+  if (artifact.current) return 1;
+  if (artifact.equipped2) return 2;
+  return 1;
+}
+
+function artifactLockTargetEntry() {
+  return artifactSlotEntry(artifactLockTargetSlot());
+}
+
+function setArtifactLockSlot(slot) {
+  if (slot !== 1 && slot !== 2) return false;
+  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
+  if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
+  if (artifact.locked) { toast('고정을 끈 뒤에 고정할 슬롯을 바꿀 수 있어요'); return false; }
+  if (!artifactSlotEntry(slot)) return false;
+  artifact.lockSlot = slot;
+  saveArtifact();
+  return true;
 }
 
 function artifactTierDef(tier) {
@@ -1080,13 +1142,36 @@ function artifactCost() {
   return ARTIFACT_BASE_COST * artifactLockMult();
 }
 
+/* 🔓 2번째 슬롯 열기 — 🍗1,000,000 · 영구(환생해도 유지) · 한 번만 결제 */
+function artifactUnlockSlot2() {
+  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
+  if (!artifactUnlocked()) return false;
+  if (artifact.slot2Unlocked) return false;
+  if ((state.chicken || 0) < ARTIFACT_SLOT2_COST) {
+    toast('🍗 치킨이 부족해요 (2번째 슬롯 🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + ')');
+    return false;
+  }
+  state.chicken -= ARTIFACT_SLOT2_COST;
+  artifact.slot2Unlocked = true;
+  artifact.equipped2 = null;
+  saveArtifact();
+  saveAll();
+  playTone(988, 0.24, 'triangle', 0.12);
+  spawnParticles(['#d8b06a', '#fcd34d', '#ffffff'], 70);
+  flashScreen();
+  toast('🔓 아티팩트 2번째 슬롯 열림! 이제 2개까지 장착할 수 있어요 (같은 효과는 중복 불가)');
+  return true;
+}
+
 function toggleArtifactLock() {
   if ((artifact.pulls || 0) <= 0) { toast('아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요'); return false; }
   if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
+  if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   if (artifact.locked) {
     artifact.locked = false;
     artifact.lockPulls = 0;       /* 고정 해제 → 비용 100,000🍗 로 초기화 */
   } else {
+    if (!artifactLockTargetEntry()) { toast('고정할 아티팩트가 없어요'); return false; }
     artifact.locked = true;
     artifact.lockPulls = 0;       /* 고정 ON 첫 회차는 ×2 */
   }
@@ -1117,22 +1202,39 @@ function rollArtifactValue(effect, tierDef) {
   return Math.round(Math.max(effect.min, Math.min(effect.max, raw)) * 10) / 10;
 }
 
+/* 이번 뽑기가 확인창(경고)을 거쳐야 하는지 — 빈 슬롯에 자동 장착되는 경우에만 확인 없이 바로 뽑는다.
+   · 슬롯이 다 차 있으면(1슬롯만 해금 포함) 비교 선택이 필요 → 확인창
+   · 빈 슬롯이 있어도 종류 고정 ON이면 기존 슬롯과 같은 종류가 나와 중복 장착이 될 수 있어 → 확인창 */
+function artifactPullNeedsConfirm() {
+  if (!artifact.current && !artifact.equipped2) return false;
+  if (artifactHasEmptySlot() && !artifact.locked) return false;
+  return true;
+}
+
 /* 아티팩트 1회 뽑기 — 치킨을 차감하고 결과를 뽑는다.
-   · 기존 장착이 없으면(첫 뽑기) 바로 장착·저장한다.
-   · 이미 장착 중이면 이전 효과는 그대로 두고 새 결과를 pending 에 담아 둔 뒤, 화면(ui.js)이
-     비교 선택창을 띄워 '이전 거 유지(복구)' / '새 거 등록'을 고르게 한다. 선택 전에 닫거나
-     새로고침해도 이전 효과가 유지되고, pending 은 다음 로드에서 다시 물어본다. */
+   · 빈 슬롯이 있고 다른 슬롯에 같은 효과가 없으면 그 빈 슬롯에 바로 장착·저장한다.
+   · 슬롯이 다 찼으면(또는 고정으로 같은 효과가 나오면) 새 결과를 pending 에 담아 두고, 화면(ui.js)이
+     비교 선택창에서 '1번 교체' / '2번 교체' / '둘 다 유지(취소)'를 고르게 한다. 선택 전에 닫거나
+     새로고침해도 기존 슬롯은 그대로이고, pending 은 다음 로드에서 다시 물어본다.
+   · 🔁 중복 효과 불가 — 고정 OFF로 뽑을 때는 이미 장착된 효과 id를 추첨 풀에서 아예 뺀다. */
 function executeArtifactPull() {
   if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return false; }
   if (!artifactUnlocked()) return false;
-  if (artifact.pending) { toast('먼저 이전 효과와 새 효과 중 하나를 골라 주세요'); return false; }
+  if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   const cost = artifactCost();
   if ((state.chicken || 0) < cost) { toast('🍗 치킨이 부족해요 (아티팩트 🍗' + fmtChicken(cost) + ')'); return false; }
 
   const wasLocked = !!artifact.locked;
-  const effect = (wasLocked && artifact.current && ARTIFACT_BY_ID[artifact.current.id])
-    ? ARTIFACT_BY_ID[artifact.current.id]
-    : ARTIFACT_EFFECTS[Math.floor(Math.random() * ARTIFACT_EFFECTS.length)];
+  const targetEntry = wasLocked ? artifactLockTargetEntry() : null;
+  let effect = null;
+  if (targetEntry && ARTIFACT_BY_ID[targetEntry.id]) {
+    effect = ARTIFACT_BY_ID[targetEntry.id];       /* 🔒 고정: 선택한 슬롯의 효과 종류만 */
+  } else {
+    const equippedIds = artifactEquippedIds();
+    const pool = ARTIFACT_EFFECTS.filter(function (e) { return equippedIds.indexOf(e.id) < 0; });
+    const src = pool.length ? pool : ARTIFACT_EFFECTS;
+    effect = src[Math.floor(Math.random() * src.length)];   /* 🔁 이미 장착된 효과는 제외 */
+  }
   const tierDef = rollArtifactTier();
   const val = rollArtifactValue(effect, tierDef);
   const rolled = { id: effect.id, tier: tierDef.tier, val: val, pulledAt: Date.now() };
@@ -1148,52 +1250,71 @@ function executeArtifactPull() {
   spawnParticles(tierDef.tier >= 4 ? ['#fbbf24', '#fb7185', '#ffffff', '#d8b06a'] : ['#d8b06a', '#a1a1aa', '#ffffff'], tierDef.tier >= 4 ? 80 : 40);
   if (tierDef.tier >= 4) flashScreen();
 
-  const prev = artifact.current ? clone(artifact.current) : null;
-  if (prev) {
-    artifact.pending = rolled;
+  const emptySlot = artifactHasEmptySlot();
+  const dupeEquipped = artifactEquippedIds().indexOf(rolled.id) >= 0;
+  if (emptySlot && !dupeEquipped) {
+    /* 빈 슬롯 자동 장착 — 2슬롯 해금 직후 첫 2번째 뽑기, 또는 아예 첫 뽑기 */
+    if (emptySlot === 1) artifact.current = rolled; else artifact.equipped2 = rolled;
     saveArtifact();
     saveAll();
-    lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: prev, cost: cost, pending: true };
+    lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: null, cost: cost, pending: false, slot: emptySlot };
     keepScrollDuring(function () {
       renderAll();
-      if (typeof showArtifactChoiceModal === 'function') showArtifactChoiceModal();
       if (typeof renderArtifactModal === 'function') renderArtifactModal();
     });
+    toast('🏵️ 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
+      ' ' + artifactValText(effect.id, val) + ' → ' + emptySlot + '번 슬롯 장착!' +
+      (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
     return true;
   }
 
-  artifact.current = rolled;
+  /* 슬롯이 다 찼거나(또는 고정으로 기존과 같은 효과) → 선택 대기 */
+  artifact.pending = rolled;
   saveArtifact();
   saveAll();
-  lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: null, cost: cost, pending: false };
+  const prev = artifact.current ? clone(artifact.current) : null;
+  const prev2 = artifact.equipped2 ? clone(artifact.equipped2) : null;
+  lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: prev, prev2: prev2, cost: cost, pending: true };
   keepScrollDuring(function () {
     renderAll();
+    if (typeof showArtifactChoiceModal === 'function') showArtifactChoiceModal();
     if (typeof renderArtifactModal === 'function') renderArtifactModal();
   });
-  toast('🏵️ 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
-    ' ' + artifactValText(effect.id, val) + ' 장착!' +
-    (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
   return true;
 }
 
-/* 재뽑기 결과 선택 — take=true 면 새 거 등록, false 면 이전 거 유지(복구).
+/* 재뽑기 결과 선택 — choice: 'slot1'(1번 교체) / 'slot2'(2번 교체) / 'keep'(둘 다 유지·취소).
+   예전 호출 호환: true = 1번 교체(새 거 등록), false = 유지(복구).
+   같은 effectId가 두 슬롯에 동시에 장착되는 선택은 거부한다 (중복 효과 불가).
    비용·뽑기 횟수·최고 등급·고정 배수는 뽑기 시점에 이미 반영돼 있고 여기서는 되돌리지 않는다. */
-function resolveArtifactChoice(take) {
+function resolveArtifactChoice(choice) {
   if (!artifact.pending) return false;
-  if (take) artifact.current = artifact.pending;
+  if (choice === true) choice = 'slot1';
+  if (choice === false || choice == null) choice = 'keep';
+  const pend = artifact.pending;
+  if (choice === 'slot1') {
+    if (artifact.equipped2 && artifact.equipped2.id === pend.id) return false;
+    artifact.current = pend;
+  } else if (choice === 'slot2') {
+    if (!artifact.slot2Unlocked) return false;
+    if (artifact.current && artifact.current.id === pend.id) return false;
+    artifact.equipped2 = pend;
+  } else if (choice !== 'keep') {
+    return false;
+  }
   artifact.pending = null;
   saveArtifact();
   saveAll();
   return true;
 }
 
-/* ---------- 🏵️ 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 ---------- */
+/* ---------- 🏵️ 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 (1·2번 슬롯 모두 적용) ---------- */
 
 /* 🎯 뽑기 천장 단축 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다 */
 function artifactPityCut() {
-  const eff = artifactActiveEffect('pity_cut');
-  if (!eff) return 0;
-  return Math.max(0, Math.round(Number(artifact.current.val) || 0));
+  const eq = artifactEquippedSlotOf('pity_cut');
+  if (!eq) return 0;
+  return Math.max(0, Math.round(Number(eq.entry.val) || 0));
 }
 
 function machinePityMax(machineKey) {
@@ -1204,31 +1325,31 @@ function machinePityMax(machineKey) {
 
 /* 🎲 중복 카드 ★2배 확률 (0~1) */
 function artifactDupStarChance() {
-  const eff = artifactActiveEffect('dup_star');
-  if (!eff) return 0;
-  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+  const eq = artifactEquippedSlotOf('dup_star');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
 /* 🐔 파견 치킨 2배 확률 (0~1) */
 function artifactDspDoubleChance() {
-  const eff = artifactActiveEffect('dsp_double');
-  if (!eff) return 0;
-  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+  const eq = artifactEquippedSlotOf('dsp_double');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
 /* 💸 스탯 강화 비용 할인 배율 (1 − val/100) */
 function artifactStatCostMult() {
-  const eff = artifactActiveEffect('stat_disc');
-  if (!eff) return 1;
-  const pct = Math.max(0, Math.min(90, Number(artifact.current.val) || 0));
+  const eq = artifactEquippedSlotOf('stat_disc');
+  if (!eq) return 1;
+  const pct = Math.max(0, Math.min(90, Number(eq.entry.val) || 0));
   return 1 - pct / 100;
 }
 
 /* 🆓 슬롯 무료 스핀 확률 (0~1) */
 function artifactSlotFreeChance() {
-  const eff = artifactActiveEffect('slot_free');
-  if (!eff) return 0;
-  return Math.max(0, Math.min(1, (Number(artifact.current.val) || 0) / 100));
+  const eq = artifactEquippedSlotOf('slot_free');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
 /* 🏵️ '환생 코인 추가' — 새 환생 1회분마다 소수점 보너스(+X%)를 그대로 반환한다.
@@ -1236,9 +1357,9 @@ function artifactSlotFreeChance() {
 function artifactPrestigeCoinBonus(n) {
   const cnt = Math.max(0, Math.floor(Number(n) || 0));
   if (cnt <= 0) return 0;
-  const eff = artifactActiveEffect('prestige_coin');
-  if (!eff) return 0;
-  const pct = Math.max(0, Math.min(100, Number(artifact.current.val) || 0));
+  const eq = artifactEquippedSlotOf('prestige_coin');
+  if (!eq) return 0;
+  const pct = Math.max(0, Math.min(100, Number(eq.entry.val) || 0));
   return pshopRoundCoins(cnt * (pct / 100));
 }
 
@@ -3350,6 +3471,76 @@ function checkBattleEnd() {
   return false;
 }
 
+/* ============ ⏭️ 전투 스킵 — 최악의 난수에서도 100% 이기는 판만 ============
+   실제 전투(attackOnce)의 피해식만 그대로 가져와, 아군에게 불리한 극단값으로만 계산한다.
+   · 아군 공격: 매턴 최저 난수(0.9배) · 치명타 없음
+   · 적 공격: 매턴 최고 난수(1.1배) · 항상 치명타(1.8배)
+   · 장착 유물 효과·치명타·회피·치유·보호막·부활·반사·확률 발동은 전부 뺀다
+     (장착 유물은 아군에게만 유리하게 작용하므로, 이 조건에서 이기면 실제 전투도 반드시 이긴다).
+   적·아군 모두 첫 살아 있는 카드부터 차례로 공격하는 실제 순서(아군 선공)를 그대로 따른다. */
+const BATTLE_SKIP_MAX_ROUNDS = 2000;
+
+function battleWorstCaseWin(stageNum) {
+  const cards = deckItems();
+  if (!cards.length) return false;
+  const st = getStage(stageNum || pve.stage);
+  const my = cards.map(function (c, i) { return makeFighter(c, 'mine', i); });
+  const en = buildEnemyFighters(st);
+  const alive = function (list) { return list.some(function (f) { return f.alive; }); };
+  const first = function (list) { for (const f of list) { if (f.alive) return f; } return null; };
+  let guard = 0;
+  while (guard++ < BATTLE_SKIP_MAX_ROUNDS) {
+    const a = first(my), d = first(en);
+    if (!a || !d) break;
+    d.hp = Math.max(0, d.hp - Math.max(1, Math.round(a.atk * 0.9)));
+    if (d.hp <= 0) d.alive = false;
+    if (!alive(en)) return true;
+    const ea = first(en), ed = first(my);
+    if (!ea || !ed) break;
+    ed.hp = Math.max(0, ed.hp - Math.max(1, Math.round(ea.atk * 1.1 * 1.8)));
+    if (ed.hp <= 0) ed.alive = false;
+    if (!alive(my)) return false;
+  }
+  return !alive(en);
+}
+
+let battleSkipBusy = false;
+
+function battleSkipAvailable() {
+  if (battleSkipBusy) return false;
+  if (!deckItems().length) return false;
+  return battleWorstCaseWin(pve.stage);
+}
+
+/* ⏭️ 전투 스킵 실행 — 보상·기록·통계는 일반 승리와 똑같이 finishBattle(true) 로 처리한다. */
+function skipBattle() {
+  if (!battleSkipAvailable()) return false;
+  let foes;
+  if (battle && battle.running) {
+    clearTimeout(battle.timer);
+    battle.running = false;      /* 진행 중이던 턴 예약을 모두 무효화 */
+    foes = (battle.en && battle.en.length) ? battle.en : buildEnemyFighters(getStage(pve.stage));
+  } else {
+    foes = buildEnemyFighters(getStage(pve.stage));
+    battle = { my: [], en: foes, round: 1, running: false, timer: null, speed: battleSpeed, relics: [], relicMeta: {} };
+  }
+  battleSkipBusy = true;
+  for (const f of foes) {
+    f.hp = 0;
+    f.alive = false;
+    const el = (typeof fighterDom === 'function') ? fighterDom(f) : null;
+    if (el) el.classList.add('dead');
+  }
+  if (typeof battleSkipFx === 'function') battleSkipFx(foes);
+  if (typeof updateFightButtonUI === 'function') updateFightButtonUI();   /* 연타 방지: 바로 비활성 표시 */
+  setTimeout(function () {
+    battleSkipBusy = false;
+    finishBattle(true, true);
+    if (typeof updateFightButtonUI === 'function') updateFightButtonUI();
+  }, 360);
+  return true;
+}
+
 /* ============ 🏺 10·20 스테이지 첫 클리어 — 늘어난 유물 칸 즉시 채움 ============
    유물 칸은 STAGE 10·20 최고 클리어에서 1→2→3 으로 열린다.
    ⚡ 자동 배치가 켜져 있으면, 이미 장착한 유물은 그대로 두고 새로 열린 빈 칸만
@@ -3374,7 +3565,7 @@ function fillUnlockedRelicSlots(maxS, nextStage) {
   return next.slice(cur.length);
 }
 
-function finishBattle(win) {
+function finishBattle(win, fast) {
   if (!battle) return;
   battle.running = false;
   battle.autoStopPending = false;
@@ -3469,7 +3660,7 @@ function finishBattle(win) {
   setTimeout(function () {
     showResult(win, reward, firstClear, stageNum, unlockedFill);
     renderAll();
-  }, 750);
+  }, fast ? 160 : 750);
 }
 
 /* ============ 🔁 연속 도전 ============

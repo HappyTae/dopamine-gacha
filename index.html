@@ -10,7 +10,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261222-9" />
+  <meta name="app-version" content="20261222-10" />
   <link rel="manifest" href="manifest.json?v=20261220-1" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
@@ -26,7 +26,7 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261222-9" />
+  <link rel="stylesheet" href="styles.css?v=20261222-10" />
   <link rel="stylesheet" href="cloud.css?v=20261222-8" />
 </head>
 <body>
@@ -223,7 +223,8 @@
           </span>
         </div>
 
-        <div class="shop-relic-eq artifact-eq" id="artifactPanelCurrent"></div>
+        <div class="shop-relic-eq artifact-eq artifact-slots" id="artifactPanelCurrent"></div>
+        <div class="as-unlock-wrap" id="artifactPanelUnlock2"></div>
 
         <div class="ap-btns">
           <button class="btn btn-1" id="artifactPullBtn" type="button">
@@ -236,6 +237,7 @@
           </button>
         </div>
 
+        <div class="as-target-wrap" id="artifactPanelLockTarget"></div>
         <div class="ap-note" id="artifactNote"></div>
         <div class="artifact-help" id="artifactPanelHelpBox" hidden></div>
       </section>
@@ -312,6 +314,7 @@
         <div class="ih-line"><b>🏆 클리어 보상</b>이기면 다음 스테이지가 열리고, 첫 클리어 때 🍗 치킨을 받아요. 스테이지가 오르면 새 뽑기 기계와 파견 슬롯, 10·20 스테이지에서는 유물 칸도 열려요.</div>
         <div class="ih-line"><b>🔁 연속 도전 &amp; 3배속</b>켜면 결과 창 없이 다음 스테이지로 계속 도전하고 3배속으로 빨라져요. 다시 누르면 지금 싸우는 판까지만 끝내고 멈춰요.</div>
         <div class="ih-line"><b>✓ 패배시 재도전</b>켜 두면 연속 도전 중에 져도 같은 스테이지에 계속 다시 도전해요. 끄면 패배했을 때 멈춰요.</div>
+        <div class="ih-line"><b>⏭️ 스킵</b>지금 덱으로 100% 이기는 게 확정된 판만, 전투를 길게 돌리지 않고 상대 카드를 바로 격파하고 클리어해요. 아슬아슬한 판에는 열리지 않아요.</div>
       </div>
 
       <!-- 내 덱 조작 바 한 줄 — 카드는 전장(#myFighters)에만 그린다 -->
@@ -350,6 +353,12 @@
         <span id="autoStripText">🔁 연속 도전</span>
         <span class="as-streak" id="autoStreak">—</span>
       </div>
+
+      <!-- ⏭️ 전투 스킵 — 전투 버튼들 맨 아래 · 100% 승리 확정 판에서만 활성 -->
+      <div class="skip-row">
+        <button class="btn btn-skip" id="battleSkipBtn" type="button" disabled>⏭️ 스킵</button>
+      </div>
+      <div class="skip-hint" id="battleSkipHint"></div>
 
     </main>
 
@@ -528,7 +537,7 @@
             <button class="help-btn" id="shopArtifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="shopArtifactHelpBox">?</button>
           </span>
         </div>
-        <div class="shop-relic-eq artifact-eq" id="shopArtifactCurrent"></div>
+        <div class="shop-relic-eq artifact-eq artifact-slots" id="shopArtifactCurrent"></div>
         <div class="ap-btns">
           <button class="btn btn-1" id="shopArtifactPullBtn" type="button">
             <span>1회 뽑기</span>
@@ -539,6 +548,7 @@
             <span class="ap-lock-state" id="shopArtifactLockState">OFF</span>
           </button>
         </div>
+        <div class="as-target-wrap" id="shopArtifactLockTarget"></div>
         <div class="ap-note" id="shopArtifactNote"></div>
         <div class="artifact-help" id="shopArtifactHelpBox" hidden></div>
       </div>
@@ -584,11 +594,11 @@
       <div id="artifactDetailBody"></div>
       <div class="artifact-help" id="artifactHelpBox" hidden></div>
       <div class="am-actions">
-        <button class="btn btn-1" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
+        <button class="btn btn-10" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
           <span id="artifactModalPullLabel">🏵️ 1회 뽑기</span>
           <span class="pull-sub" id="artifactModalCostText">🍗 100,000</span>
         </button>
-        <button class="btn btn-10" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
+        <button class="btn btn-1" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
       </div>
     </div>
   </div>
@@ -605,15 +615,16 @@
     </div>
   </div>
 
-  <!-- 🏵️ 아티팩트 재뽑기 결과 선택창 — 이전 효과와 새 효과를 나란히 비교해 하나를 고른다 -->
+  <!-- 🏵️ 아티팩트 재뽑기 결과 선택창 — 1번·2번 슬롯과 새 결과를 나란히 비교해 1번 교체 / 2번 교체 / 둘 다 유지 중에 고른다 -->
   <div class="modal-backdrop" id="artifactChoiceModal" style="z-index:87;">
     <div class="modal-box artifact-choice-box">
       <div class="modal-title">🏵️ 아티팩트 다시 뽑기 결과</div>
-      <div class="modal-sub">둘 중 어떤 효과를 장착할지 골라 주세요.</div>
+      <div class="modal-sub" id="artifactChoiceSub">어떤 효과를 장착할지 골라 주세요.</div>
       <div id="artifactChoiceBody" class="artifact-choice-body"></div>
-      <div class="ac-choice-actions">
-        <button class="btn" id="artifactKeepBtn" type="button">이전 거 유지(복구)</button>
+      <div class="ac-choice-actions" id="artifactChoiceActions">
         <button class="btn btn-1" id="artifactTakeBtn" type="button">새 거 등록</button>
+        <button class="btn" id="artifactSlot2Btn" type="button" hidden>2번 교체</button>
+        <button class="btn" id="artifactKeepBtn" type="button">이전 거 유지(복구)</button>
       </div>
     </div>
   </div>
@@ -625,8 +636,9 @@
       <div class="modal-title">아티팩트 해금!</div>
       <div class="au-text">모든 유물을 <b>전설 Lv.10</b>까지 완성했어요!<br />이제 <b>뽑기 탭</b>에서 🏵️ <b>아티팩트</b>를 뽑을 수 있어요.</div>
       <ul class="au-list">
-        <li>처음 뽑으면 바로 자동 장착 · 1개만 보유</li>
-        <li>다시 뽑으면 기존 효과와 새 효과를 비교해서 하나를 골라요</li>
+        <li>처음 뽑으면 빈 슬롯에 바로 자동 장착</li>
+        <li>다시 뽑으면 1번 교체 · 2번 교체 · 둘 다 유지 중에 골라요</li>
+        <li>🍗 1,000,000으로 2번째 슬롯을 열면 2개까지 장착 (같은 효과 중복 불가)</li>
         <li>기본 비용 🍗 100,000 · 환생해도 그대로 유지</li>
         <li>상단 🏵️ 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
       </ul>
@@ -886,9 +898,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261222-9"></script>
-  <script src="engine.js?v=20261222-9"></script>
-  <script src="ui.js?v=20261222-9"></script>
+  <script src="data.js?v=20261222-10"></script>
+  <script src="engine.js?v=20261222-10"></script>
+  <script src="ui.js?v=20261222-10"></script>
   <script src="cloud.js?v=20261221-2"></script>
 </body>
 </html>

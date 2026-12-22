@@ -6305,6 +6305,69 @@ main { min-width: 0; }
 .ac-choice-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .ac-choice-actions .btn { padding: 11px 6px; font-size: 12.5px; font-weight: 900; line-height: 1.25; white-space: normal; }
 
+/* ================= 🏵️ 아티팩트 2슬롯 (2026-12-22) ================= */
+.shop-relic-eq.artifact-slots { display: block; padding: 5px 8px; }
+.as-list { display: flex; flex-direction: column; gap: 4px; }
+.as-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.as-row + .as-row { border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 4px; }
+.as-tag {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  padding: 1px 4px;
+}
+.as-row.on .as-tag { color: #fcd34d; background: rgba(251, 191, 36, 0.16); }
+.as-row.locked { opacity: 0.72; }
+.as-row .sre-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.as-unlock-wrap, .as-target-wrap { display: flex; flex-direction: column; gap: 4px; }
+.as-unlock-wrap:empty, .as-target-wrap:empty { display: none; }
+.as-unlock2-btn { width: 100%; padding: 9px 8px; font-size: 12px; font-weight: 900; }
+.as-target-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.as-target-lbl { flex: 0 0 auto; font-size: 10px; font-weight: 800; color: var(--text-muted); }
+.as-target-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.as-target-chip.on { border-color: rgba(251, 191, 36, 0.6); background: rgba(251, 191, 36, 0.12); color: #fcd34d; }
+.as-target-chip:disabled { opacity: 0.55; cursor: default; }
+.as-target-note { font-size: 9.5px; color: var(--text-muted); text-align: center; }
+
+.am-slots { display: flex; flex-direction: column; gap: 8px; }
+.am-unlock2-btn { width: 100%; margin-top: 8px; padding: 10px 8px; font-size: 12px; font-weight: 900; }
+.am-slot-locked .am-empty { padding: 2px 0 0; }
+.am-slots + .as-target-wrap, .am-slots + .am-meta { margin-top: 8px; }
+.am-meta + .am-lock-btn { margin-top: 0; }
+
+.ac-compare-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ac-compare-3 .ac-card { padding: 7px 6px 8px; }
+.ac-compare-3 .ac-card-top { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ac-compare-3 .am-name { font-size: 10.5px; }
+.ac-compare-3 .ac-card-eff { font-size: 9.5px; }
+.ac-card-empty { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 36px; font-size: 10.5px; color: var(--text-muted); }
+.ac-dupe-note { font-size: 10px; font-weight: 800; color: #fcd34d; line-height: 1.35; }
+.ac-choice-actions.two { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 360px) {
+  .ac-compare-3 { gap: 5px; }
+  .ac-choice-actions.two .btn { padding: 10px 3px; font-size: 11px; }
+}
+
 /* 📖 쉬운 용어 사전 · 탭 안내 (튜토리얼 모달 공용) */
 .tut-sec-title {
   margin: 12px 2px 6px;
@@ -6332,3 +6395,33 @@ main { min-width: 0; }
 .as-label-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* 튜토리얼/가이드 본문은 읽기 쉽게 왼쪽 정렬 (제목·부제만 가운데) */
 .modal-box.tut-modal { text-align: left; }
+
+/* ================= ⏭️ 전투 스킵 (2026-12-22) ================= */
+.skip-row { display: flex; margin-top: 8px; }
+.btn-skip {
+  flex: 1 1 auto;
+  width: 100%;
+  flex-direction: row;
+  justify-content: center;
+  gap: 5px;
+  padding: 11px 8px;
+  font-size: 13px;
+  font-weight: 900;
+}
+.btn-skip.ready {
+  border-color: rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+}
+.skip-hint {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.skip-hint.ready { color: #fcd34d; }
+.skip-hint:empty { display: none; }
+/* 쓰러질 때 연출을 조금 더 부드럽게 */
+.fighter.dead { transition: opacity 0.22s ease, filter 0.22s ease; }

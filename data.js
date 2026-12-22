@@ -821,13 +821,15 @@ const STAT_GRADES = [
   { key: 'legend',   name: '전설 강화', rate: 1,  pct: 8, color: '#fb7185' }
 ];
 
-/* ============ 🏵️ 아티팩트 — 유물 30종 전설 Lv.10 달성 후 해금 (2026-12-21) ============
+/* ============ 🏵️ 아티팩트 — 유물 30종 전설 Lv.10 달성 후 해금 (2026-12-21 / 2슬롯 2026-12-22) ============
    기존 저장 키와 완전히 분리된 ng_artifact_v1 에만 저장한다 (환생해도 초기화하지 않는다).
    해금 전에는 화면 어디에도 존재를 드러내지 않는다.
-   · 기본 비용 100,000🍗 · 뽑는 즉시 자동 장착 (1슬롯)
+   · 기본 비용 100,000🍗 · 빈 슬롯에 뽑는 즉시 자동 장착 (기본 1슬롯)
+   · 🔓 2번째 슬롯: 🍗1,000,000 으로 영구 해금 (환생해도 유지) · 같은 효과는 두 슬롯에 중복 장착 불가
    · 5단계 등급 확률 30 / 30 / 25 / 11 / 4% — 각 등급 구간 [min, max] 안에서 효과 범위 [min, max] 의 일부가 정해진다 */
 const ARTIFACT_KEY = 'ng_artifact_v1';
 const ARTIFACT_BASE_COST = 100000;
+const ARTIFACT_SLOT2_COST = 1000000;   /* 2번째 슬롯 영구 해금 비용 */
 const ARTIFACT_PITY_MIN = 10;          /* 천장 단축 하한 — 천장은 아무리 줄어도 10회 밑으로 내려가지 않는다 */
 const ARTIFACT_TIERS = [
   { tier: 1, name: '최하급', rate: 30, min: 0.00, max: 0.20 },
@@ -1173,11 +1175,12 @@ const SLOT_TRIPLE = { seven: 40, gem: 20, chick: 12, burger: 9, fry: 5, drink: 3
 const SLOT_TRIPLE_CHICKEN = { seven: 3, chick: 1 };
 const SLOT_PAIR_MULT = 1.3;
 
-/* 배팅 3단계 — 초당 채굴량(gps)에 맞춰 자동 스케일링 */
+/* 배팅 3단계 — 초당 채굴량(gps)에 맞춰 자동 스케일링
+   2026-12-22 조정: 소액 gps×5 (5초분, 최소 100) / 기본 gps×15 (15초분, 최소 500) / 하이롤 gps×60 (60초분, 최소 2,000) */
 const SLOT_BETS = [
-  { key: 'low',   label: '소액',   min: 500,  gps: 10 },
-  { key: 'basic', label: '기본',   min: 2000, gps: 30 },
-  { key: 'high',  label: '하이롤', min: 5000, gps: 60 }
+  { key: 'low',   label: '소액',   min: 100,  gps: 5 },
+  { key: 'basic', label: '기본',   min: 500,  gps: 15 },
+  { key: 'high',  label: '하이롤', min: 2000, gps: 60 }
 ];
 
 /* ================= ⚔️ 적 카드 풀 ================= */
