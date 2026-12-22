@@ -1763,7 +1763,7 @@ function pullUnitCost(cost1, n) {
 
 function executePull(count) {
   if (isPulling) return;
-  if (battle && battle.running) { toast('대결 중에는 뽑기를 할 수 없어요'); return; }
+  if (battle && battle.running) { toast('전투 중에는 뽑기를 할 수 없어요'); return; }
 
   const mk = state.machine;
   if (!isMachineUnlocked(mk)) {
@@ -1842,7 +1842,7 @@ function rollStatGrade() {
 
 function executeStatPull(count) {
   if (isStatPulling) return;
-  if (battle && battle.running) { toast('대결 중에는 스탯 강화를 할 수 없어요'); return; }
+  if (battle && battle.running) { toast('전투 중에는 스탯 강화를 할 수 없어요'); return; }
 
   const cost = statCost(count);
   if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
@@ -2192,7 +2192,7 @@ let slotSpinning = false;
 let slotPending = null;
 let slotLast = null;
 let slotTickTimer = null;
-let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x/즉시(4) — 대결 탭과 같이 저장하지 않는다 */
+let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x/즉시(4) — 전투 탭과 같이 저장하지 않는다 */
 let slotAuto = false;               /* 자동 스핀 켜짐 */
 let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만 */
 
@@ -4238,7 +4238,7 @@ function autoBuildStylePool(styleId) {
 }
 
 /* 실제 전투 1판을 DOM 없이 재현 — 장착 유물 여러 개의 효과를 동시에 적용한다.
-   attackOnce / stepBattle / markDead 의 순서를 그대로 따르므로 실제 대결과 판정이 어긋나지 않는다. */
+   attackOnce / stepBattle / markDead 의 순서를 그대로 따르므로 실제 전투와 판정이 어긋나지 않는다. */
 function autoBuildSimBattle(rids, cards, stageDef, rnd) {
   const has = function (id) { return rids.indexOf(id) >= 0; };
   const val = function (id, stat) {

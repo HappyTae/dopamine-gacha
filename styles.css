@@ -6,7 +6,7 @@
     2. 상단 바 · 재화 · 치킨 상점
     3. 🎴 가챠 — 카드 뽑기 · 천장 게이지 · 서브탭
     4. 📖 도감 — 카드/유물 그리드 · 필터
-    5. ⚔️ 대결 — 전장 · 내 덱 · 연속 도전
+    5. ⚔️ 전투 — 전장 · 내 덱 · 연속 도전
     6. 🗺️ 파견 — 배너 · 슬롯 목록
     7. 🧭 하단 탭 바
     8. 🪟 모달 공통 — 상점 · 유물 · 설정 · 확률표
@@ -234,6 +234,91 @@ body::before {
   padding: 7px 10px;
   margin-top: 0;
 }
+/* 🔊 사운드 설정 — 환경설정 안 섹션 박스 (클라우드 세이브 박스와 같은 톤 · 골드 포인트) */
+.sound-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 7px 8px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.05);
+  border: 1px solid rgba(251, 191, 36, 0.22);
+  margin-bottom: 0;
+  text-align: left;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+.sound-sec [hidden] { display: none !important; }
+.sound-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 3px 0;
+  min-width: 0;
+}
+.sound-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text);
+  white-space: nowrap;
+}
+.sound-help-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 1px;
+}
+.sound-help-item {
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--text-sub);
+  word-break: keep-all;
+}
+.sound-help-item b {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 1px;
+}
+#settingsModal .sound-sec .setting-row { padding: 6px 9px; }
+#settingsModal .sound-sec .setting-row--col.bgm-acc { padding: 0; }
+#settingsModal .sound-sec .bgm-acc-head { padding: 6px 9px; }
+.sound-sec .sfx-style-row { gap: 6px; }
+.sfx-type-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+.sfx-type-btn {
+  min-width: 0;
+  padding: 7px 2px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.05);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.1s;
+}
+.sfx-type-btn:active { transform: scale(0.97); }
+.sfx-type-btn.active {
+  border-color: #d97706;
+  background: #291e07;
+  color: #fef3c7;
+}
 .setting-row {
   display: flex;
   align-items: center;
@@ -341,10 +426,16 @@ body::before {
   overflow: hidden;
   transition: max-height 0.28s ease, opacity 0.2s ease, padding 0.28s ease;
 }
+/* 20곱이 들어가도 화면이 길어지지 않게 패널 안에서만 스크롤된다 */
 .bgm-acc.open .bgm-panel {
-  max-height: 720px;
+  max-height: min(44vh, 340px);
   opacity: 1;
   padding: 0 12px 11px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.18) transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   .bgm-panel { transition: none; }
@@ -374,6 +465,7 @@ body::before {
   gap: 5px;
   min-width: 0;
 }
+.bgm-track-grid.bgm-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bgm-track-btn {
   display: flex;
   flex-direction: column;
@@ -417,6 +509,7 @@ body::before {
   .bgm-acc.open .bgm-panel { padding: 0 11px 10px; }
   .bgm-track-btn { font-size: 10px; padding: 6px 2px; }
   .bgm-track-emoji { font-size: 13px; }
+  .sfx-type-btn { font-size: 10.5px; padding: 6px 2px; }
 }
 .bgm-track-btn.active {
   border-color: #d97706;
@@ -1885,14 +1978,7 @@ main { min-width: 0; }
 }
 
 /* 내 덱 라벨의 교체 힌트 — 전투 중에는 붙지 않는다 */
-.side-label .tap-hint {
-  color: #fcd34d;
-  letter-spacing: 0;
-  font-weight: 800;
-  opacity: 0.85;
-}
-
-/* ================= ⚔️ 대결 — 전장 · 내 덱 · 연속 도전 ================= */
+/* ================= ⚔️ 전투 — 전장 · 내 덱 · 연속 도전 ================= */
 
 .arena {
   background: radial-gradient(circle at 50% 0%, #23232c 0%, #121217 72%);
@@ -5206,7 +5292,7 @@ main { min-width: 0; }
 /* 장문 안내 줄은 화면에서 접어 둔다 (수치·상태는 그대로 노출) */
 .machine-note { display: none; }
 
-/* 접이식 인라인 도움말 — 카드 뽑기 · 스탯 · 유물 · 대결 · 업적 · 환생 공용 */
+/* 접이식 인라인 도움말 — 카드 뽑기 · 스탯 · 유물 · 전투 · 업적 · 환생 공용 */
 .inline-help {
   width: 100%;
   background: rgba(255, 255, 255, 0.04);
@@ -5535,7 +5621,7 @@ main { min-width: 0; }
 
 .slot-spin.spinning { animation: slotBtnPulse 0.7s ease infinite; }
 
-/* 🎰 스핀 + 배속 — 대결 탭 .fight-row 와 같은 2열 */
+/* 🎰 스핀 + 배속 — 전투 탭 .fight-row 와 같은 2열 */
 .slot-spin-row {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -5598,6 +5684,7 @@ main { min-width: 0; }
 }
 
 .slot-payout {
+  display: none;   /* 배당 요약은 ? 배당표(slot-table) 안에만 보여준다 */
   width: 100%;
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 10px;
@@ -6439,15 +6526,5 @@ main { min-width: 0; }
   background: rgba(251, 191, 36, 0.14);
   color: #fcd34d;
 }
-.skip-hint {
-  margin-top: 4px;
-  text-align: center;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--text-muted);
-}
-.skip-hint.ready { color: #fcd34d; }
-.skip-hint:empty { display: none; }
 /* 쓰러질 때 연출을 조금 더 부드럽게 */
 .fighter.dead { transition: opacity 0.22s ease, filter 0.22s ease; }

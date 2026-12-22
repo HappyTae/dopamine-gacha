@@ -2,7 +2,7 @@
    ui.js — 화면 렌더링 · 모달 · 이벤트 · 오디오/이펙트
    ------------------------------------------------------------
    · render/update 함수(DOM 그리기), 모달·탭·필터·피커,
-   · BGM 12곡·효과음 6종과 환경설정 버튼, 파티클·토스트, 부팅 시퀀스.
+   · BGM 20곡·효과음 6종×3타입과 환경설정 버튼, 파티클·토스트, 부팅 시퀀스.
    ============================================================ */
 
 /* ================= 🛡️ 전역 오류 안내 (2026-12-20) =================
@@ -107,7 +107,7 @@ let pendingOff = 0;
 let toastTimer = null;
 let jackpotTimer = null;   /* 잭팟 배너 숨김 예약 — 새 배너가 뜰 때 이전 예약을 취소하려고 들고 있는다 */
 
-/* ================= 🎵 오디오 — BGM 12곡 · 효과음 6종 ================= */
+/* ================= 🎵 오디오 — BGM 20곡 · 효과음 6종 × 3타입 ================= */
 
 /* ============ 사운드/이펙트 ============ */
 const audioPref = { bgm: false, sfx: false };
@@ -116,7 +116,7 @@ let ecoMode = (function () {
 })();
 if (ecoMode) document.body.classList.add('eco-mode');
 
-/* ---- 배경음악 : 10곡 중 고른 1곡을 모든 화면에서 반복 ---- */
+/* ---- 배경음악 : 20곡 중 고른 1곡을 모든 화면에서 반복 ---- */
 const BGM_TRACK_KEY = 'ng_bgm_track_v1';
 
 function normalizeBgmTrackId(id) {
@@ -142,25 +142,76 @@ bgmAudio.loop = true;
 bgmAudio.volume = 0.25;
 bgmAudio.preload = 'auto';
 
-const SFX_FILES = {
-  tap:  'sfx-tap.mp3',
-  pull: 'sfx-pull.mp3',
-  rare: 'sfx-rare.mp3',
-  coin: 'sfx-coin.mp3',
-  hit:  'sfx-hit.mp3',
-  lose: 'sfx-lose.mp3'
+/* ---- 효과음 3가지 스타일 — Type 1(기본) · Type 2(레트로 8비트) · Type 3(맑은 글래스·벨) ----
+   고른 스타일만 ng_sfx_type_v1 에 저장한다 (세이브 스키마는 건드리지 않는다). */
+const SFX_TYPE_KEY = 'ng_sfx_type_v1';
+const SFX_TYPE_IDS = ['type1', 'type2', 'type3'];
+const SFX_TYPES = {
+  type1: {
+    tap:  'sfx-tap.mp3',
+    pull: 'sfx-pull.mp3',
+    rare: 'sfx-rare.mp3',
+    coin: 'sfx-coin.mp3',
+    hit:  'sfx-hit.mp3',
+    lose: 'sfx-lose.mp3'
+  },
+  type2: {
+    tap:  'sfx-t2-tap.mp3',
+    pull: 'sfx-t2-pull.mp3',
+    rare: 'sfx-t2-rare.mp3',
+    coin: 'sfx-t2-coin.mp3',
+    hit:  'sfx-t2-hit.mp3',
+    lose: 'sfx-t2-lose.mp3'
+  },
+  type3: {
+    tap:  'sfx-t3-tap.mp3',
+    pull: 'sfx-t3-pull.mp3',
+    rare: 'sfx-t3-rare.mp3',
+    coin: 'sfx-t3-coin.mp3',
+    hit:  'sfx-t3-hit.mp3',
+    lose: 'sfx-t3-lose.mp3'
+  }
 };
-const SFX_POOL = {};
+function normalizeSfxTypeId(id) {
+  return SFX_TYPE_IDS.indexOf(id) >= 0 ? id : 'type1';
+}
+let sfxTypeId = (function () {
+  try { return normalizeSfxTypeId(localStorage.getItem(SFX_TYPE_KEY)); }
+  catch (e) { return 'type1'; }
+})();
+
+/* 타입별 풀은 그 타입을 처음 쓸 때 만든다 — 안 고른 타입의 효과음 파일은 받지 않는다 */
+const SFX_POOLS = {};
 const SFX_IDX = {};
-for (const k of Object.keys(SFX_FILES)) {
-  const a0 = new Audio(SFX_FILES[k]);
-  const a1 = new Audio(SFX_FILES[k]);
-  a0.preload = 'auto';
-  a1.preload = 'auto';
-  a0.volume = 0.45;
-  a1.volume = 0.45;
-  SFX_POOL[k] = [a0, a1];
-  SFX_IDX[k] = 0;
+function sfxPoolFor(typeId) {
+  const id = normalizeSfxTypeId(typeId);
+  if (SFX_POOLS[id]) return SFX_POOLS[id];
+  const files = SFX_TYPES[id];
+  const pools = {};
+  for (const k of Object.keys(files)) {
+    const a0 = new Audio(files[k]);
+    const a1 = new Audio(files[k]);
+    a0.preload = 'auto';
+    a1.preload = 'auto';
+    a0.volume = 0.45;
+    a1.volume = 0.45;
+    pools[k] = [a0, a1];
+    SFX_IDX[id + ':' + k] = 0;
+  }
+  SFX_POOLS[id] = pools;
+  return pools;
+}
+function playSfxFromPool(pool, idxKey, key) {
+  const arr = pool[key] || pool.tap;
+  if (!arr) return;
+  const idx = (SFX_IDX[idxKey] || 0) % arr.length;
+  SFX_IDX[idxKey] = idx + 1;
+  const audio = arr[idx];
+  try {
+    audio.currentTime = 0;
+    const p = audio.play();
+    if (p && p.catch) p.catch(function () {});
+  } catch (e) {}
 }
 
 let lastSfxAt = 0;
@@ -169,15 +220,45 @@ function playSfxKey(key) {
   const now = Date.now();
   if (now - lastSfxAt < 35 && key !== 'rare') return;
   lastSfxAt = now;
-  const pool = SFX_POOL[key] || SFX_POOL.tap;
-  const idx = (SFX_IDX[key] || 0) % pool.length;
-  SFX_IDX[key] = idx + 1;
-  const audio = pool[idx];
-  try {
-    audio.currentTime = 0;
-    const p = audio.play();
-    if (p && p.catch) p.catch(function () {});
-  } catch (e) {}
+  playSfxFromPool(sfxPoolFor(sfxTypeId), sfxTypeId + ':' + key, key);
+}
+
+/* 타입을 누르면 효과음이 꺼져 있어도 그 타입 소리를 한 번 들려준다 (미리듣기) */
+function previewSfxType(typeId) {
+  const id = normalizeSfxTypeId(typeId);
+  playSfxFromPool(sfxPoolFor(id), id + ':preview', 'rare');
+}
+
+function updateSfxTypeButtons() {
+  const seg = document.getElementById('sfxTypeSeg');
+  if (!seg || !seg.querySelectorAll) return;
+  const btns = seg.querySelectorAll('[data-sfx-type]');
+  for (let i = 0; i < btns.length; i++) {
+    const btn = btns[i];
+    const on = btn.getAttribute('data-sfx-type') === sfxTypeId;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+
+function setSfxType(id) {
+  const next = normalizeSfxTypeId(id);
+  const changed = next !== sfxTypeId;
+  sfxTypeId = next;
+  try { localStorage.setItem(SFX_TYPE_KEY, sfxTypeId); } catch (e) {}
+  updateSfxTypeButtons();
+  previewSfxType(sfxTypeId);   /* 즉시 전환 + 그 타입 소리 1회 미리듣기 */
+  return changed;
+}
+
+function setSoundHelp(open) {
+  const box = document.getElementById('soundHelpPanel');
+  const btn = document.getElementById('soundHelpBtn');
+  if (box) box.hidden = !open;
+  if (btn) {
+    btn.classList.toggle('on', !!open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
 }
 
 function syncBgmPlayback() {
@@ -208,9 +289,12 @@ function buildBgmTrackList() {
   if (!box) return;
   let html = '';
   BGM_GROUPS.forEach(function (g) {
-    html += '<div class="bgm-group"><div class="bgm-group-label">' + g.label + '</div><div class="bgm-track-grid">';
-    BGM_TRACKS.forEach(function (t) {
-      if (t.group !== g.key) return;
+    const tracks = BGM_TRACKS.filter(function (t) { return t.group === g.key; });
+    /* 4곱 그룹은 2×2, 6곱 그룹은 3×2 — 둘 다 빈 칸 없이 이쁘게 차도록 */
+    const cols = tracks.length <= 4 ? 2 : 3;
+    html += '<div class="bgm-group"><div class="bgm-group-label">' + g.label + '</div>' +
+      '<div class="bgm-track-grid bgm-cols-' + cols + '">';
+    tracks.forEach(function (t) {
       html += '<button type="button" class="bgm-track-btn" data-bgm-track="' + t.id + '" aria-pressed="false">' +
         '<span class="bgm-track-emoji">' + t.emoji + '</span>' +
         '<span class="bgm-track-name">' + t.name + '</span>' +
@@ -1962,7 +2046,7 @@ function prestigeRelicKinds() {
   return n;
 }
 
-/* 상단 바 배지 + 대결 탭 상단 행 */
+/* 상단 바 배지 + 전투 탭 상단 행 */
 function updatePrestigeUI() {
   const mp = prestige.miningPct || 0;
   const sp = prestige.statPct || 0;
@@ -2023,12 +2107,6 @@ function syncPrestigeTabs() {
       btns[i].classList.toggle('active', on);
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-  }
-  const sub = document.getElementById('prestigeSub');
-  if (sub) {
-    sub.textContent = (prestigeTab === 'shop')
-      ? '💫 환생 코인으로 사는 영구 특성이에요 · 환생해도 유지'
-      : '카드와 진행도를 새로 시작하는 대신, 영구 채굴·전투 배율을 남겨요.';
   }
 }
 
@@ -2169,7 +2247,7 @@ function renderPrestigeModal() {
     '<li>🃏 카드 도감·★강화 <b>전체</b></li>' +
     '<li>🎰 뽑기 횟수·천장</li>' +
     '<li>⚔️ 스탯 강화 (+%·횟수)</li>' +
-    '<li>🏟️ 대결 진행도 (STAGE 1부터)</li>' +
+    '<li>🏟️ 전투 진행도 (STAGE 1부터)</li>' +
     '<li>🗺️ 파견 편성</li>' +
   '</ul></div>' +
   '<div class="pr-sec keep"><h4>🔒 그대로 남는 것</h4><ul>' +
@@ -2202,7 +2280,7 @@ function openPrestigeConfirmModal() {
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     body.innerHTML =
-      '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 대결 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
+      '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 전투 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
       '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · ' + coinTxt + '</div>';
   }
   openModal('prestigeConfirmModal');
@@ -2221,7 +2299,7 @@ function executePrestige() {
   prestige.statPct = Math.round(((prestige.statPct || 0) + gain.stat) * 100) / 100;
   prestige.bestStage = Math.max(prestige.bestStage || 0, mc);
 
-  /* 초기화: 햄버거·뽑기·천장·스탯·카드·대결·파견 */
+  /* 초기화: 햄버거·뽑기·천장·스탯·카드·전투·파견 */
   state.gems = pshopStartGems();   /* 기본 500 + 🍔 시작 버거 부스트 (상점 특성) */
   state.pulls = clone(PULL_DEFAULT);
   state.pity = clone(PITY_DEFAULT);
@@ -2539,7 +2617,7 @@ function renderDspPicker() {
     grid.innerHTML = sh;
   }
   const hint = document.getElementById('dspStageHint');
-  if (hint) hint.textContent = '최고 STAGE ' + maxOk + ' · 스테이지가 높을수록 치킨 보상↑ (기본 주기 30분)';
+  if (hint) hint.textContent = '최고 STAGE ' + maxOk;
 
   const list = document.getElementById('dspCardList');
   if (!list) return;
@@ -2587,23 +2665,15 @@ function updateFightButtonUI() {
       ? '⚔️ 전투 중…'
       : '⚔️ STAGE ' + pve.stage + ' 도전';
   }
-  /* ⏭️ 전투 스킵 — 최악의 난수에서도 100% 이기는 판에서만 활성 */
+  /* ⏭️ 전투 스킵 — 최악의 난수에서도 100% 이기는 판에서만 활성
+     조건 설명은 ? 도움말(#battleHelpBox) 안에만 있어서 버튼 밖에는 따로 적지 않는다 */
   const sb = document.getElementById('battleSkipBtn');
-  const hint = document.getElementById('battleSkipHint');
-  if (sb || hint) {
+  if (sb) {
     const hasDeck = deckItems().length > 0;
     const ok = hasDeck && (typeof battleSkipAvailable === 'function') && battleSkipAvailable();
-    if (sb) {
-      sb.disabled = !ok;
-      sb.classList.toggle('ready', !!ok);
-      sb.title = ok ? '100% 승리 확정 — 바로 클리어' : '압도적으로 이길 수 있는 판에서만 열려요';
-    }
-    if (hint) {
-      const txt = ok ? '지금 판은 100% 승리 확정 — 결과를 건너뛰고 바로 넘어가요'
-        : (hasDeck ? '적을 압도적으로 이길 수 있을 때만 열려요' : '먼저 덱을 편성하면 열려요');
-      if (hint.textContent !== txt) hint.textContent = txt;
-      hint.classList.toggle('ready', !!ok);
-    }
+    sb.disabled = !ok;
+    sb.classList.toggle('ready', !!ok);
+    sb.title = ok ? '100% 승리 확정 — 바로 클리어' : '전투 스킵';
   }
 }
 
@@ -3128,7 +3198,7 @@ function renderRelicCodex() {
   if (hint) {
     const txt = '유물은 🍗 치킨 뽑기(1회 ' + relicPullCost() + '🍗 — 보유 유물 누적 레벨이 높을수록 비용이 올라요)로 얻고, ' +
       '중복되면 레벨이 올라 효과가 세져요. Lv.10 에서 ⬆️ 승급하면 일반→고급→희귀→영웅→전설 등급이 오르고, 레벨은 Lv.1 부터 다시 자라지만 효과는 줄지 않고 한 단계 더 올라가요. ' +
-      RELICS.length + '종 중 최대 ' + relicUnlockedSlots() + '종까지 장착할 수 있고, 장착한 효과는 대결에 적용됩니다. ' +
+      RELICS.length + '종 중 최대 ' + relicUnlockedSlots() + '종까지 장착할 수 있고, 장착한 효과는 전투에 적용됩니다. ' +
       '전설 Lv.10이 최종 만렙이에요.';
     if (hint.textContent !== txt) hint.textContent = txt;
   }
@@ -3407,9 +3477,9 @@ function renderAchievements() {
   updateAchBadge();
 }
 
-/* ================= ⚔️ 대결 화면 — 전장 · 전투 연출 · 결과 ================= */
+/* ================= ⚔️ 전투 화면 — 전장 · 전투 연출 · 결과 ================= */
 
-/* ---------- 대결 렌더 ---------- */
+/* ---------- 전투 렌더 ---------- */
 /* editSlot 을 넘기면 그 카드가 전장에서 바로 눌러 교체되는 슬롯이 된다 (전투 중엔 넘기지 않음) */
 function fighterHTML(f, editSlot) {
   const pct = Math.max(0, (f.hp / f.maxHp) * 100);
@@ -3454,11 +3524,8 @@ function renderArena() {
     }
     myBox.innerHTML = myHtml;
   }
-  /* 라벨: 눌러서 바꿀 수 있다는 힌트는 전투 중이 아닐 때만 */
   const myLabel = document.getElementById('myLabel');
-  if (myLabel) {
-    myLabel.innerHTML = '내 덱' + (running ? '' : ' <span class="tap-hint">· 눌러서 교체</span>');
-  }
+  if (myLabel) myLabel.textContent = '내 덱';
   document.getElementById('foeLabel').textContent = '적';
   document.getElementById('foeFighters').innerHTML = en.map(function (f) { return fighterHTML(f); }).join('');
   document.getElementById('roundText').textContent = running
@@ -4247,7 +4314,7 @@ function maybeShowTabTip(tab) {
 function guideTabList() {
   return [
     { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑고, ⚔️로 스탯을 강화해요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
-    { key: 'battle', ico: '⚔️', name: '대결', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
+    { key: 'battle', ico: '⚔️', name: '전투', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
     { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 30분마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
     { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요.' },
     { key: 'achievements', ico: '🏆', name: '업적', text: '조건을 채우면 보상을 받아요. 보상은 전부 영구 배율이라 환생해도 사라지지 않아요. 빨간 숫자가 보이면 받아 가요.' }
@@ -4257,7 +4324,7 @@ function guideTabList() {
 function guideGlossary() {
   const list = [
     { ico: '🍔', term: '햄버거', text: '카드를 뽑고 스탯을 올리는 기본 돈이에요. 가만히 있어도 저절로 차요.' },
-    { ico: '🍗', term: '치킨', text: '대결·파견으로 버는 돈이에요. 치킨 상점에서 영구 강화와 유물 뽑기에 써요.' },
+    { ico: '🍗', term: '치킨', text: '전투·파견으로 버는 돈이에요. 치킨 상점에서 영구 강화와 유물 뽑기에 써요.' },
     { ico: '🎰', term: '뽑기', text: '돈을 내고 카드를 무작위로 받는 것이에요. 높은 등급일수록 세요.' },
     { ico: '🎯', term: '천장', text: '정해진 횟수(보통 50회)만큼 뽑으면 높은 등급이 확정으로 나오는 안전장치예요.' },
     { ico: '✖️', term: '배율', text: '내 힘에 곱해지는 숫자예요. ×1.50이면 1.5배라는 뜻이에요.' },
@@ -4294,7 +4361,8 @@ const INLINE_HELP_PAIRS = [
   ['relicPanelHelpBtn', 'relicPanelHelpBox'],
   ['battleHelpBtn', 'battleHelpBox'],
   ['achHelpBtn', 'achHelpBox'],
-  ['prestigeHelpBtn', 'prestigeHelpBox']
+  ['prestigeHelpBtn', 'prestigeHelpBox'],
+  ['soundHelpBtn', 'soundHelpPanel']
 ];
 
 let tutorialMode = 'welcome';
@@ -4429,7 +4497,7 @@ function buildMachineTabs() {
     (function (key) {
       btn.addEventListener('click', function () {
         if (isPulling) return;
-        if (battle && battle.running) { toast('대결 중에는 뽑기를 바꿀 수 없어요'); return; }
+        if (battle && battle.running) { toast('전투 중에는 뽑기를 바꿀 수 없어요'); return; }
         state.machine = key;
         saveAll();
         renderGacha();
@@ -4858,6 +4926,8 @@ function bindEvents() {
     updateAudioButtons();
     updateBgmTrackButtons();
     updateBgmTrackHeader();
+    updateSfxTypeButtons();
+    setSoundHelp(false);      /* 사운드 안내는 열 때는 항상 접힌 상태 */
     setBgmAccordion(false);   /* 열 때는 항상 접힌 상태 */
     openModal('settingsModal');
   });
@@ -4890,6 +4960,13 @@ function bindEvents() {
     audioPref.sfx = !audioPref.sfx;
     updateAudioButtons();
     if (audioPref.sfx) playSfxKey('coin');
+  });
+  const sfxTypeSeg = document.getElementById('sfxTypeSeg');
+  if (sfxTypeSeg) sfxTypeSeg.addEventListener('click', function (ev) {
+    let node = ev.target;
+    while (node && node !== sfxTypeSeg && !(node.getAttribute && node.getAttribute('data-sfx-type'))) node = node.parentNode;
+    if (!node || node === sfxTypeSeg) return;
+    setSfxType(node.getAttribute('data-sfx-type'));
   });
   const ecoToggleBtn = document.getElementById('ecoToggleBtn');
   if (ecoToggleBtn) ecoToggleBtn.addEventListener('click', function () {
@@ -4955,6 +5032,7 @@ function bindEvents() {
   updateAudioButtons();
   updateBgmTrackButtons();
   updateBgmTrackHeader();
+  updateSfxTypeButtons();
   document.addEventListener('pointerdown', function unlockAudioOnce() {
     syncBgmPlayback();
     document.removeEventListener('pointerdown', unlockAudioOnce);

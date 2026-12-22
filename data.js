@@ -900,13 +900,13 @@ const ACH_CHAINS = {
   star10:       { icon: '💜', name: '★10 카드' },
   star20:       { icon: '💛', name: '★20 카드' },
   star50:       { icon: '💖', name: '★30 카드' },
-  stage:        { icon: '🏟️', name: '대결 정복' },
+  stage:        { icon: '🏟️', name: '전투 정복' },
   tier:         { icon: '💎', name: '고등급 수집' },
   relic:        { icon: '🏺', name: '유물 수집가' },
   prestige:     { icon: '💫', name: '환생' },
   slot_spin:    { icon: '🎲', name: '슬롯 스핀' },
   slot_jackpot: { icon: '💰', name: '슬롯 잭팟' },
-  wins:         { icon: '🥊', name: '대결 승리' },
+  wins:         { icon: '🥊', name: '전투 승리' },
   relic_lv_sum: { icon: '🔮', name: '유물 레벨' },
   relic_max_lv: { icon: '🏵️', name: '최고 유물' },
   boost_lv:     { icon: '🍗', name: '치킨 채굴' },
@@ -1036,13 +1036,13 @@ const ACHIEVEMENTS = [
   { id: 'jackpot_1000', group: 'slot_jackpot', title: '잭팟 전설', cond: '잭팟 1,000회', metric: 'slotJackpots', target: 1000, miningPct: 4.5 },
   { id: 'jackpot_2500', group: 'slot_jackpot', title: '잭팟 종결자', cond: '잭팟 2,500회', metric: 'slotJackpots', target: 2500, miningPct: 5, statPct: 1 },
 
-  /* ===== ⚔️ 대결 승리 (6단계) ===== */
-  { id: 'wins_10',     group: 'wins', title: '첫 승리',     cond: '대결 승리 10회',     metric: 'wins',      target: 10, statPct: 0.5 },
-  { id: 'wins_50',     group: 'wins', title: '승리의 맛',   cond: '대결 승리 50회',     metric: 'wins',      target: 50, statPct: 1 },
-  { id: 'wins_150',    group: 'wins', title: '백전노장',    cond: '대결 승리 150회',    metric: 'wins',      target: 150, statPct: 1.5 },
-  { id: 'wins_500',    group: 'wins', title: '아레나 지배자', cond: '대결 승리 500회',  metric: 'wins',      target: 500, statPct: 2 },
-  { id: 'wins_1500',   group: 'wins', title: '무패의 전설', cond: '대결 승리 1,500회',  metric: 'wins',      target: 1500, statPct: 2.5 },
-  { id: 'wins_5000',   group: 'wins', title: '전투의 화신', cond: '대결 승리 5,000회',  metric: 'wins',      target: 5000, statPct: 3, miningPct: 1 },
+  /* ===== ⚔️ 전투 승리 (6단계) ===== */
+  { id: 'wins_10',     group: 'wins', title: '첫 승리',     cond: '전투 승리 10회',     metric: 'wins',      target: 10, statPct: 0.5 },
+  { id: 'wins_50',     group: 'wins', title: '승리의 맛',   cond: '전투 승리 50회',     metric: 'wins',      target: 50, statPct: 1 },
+  { id: 'wins_150',    group: 'wins', title: '백전노장',    cond: '전투 승리 150회',    metric: 'wins',      target: 150, statPct: 1.5 },
+  { id: 'wins_500',    group: 'wins', title: '아레나 지배자', cond: '전투 승리 500회',  metric: 'wins',      target: 500, statPct: 2 },
+  { id: 'wins_1500',   group: 'wins', title: '무패의 전설', cond: '전투 승리 1,500회',  metric: 'wins',      target: 1500, statPct: 2.5 },
+  { id: 'wins_5000',   group: 'wins', title: '전투의 화신', cond: '전투 승리 5,000회',  metric: 'wins',      target: 5000, statPct: 3, miningPct: 1 },
 
   /* ===== 🔮 유물 레벨 합 (14단계 · 30종×Lv.50 = 1,500 체제 · 2026-12-16 +4단계) ===== */
   { id: 'rlvsum_5',    group: 'relic_lv_sum', title: '유물 육성',  cond: '유물 레벨 합 5',   metric: 'relicLvSum', target: 5, statPct: 0.5 },
@@ -1131,12 +1131,14 @@ for (const g of ACH_CHAIN_ORDER) {
 }
 /* 화면·통계에 보이는 업적 총 개수는 숨김 업적을 제외한 achTotalSteps() (engine.js) 를 쓴다. */
 
-/* ================= 🎵 BGM 목록 — 12곡 ================= */
+/* ================= 🎵 BGM 목록 — 20곡 (기존 12곡 + 신규 8곡) ================= */
 
 const BGM_DEFAULT_TRACK = 'arcade-default';
 const BGM_GROUPS = [
-  { key: 'arcade', label: '아케이드' },
-  { key: 'lofi',   label: '로파이' }
+  { key: 'arcade',    label: '아케이드' },
+  { key: 'lofi',      label: '로파이' },
+  { key: 'synthwave', label: '신스웨이브' },
+  { key: 'chill',     label: '칠·재즈' }
 ];
 const BGM_TRACKS = [
   { id: 'arcade-default',   file: 'bgm.mp3',                     emoji: '🎮', name: '코인 러시',     group: 'arcade' },
@@ -1150,7 +1152,15 @@ const BGM_TRACKS = [
   { id: 'lofi-dream',       file: 'bgm-lofi-dispatch.mp3',       emoji: '☁️', name: '구름 산책',     group: 'lofi' },
   { id: 'lofi-jazz',        file: 'bgm-lofi-collection.mp3',     emoji: '☕', name: '새벽 카페',     group: 'lofi' },
   { id: 'lofi-bell',        file: 'bgm-lofi-achievements.mp3',   emoji: '🕯️', name: '작은 별빛',     group: 'lofi' },
-  { id: 'lofi-rain',        file: 'bgm-lofi-rain.mp3',           emoji: '🌧️', name: '비 오는 밤',     group: 'lofi' }
+  { id: 'lofi-rain',        file: 'bgm-lofi-rain.mp3',           emoji: '🌧️', name: '비 오는 밤',     group: 'lofi' },
+  { id: 'synth-drive',      file: 'bgm-synth-drive.mp3',         emoji: '🌆', name: '네온 드라이브', group: 'synthwave' },
+  { id: 'synth-horizon',    file: 'bgm-synth-horizon.mp3',       emoji: '🌅', name: '미드나잇 호라이즌', group: 'synthwave' },
+  { id: 'synth-pulse',      file: 'bgm-synth-pulse.mp3',         emoji: '💜', name: '사이버 펄스',   group: 'synthwave' },
+  { id: 'synth-arcade',     file: 'bgm-synth-arcade.mp3',        emoji: '🕹️', name: '선셋 아케이드', group: 'synthwave' },
+  { id: 'chill-bossa',      file: 'bgm-chill-bossa.mp3',         emoji: '🍸', name: '선셋 보사',     group: 'chill' },
+  { id: 'chill-musicbox',   file: 'bgm-chill-musicbox.mp3',      emoji: '🧸', name: '별빛 오르골',   group: 'chill' },
+  { id: 'chill-piano',      file: 'bgm-chill-piano.mp3',         emoji: '🍂', name: '오후의 피아노', group: 'chill' },
+  { id: 'chill-forest',     file: 'bgm-chill-forest.mp3',        emoji: '🌿', name: '초록 바람',     group: 'chill' }
 ];
 /* 헤더·툴팁용 한 줄 이름표 */
 BGM_TRACKS.forEach(function (t) { t.label = t.emoji + ' ' + t.name; });

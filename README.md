@@ -15,7 +15,7 @@
 | `cloud.js` · `cloud.css` | 로그인·자동 저장·불러오기·세이브 파일 백업/복원 |
 | `supabase-setup.sql` | Supabase SQL Editor에 한 번 실행하는 표·권한·정책 설정 (`gacha_saves`) |
 | `supabase-backups.sql` | (선택) 서버 세이브 스냅샷 백업 표 `gacha_save_backups` 설정 — 실행 전에도 게임은 그대로 동작 |
-| `*.mp3` | 배경음악 12곡 · 효과음 6종 |
+| `*.mp3` | 배경음악 20곡 · 효과음 6종 × 3타입(18개) |
 
 ## 처음 한 번만 하면 되는 Supabase 설정
 
