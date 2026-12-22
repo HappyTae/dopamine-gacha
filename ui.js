@@ -4529,15 +4529,15 @@ function buildMachineTabs() {
 }
 
 /* ================= ⏱️ 꾹 누르기 연속 실행 (2026-12-23) =================
-   뽑기 · 스탯 강화 · 유물 뽑기 · 전투 스킵 버튼을 1초 이상 누르고 있으면
-   1초마다 자동으로 실행한다.
-   · 1초 미만 탭: 기존 click 1회와 똑같이 동작 (중복 실행 없음)
-   · 1,000ms 유지: 즉시 1회 실행 + 1,000ms 간격 반복 + .hold-active 표시
+   뽑기 · 스탯 강화 · 유물 뽑기 · 전투 스킵 버튼을 0.8초 이상 누르고 있으면
+   0.6초마다 자동으로 실행한다.
+   · 0.8초 미만 탭: 기존 click 1회와 똑같이 동작 (중복 실행 없음)
+   · 800ms 유지: 즉시 1회 실행 + 600ms 간격 반복 + .hold-active 표시
    · 손 떼기 · 취소 · 이탈 · 화면 숨김 · 탭 전환 · 모달 · 비활성(disabled) 시 즉시 정지
    · 연속 실행이 발동한 뒤 손을 뗄 때 오는 click 1회는 무시한다 (마지막 중복 방지)
    대상에서 아티팩트 뽑기 · 슬롯 스핀 · 환생/구매/모달 확인 버튼은 제외한다. */
-const HOLD_DELAY_MS = 1000;
-const HOLD_REPEAT_MS = 1000;
+const HOLD_DELAY_MS = 800;
+const HOLD_REPEAT_MS = 600;
 const HOLD_MOVE_CANCEL_PX = 12;
 const HOLD_BUTTON_IDS = [
   'pull1Btn', 'pull10Btn', 'pull50Btn',
@@ -4547,12 +4547,12 @@ const HOLD_BUTTON_IDS = [
 ];
 
 const holdRepeat = {
-  btn: null,          /* 지금 꾹 누르고 있는 버튼 (1초 대기 중이거나 연속 실행 중) */
+  btn: null,          /* 지금 꾹 누르고 있는 버튼 (0.8초 대기 중이거나 연속 실행 중) */
   pointerId: null,
   downX: 0,
   downY: 0,
-  delayTimer: null,   /* 1,000ms 유지 대기 */
-  repeatTimer: null,  /* 1,000ms 반복 간격 */
+  delayTimer: null,   /* 800ms 유지 대기 */
+  repeatTimer: null,  /* 600ms 반복 간격 */
   watchdogTimer: null,/* 중지 안전장치 (비활성 · 모달 · 숨김) */
   active: false,      /* 연속 실행 모드에 들어갔는지 */
   suppressBtn: null   /* 손 뗄 때 따라오는 브라우저 click 1회를 무시할 버튼 */
@@ -4594,7 +4594,7 @@ function holdEndGesture(suppressTrailingClick) {
 
 function holdCancel(reason) { holdEndGesture(true); }
 
-/* 1,000ms 유지 → 연속 실행 모드 진입: 즉시 1회 + 1,000ms 간격 반복 */
+/* 800ms 유지 → 연속 실행 모드 진입: 즉시 1회 + 600ms 간격 반복 */
 function holdBeginRepeat(b) {
   holdRepeat.delayTimer = null;
   if (holdRepeat.btn !== b) return;
@@ -4606,7 +4606,7 @@ function holdBeginRepeat(b) {
   holdRepeat.watchdogTimer = setInterval(holdWatchdog, 100);
 }
 
-/* 1,000ms 마다 반복 실행 — 비활성이면 정지, 연출 중 일시 비활성이면 이번 틱만 건너뛴다 */
+/* 600ms 마다 반복 실행 — 비활성이면 정지, 연출 중 일시 비활성이면 이번 틱만 건너뛴다 */
 function holdTick() {
   const b = holdRepeat.btn;
   if (!b || !holdRepeat.active) return;
