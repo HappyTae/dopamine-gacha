@@ -2886,7 +2886,9 @@ main { min-width: 0; }
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 /* 패배 결과 — 다시 도전 | 가챠 | 닫기 가로 한 줄 3버튼 (320px에서도 줄바꿈 없이) */
-.res-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.res-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* 승리 결과 — 🍗 치킨 상점 | STAGE N+1 ▶ 가로 한 줄 2버튼 (닫기는 오른쪽 버튼에 통합) */
+.res-btns.res-btns-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .res-btns .btn {
   flex-direction: row;
   align-items: center;
@@ -2900,6 +2902,7 @@ main { min-width: 0; }
 @media (max-width: 330px) {
   .res-btns { gap: 6px; }
   .res-btns .btn { padding: 10px 2px; font-size: 12px; }
+  .res-btns.res-btns-2 .btn { padding: 10px 4px; font-size: 12px; }
 }
 
 .detail-grid {
@@ -5127,12 +5130,7 @@ main { min-width: 0; }
   color: #e4e4e7;
 }
 
-/* 🍗 치킨 액션 = 앰버 골드 (주요 액션은 솔리드, 결과창 보조는 틴트) */
-#boostFromResultBtn {
-  background: #291e07;
-  border-color: #d97706;
-  color: #fef3c7;
-}
+/* 🍗 치킨 액션 = 앰버 골드 (주요 액션은 솔리드). 결과창의 치킨 상점 버튼은 보조 버튼이라 일반 어두운 .btn 스타일을 쓴다 */
 /* 치킨 상점 안 유물 뽑기 — 1회는 서브(다크 앮버), 5회는 주 액션(골드) */
 #shopRelicPull1Btn.rg-btn {
   background: #291e07;

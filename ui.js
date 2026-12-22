@@ -3696,10 +3696,11 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
         : '<div class="res-reward" style="font-size:15px;color:var(--text-muted);">보상 지급 완료 (첫 클리어 1회 한정)</div>') +
       relicNote +
       '<div class="modal-sub">보유 치킨 🍗 ' + fmtChicken(state.chicken) + '</div>' +
-      (hasNext ? '<button class="btn btn-10" id="nextStageBtn" style="width:100%;padding:14px;font-size:15px;font-weight:900;">STAGE ' + (stageNum + 1) + ' 바로 가기 ▶</button>' : '') +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
-        '<button class="btn" id="boostFromResultBtn" style="padding:10px;font-size:12px;">🍗 채굴 강화</button>' +
-        '<button class="btn btn-1" id="closeResultBtn" style="padding:10px;font-size:12px;">닫기</button>' +
+      '<div class="res-btns res-btns-2">' +
+        '<button class="btn" id="boostFromResultBtn">🍗 치킨 상점</button>' +
+        (hasNext
+          ? '<button class="btn btn-10" id="nextStageBtn">STAGE ' + (stageNum + 1) + ' ▶</button>'
+          : '<button class="btn btn-10" id="closeResultBtn">닫기</button>') +
       '</div>';
     const boostBtn = document.getElementById('boostFromResultBtn');
     if (boostBtn) {
@@ -3747,10 +3748,14 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       });
     }
   }
-  document.getElementById('closeResultBtn').addEventListener('click', function () {
-    closeModal('resultModal');
-    renderBattle();
-  });
+  /* 승리는 오른쪽 버튼이 다음 스테이지(#nextStageBtn)로 통합돼 닫기가 없을 수 있다 */
+  const closeResultBtn = document.getElementById('closeResultBtn');
+  if (closeResultBtn) {
+    closeResultBtn.addEventListener('click', function () {
+      closeModal('resultModal');
+      renderBattle();
+    });
+  }
   openModal('resultModal');
 }
 

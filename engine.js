@@ -3655,8 +3655,20 @@ function finishBattle(win, fast) {
     return;
   }
 
-  /* 정지를 눌러 이번 판이 끝나기를 기다리던 중이었다면, 판이 끝나자마자 버튼·안내 띠를 원래대로 돌린다 */
+  /* ⏭️ 스킵 종료: 클리어 팝업을 빼고 토스트만 띄운 뒤 다음 스테이지 대기 화면으로 이동한다.
+     연속 도전이 켜져 있으면 위의 연속 도전 흐름을 그대로 따른다 (자동으로 다음 판 시작). */
   updateAutoBattleUI();
+  if (fast && win) {
+    toast('🏆 STAGE ' + stageNum + ' 클리어' +
+      (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') +
+      (unlockedFill.length ? ' · 🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착' : ''));
+    setTimeout(function () {
+      renderBattle();
+      renderAll();
+    }, 160);
+    return;
+  }
+  /* 정지를 눌러 이번 판이 끝나기를 기다리던 중이었다면, 판이 끝나자마자 버튼·안내 띠를 원래대로 돌린다 */
   setTimeout(function () {
     showResult(win, reward, firstClear, stageNum, unlockedFill);
     renderAll();
