@@ -4016,6 +4016,12 @@ main { min-width: 0; }
 
 @media (max-width: 360px) {
   .relic-card .rc-eff { display: none; }
+  /* 2026-12-24(5): 만렙 유물에도 장착/해제 버튼이 붙어도 320px에서 이름이 잘리지 않게 간격·배지·버튼을 한 단계 압축 */
+  .relic-card .rc-line { gap: 3px; }
+  .relic-card .rc-tag { font-size: 8px; padding: 1px 3px; }
+  .relic-card .rgrade { font-size: 8px; padding: 1px 3px; }
+  .relic-card .rc-lv { font-size: 8.5px; padding: 1px 3px; }
+  .relic-card .btn.rc-btn { padding: 3px 5px; font-size: 10px; }
 }
 
 /* ================= 🏺 유물 목록 — 펼침 표시 · 정렬 바 · 상세 스펙 (2026-12-15) ================= */

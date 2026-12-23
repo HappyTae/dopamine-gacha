@@ -1552,7 +1552,7 @@ function relicRowItem(r) {
   const eff = (r.promotable && !open) ? '' : relicShort(def, r.has ? relicEffLv(id) : 1);
 
   let btns = '';
-  if (r.has && !r.maxed) {
+  if (r.has) {
     const eqBtn = r.isOn
       ? '<button class="btn rc-btn rc-btn-off" data-act="unequip" data-id="' + id + '">해제</button>'
       : '<button class="btn btn-1 rc-btn" data-act="equip" data-id="' + id + '">장착</button>';
