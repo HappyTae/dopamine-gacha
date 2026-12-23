@@ -778,7 +778,10 @@ function renderGachaRelic() {
      또는 내 스펙 내역에서만 보여 준다.
    · 뽑기는 🎰 뽑기 탭에서만 가능 (상점 탭·다른 탭에는 뽑기 버튼을 두지 않는다). */
 
-/* 상단 고정 바 '아티팩트' 라벨 + 아이콘 — 해금 후에만 보인다 (숨길 때는 자리도 차지하지 않음) */
+/* 상단 고정 바 '아티팩트' 라벨 + 아이콘 — 해금 후에만 보인다 (숨길 때는 자리도 차지하지 않음)
+   2026-12-24: 아이콘은 🏵️ 대신 '지금 적용 중인 효과'의 이모지(슬롯 1 → 슬롯 2 순서, 2개면 2개).
+   장착된 아티팩트가 없으면 기본 🏵️. title·aria-label 에도 적용 중인 효과 이름을 담는다. */
+let artifactTopIconKey = '';
 function updateArtifactTopIcon() {
   const btn = document.getElementById('artifactPill');
   const lbl = document.getElementById('artifactTopLabel');
@@ -792,6 +795,26 @@ function updateArtifactTopIcon() {
   btn.hidden = !on;
   btn.classList.toggle('hidden', !on);
   btn.setAttribute('aria-hidden', on ? 'false' : 'true');
+  if (!on) { artifactTopIconKey = ''; return; }
+  const icons = [];
+  const names = [];
+  for (let slot = 1; slot <= 2; slot++) {
+    const entry = artifactSlotEntry(slot);
+    const eff = entry ? ARTIFACT_BY_ID[entry.id] : null;
+    if (!eff) continue;
+    icons.push(eff.icon);
+    names.push(eff.name);
+  }
+  const label = names.length ? ('아티팩트: ' + names.join(' · ')) : '';
+  const key = icons.join('|') + '#' + label;
+  if (key === artifactTopIconKey) return;
+  artifactTopIconKey = key;
+  btn.classList.toggle('multi', icons.length >= 2);
+  if (icons.length === 0) btn.textContent = '🏵️';
+  else if (icons.length === 1) btn.textContent = icons[0];
+  else btn.innerHTML = icons.map(function (ic) { return '<span class="artifact-pill-ico">' + ic + '</span>'; }).join('');
+  btn.title = label || '아티팩트';
+  btn.setAttribute('aria-label', label || '아티팩트 상세');
 }
 
 /* 아티팩트 뽑기 패널은 해금 후 '전체'·'유물' 서브탭에서만 보인다 */

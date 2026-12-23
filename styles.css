@@ -6286,6 +6286,15 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   transition: transform 0.1s, background 0.15s;
 }
 .artifact-pill:active { transform: scale(0.92); }
+/* 2026-12-24: 적용 중인 효과 이모지 표시 — 2개면 슬롯 순서대로 나란히, 칩 너비만 늘어난다 */
+.artifact-pill.multi {
+  width: auto;
+  min-width: 24px;
+  padding: 0 5px;
+  gap: 2px;
+  font-size: 12px;
+}
+.artifact-pill-ico { display: inline-block; line-height: 1; }
 
 /* 뽑기 탭 아티팩트 패널 — .relic-panel 골격을 그대로 쓴다 */
 .ap-btns {

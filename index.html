@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261224-3" />
-  <link rel="manifest" href="manifest.json?v=20261224-3" />
+  <meta name="app-version" content="20261224-4" />
+  <link rel="manifest" href="manifest.json?v=20261224-4" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224-3" />
-  <link rel="stylesheet" href="cloud.css?v=20261224-3" />
+  <link rel="stylesheet" href="styles.css?v=20261224-4" />
+  <link rel="stylesheet" href="cloud.css?v=20261224-4" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -595,7 +595,7 @@
     </div>
   </div>
 
-  <!-- 🏵️ 아티팩트 상세 모달 — 해금 후 상단 🏵️ 아이콘을 누르면 열림 -->
+  <!-- 🏵️ 아티팩트 상세 모달 — 해금 후 상단 아티팩트 아이콘(효과 이모지)을 누르면 열림 -->
   <div class="modal-backdrop" id="artifactModal">
     <div class="modal-box artifact-modal-box" style="text-align:left;">
       <div class="modal-title" style="text-align:center;">🏵️ 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
@@ -648,7 +648,7 @@
         <li>다시 뽑으면 1번 교체 · 2번 교체 · 둘 다 유지 중에 골라요</li>
         <li>🍗 1,000,000으로 2번째 슬롯을 열면 2개까지 장착 (같은 효과 중복 불가)</li>
         <li>기본 비용 🍗 100,000 · 환생해도 그대로 유지</li>
-        <li>상단 🏵️ 아이콘을 누르면 상세 효과를 볼 수 있어요</li>
+        <li>상단 아티팩트 아이콘(지금은 🏵️, 장착하면 적용 중인 효과 이모지)을 누르면 상세 효과를 볼 수 있어요</li>
       </ul>
       <div class="au-actions">
         <button class="btn btn-1" id="artifactUnlockGoBtn" type="button" style="padding:10px;font-size:12px;">🎰 뽑기 탭에서 보기</button>
@@ -919,9 +919,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261224-3"></script>
-  <script src="engine.js?v=20261224-3"></script>
-  <script src="ui.js?v=20261224-3"></script>
-  <script src="cloud.js?v=20261224-3"></script>
+  <script src="data.js?v=20261224-4"></script>
+  <script src="engine.js?v=20261224-4"></script>
+  <script src="ui.js?v=20261224-4"></script>
+  <script src="cloud.js?v=20261224-4"></script>
 </body>
 </html>
