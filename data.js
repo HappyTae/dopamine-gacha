@@ -615,8 +615,8 @@ const RELICS = [
     id: 'hammer', icon: '💫', name: '아찔한 별빛', accent: '#c4b5fd',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)); },
-    desc: function (lv, g) { return '아군 공격마다 ' + this.vals(lv, g) + ' 확률로 적 1턴 기절 (기절한 적은 공격할 수 없음)'; },
-    brief: function (lv, g) { return this.vals(lv, g) + ' 확률 적 1턴 기절'; }
+    desc: function (lv, g) { return '아군 공격마다 ' + this.vals(lv, g) + ' 확률로 적 1턴 기절 (기절한 적은 공격할 수 없음 · 기절 후 2턴 면역)'; },
+    brief: function (lv, g) { return this.vals(lv, g) + ' 확률 적 1턴 기절 · 이후 2턴 면역'; }
   },
   {
     id: 'aegis', icon: '🔰', name: '수호 엠블럼', accent: '#7dd3fc',
@@ -645,8 +645,8 @@ const RELICS = [
     id: 'cloak', icon: '🌀', name: '신기루 소용돌이', accent: '#7dd3fc',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)); },
-    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + this.vals(lv, g) + ' 확률로 그 공격을 완전히 회피 (피해 0)'; },
-    brief: function (lv, g) { return '피격 ' + this.vals(lv, g) + ' 확률 완전 회피'; }
+    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + this.vals(lv, g) + ' 확률로 그 공격을 완전히 회피 (피해 0 · 회피 성공 후 다음 피격 2회 동안 회피 불가)'; },
+    brief: function (lv, g) { return '피격 ' + this.vals(lv, g) + ' 확률 완전 회피 (이후 2회 불가)'; }
   },
   {
     id: 'twinsword', icon: '⚔️', name: '연격 쌍검', accent: '#e4e4e7',
@@ -660,8 +660,8 @@ const RELICS = [
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 적 현재 HP의 ' + pctText(this.pct(lv, g)) + ' 만큼 추가 피해'; },
-    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 적 현재 HP ' + pctText(this.pct(lv, g)) + ' 피해'; }
+    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 적 현재 HP의 ' + pctText(this.pct(lv, g)) + ' 만큼 추가 피해 (최대 공격력×3)'; },
+    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 적 현재 HP ' + pctText(this.pct(lv, g)) + ' 피해 · 최대 공격력×3'; }
   },
   {
     id: 'chainring', icon: '✨', name: '도약 섬광', accent: '#fbbf24',

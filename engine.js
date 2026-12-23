@@ -2636,6 +2636,7 @@ function makeFighter(item, side, idx) {
     id: item.id, name: item.name, icon: item.icon, rank: item.rank,
     lv: st.lv, hp: hp, maxHp: hp, atk: atk,
     shield: 0, shieldUsed: false, reviveUsed: 0,
+    dodgeCd: 0, stunCd: 0,
     alive: true, side: side, idx: idx
   };
 }
@@ -2671,6 +2672,7 @@ function buildEnemyFighters(stageDef) {
       lv: 0,
       hp: hp, maxHp: hp, atk: atk,
       shield: 0, shieldUsed: false,
+      dodgeCd: 0, stunCd: 0,
       alive: true, side: 'foe', idx: i
     });
   }
@@ -3221,9 +3223,35 @@ function attackOnce(side) {
 
   const isMine = side === 'mine';
 
-  /* 🌀 신기루 소용돌이 : 아군 카드가 공격받을 때 확률로 그 공격을 완전히 회피 (피해 0) */
-  if (!isMine && bHasRelic('cloak') &&
-      Math.random() < RELIC_BY_ID.cloak.chance(bRelicLv('cloak'), bRelicGrade('cloak'))) {
+  /* 💫 아찔한 별빛 : 기절 중인 적은 이번 턴 행동 불가.
+     stunCd 는 기절 턴에도 1 줄어 3→2, 이후 면역 턴마다 1씩 줄어 2→1→0 (기절 후 정확히 2턴 면역) */
+  if (!isMine && (attacker.stun || 0) > 0) {
+    attacker.stun -= 1;
+    if ((attacker.stunCd || 0) > 0) attacker.stunCd -= 1;
+    syncFighterDom(attacker);
+    spawnFloat(attacker, '💫 기절', 'relic');
+    logLine('💫 ' + attacker.name + ' 기절 — 이번 턴 공격 불가' +
+      (attacker.stunCd > 0 ? ' (면역 ' + attacker.stunCd + '턴 남음)' : ''));
+    playTone(320, 0.08, 'square', 0.04);
+    return;
+  }
+  /* 기절이 아닌 일반 적 턴에도 면역 카운트는 1 감소한다 */
+  if (!isMine && (attacker.stunCd || 0) > 0) attacker.stunCd -= 1;
+
+  /* 🌀 신기루 소용돌이 : 아군 카드가 공격받을 때 확률로 그 공격을 완전히 회피 (피해 0).
+     회피에 성공하면 dodgeCd = 2 — 다음 피격 2회 동안은 회피하지 못하고, 피격 1회마다 1씩 줄어든다 */
+  let dodged = false;
+  if (!isMine && bHasRelic('cloak')) {
+    if ((defender.dodgeCd || 0) === 0) {
+      if (Math.random() < RELIC_BY_ID.cloak.chance(bRelicLv('cloak'), bRelicGrade('cloak'))) {
+        defender.dodgeCd = 2;
+        dodged = true;
+      }
+    } else {
+      defender.dodgeCd -= 1;
+    }
+  }
+  if (dodged) {
     const aEl = fighterDom(attacker);
     if (aEl) {
       aEl.classList.remove('attacking');
@@ -3232,19 +3260,9 @@ function attackOnce(side) {
       setTimeout(function () { aEl.classList.remove('attacking'); }, 340);
     }
     spawnFloat(defender, '🌀 회피', 'relic');
-    relicPulse('cloak', '완전 회피');
-    logLine('🌀 신기루 소용돌이 → ' + defender.name + ' ' + attacker.name + '의 공격 완전 회피 (피해 0)');
+    relicPulse('cloak', '완전 회피 · 다음 2회 불가');
+    logLine('🌀 신기루 소용돌이 → ' + defender.name + ' ' + attacker.name + '의 공격 완전 회피 (피해 0 · 다음 2회 회피 불가)');
     playTone(1240, 0.07, 'sine', 0.04);
-    return;
-  }
-
-  /* 💫 아찔한 별빛 : 기절 중인 적은 이번 턴 행동 불가 */
-  if (!isMine && (attacker.stun || 0) > 0) {
-    attacker.stun -= 1;
-    syncFighterDom(attacker);
-    spawnFloat(attacker, '💫 기절', 'relic');
-    logLine('💫 ' + attacker.name + ' 기절 — 이번 턴 공격 불가');
-    playTone(320, 0.08, 'square', 0.04);
     return;
   }
 
@@ -3405,28 +3423,34 @@ function attackOnce(side) {
       (defender.poison >= VENOM_MAX ? ' (최대)' : ''));
   }
 
-  /* 💫 아찔한 별빛 : 아군 공격 시 확률로 적 1턴 기절 */
+  /* 💫 아찔한 별빛 : 아군 공격 시 확률로 적 1턴 기절 — 기절 중이거나 면역(stunCd) 중인 적은 재기절 불가 */
   if (isMine && bHasRelic('hammer') && defender.alive &&
+      (defender.stun || 0) === 0 && (defender.stunCd || 0) === 0 &&
       Math.random() < RELIC_BY_ID.hammer.chance(bRelicLv('hammer'), bRelicGrade('hammer'))) {
     defender.stun = 1;
+    defender.stunCd = 3;
     syncFighterDom(defender);
     spawnFloat(defender, '💫 기절', 'relic');
-    relicPulse('hammer', '1턴 기절');
-    logLine('💫 아찔한 별빛 → ' + defender.name + ' 1턴 기절');
+    relicPulse('hammer', '1턴 기절 · 이후 2턴 면역');
+    logLine('💫 아찔한 별빛 → ' + defender.name + ' 1턴 기절 (이후 2턴 면역)');
     playTone(720, 0.08, 'square', 0.04);
   }
 
-  /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해 */
+  /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해 — 추가 피해는 공격자 ATK × 3 상한 */
   if (isMine && bHasRelic('scythe') && defender.alive &&
       Math.random() < RELIC_BY_ID.scythe.chance(bRelicLv('scythe'), bRelicGrade('scythe'))) {
     const cutPct = RELIC_BY_ID.scythe.pct(bRelicLv('scythe'), bRelicGrade('scythe'));
-    const cut = Math.max(1, Math.round(defender.hp * cutPct));
+    const raw = Math.max(1, Math.round(defender.hp * cutPct));
+    const cap = Math.max(1, Math.round(attacker.atk * 3));
+    const cut = Math.min(raw, cap);
+    const capped = raw > cap;
     relicDeal(defender, cut);
     syncFighterDom(defender);
     spawnFloat(defender, '💀 -' + fmt(cut), 'relic');
-    relicPulse('scythe', '현재 HP ' + pctText(cutPct) + ' · ' + fmt(cut));
+    relicPulse('scythe', '현재 HP ' + pctText(cutPct) + ' · ' + fmt(cut) + (capped ? ' (상한)' : ''));
     goldPulse(defender);
-    logLine('💀 절명 해골 → ' + defender.name + ' 현재 HP ' + pctText(cutPct) + ' 추가 피해 -' + fmt(cut));
+    logLine('💀 절명 해골 → ' + defender.name + ' 현재 HP ' + pctText(cutPct) + ' 추가 피해 -' + fmt(cut) +
+      (capped ? ' (ATK×3 상한)' : ''));
     playTone(240, 0.14, 'sawtooth', 0.06);
     markDead(defender, 'mine', 860);
   }
@@ -4047,9 +4071,11 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
           kill(galeTarget);
         }
       }
-      /* 💫 아찔한 별빛 : 확률로 적 1턴 기절 */
-      if (rid === 'hammer' && defender.alive && rnd() < def.chance(lv)) {
+      /* 💫 아찔한 별빛 : 확률로 적 1턴 기절 — 기절 중이거나 면역(stunCd) 중이면 불가 */
+      if (rid === 'hammer' && defender.alive &&
+          (defender.stun || 0) === 0 && (defender.stunCd || 0) === 0 && rnd() < def.chance(lv)) {
         defender.stun = 1;
+        defender.stunCd = 3;
       }
       /* ⚙️ 가속 톱니바퀴 : 매 2턴마다 선봉 추가 공격 */
       if (rid === 'clockwork' && round % CLOCKWORK_EVERY === 0) {
@@ -4060,9 +4086,11 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
           kill(tgt);
         }
       }
-      /* 💀 절명 해골 : 확률로 적 현재 HP 의 N% 추가 피해 */
+      /* 💀 절명 해골 : 확률로 적 현재 HP 의 N% 추가 피해 — 최대 공격자 ATK × 3 */
       if (rid === 'scythe' && defender.alive && rnd() < def.chance(lv)) {
-        deal(defender, Math.max(1, Math.round(defender.hp * def.pct(lv))));
+        const raw = Math.max(1, Math.round(defender.hp * def.pct(lv)));
+        const cap = Math.max(1, Math.round(attacker.atk * 3));
+        deal(defender, Math.min(raw, cap));
         kill(defender);
       }
       /* ⚔️ 연격 쌍검 : 확률로 한 번 더 타격 */
@@ -4090,12 +4118,22 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
     const foe = firstAlive(en);
     const mine = firstAlive(my);
     if (foe && mine) {
-      /* 💫 기절 중인 적은 이번 턴 행동 불가 */
+      /* 💫 기절 중인 적은 이번 턴 행동 불가 (stunCd 는 기절 턴·면역 턴마다 1씩 감소) */
       if ((foe.stun || 0) > 0) {
         foe.stun -= 1;
-      } else if (rid === 'cloak' && rnd() < def.chance(lv)) {
-        /* 🌀 신기루 소용돌이 : 완전 회피 — 피해 없음 */
+        if ((foe.stunCd || 0) > 0) foe.stunCd -= 1;
       } else {
+      if ((foe.stunCd || 0) > 0) foe.stunCd -= 1;
+      /* 🌀 신기루 소용돌이 : 회피 성공 후 다음 피격 2회 불가 */
+      let dodged = false;
+      if (rid === 'cloak') {
+        if ((mine.dodgeCd || 0) === 0) {
+          if (rnd() < def.chance(lv)) { mine.dodgeCd = 2; dodged = true; }
+        } else {
+          mine.dodgeCd -= 1;
+        }
+      }
+      if (!dodged) {
       const crit = rnd() < 0.15;
       let dmg = Math.max(1, Math.round(foe.atk * (0.9 + rnd() * 0.2) * (crit ? 1.8 : 1)));
       if (frozenPct > 0) {
@@ -4129,6 +4167,7 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         mine.shieldUsed = true;
       }
       kill(mine);
+      }
       }
     }
     /* 🌿 푸른 치유초 : 턴 종료 시 아군 전원 회복 */
@@ -4418,10 +4457,23 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
     const defender = firstAlive(isMine ? en : my);
     if (!attacker || !defender) return;
 
-    /* 🌀 신기루 소용돌이 — 피격 확률 완전 회피 */
-    if (!isMine && has('cloak') && rnd() < val('cloak', 'chance')) return;
-    /* 💫 아찔한 별빛 — 기절한 적은 행동 불가 */
-    if (!isMine && (attacker.stun || 0) > 0) { attacker.stun -= 1; return; }
+    /* 💫 아찔한 별빛 — 기절한 적은 행동 불가 (stunCd 는 기절 턴·면역 턴마다 1씩 감소) */
+    if (!isMine) {
+      if ((attacker.stun || 0) > 0) {
+        attacker.stun -= 1;
+        if ((attacker.stunCd || 0) > 0) attacker.stunCd -= 1;
+        return;
+      }
+      if ((attacker.stunCd || 0) > 0) attacker.stunCd -= 1;
+      /* 🌀 신기루 소용돌이 — 회피 성공 후 다음 피격 2회 불가 */
+      if (has('cloak')) {
+        if ((defender.dodgeCd || 0) === 0) {
+          if (rnd() < val('cloak', 'chance')) { defender.dodgeCd = 2; return; }
+        } else {
+          defender.dodgeCd -= 1;
+        }
+      }
+    }
 
     const berserkOn = isMine && has('berserk');
     const critRate = berserkOn ? val('berserk', 'chance') : 0.15;
@@ -4479,13 +4531,17 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
     if (isMine && has('venom') && defender.alive) {
       defender.poison = Math.min(VENOM_MAX, (defender.poison || 0) + 1);
     }
-    /* 💫 아찔한 별빛 */
-    if (isMine && has('hammer') && defender.alive && rnd() < val('hammer', 'chance')) {
+    /* 💫 아찔한 별빛 — 기절 중이거나 면역(stunCd) 중이면 재기절 불가 */
+    if (isMine && has('hammer') && defender.alive &&
+        (defender.stun || 0) === 0 && (defender.stunCd || 0) === 0 && rnd() < val('hammer', 'chance')) {
       defender.stun = 1;
+      defender.stunCd = 3;
     }
-    /* 💀 절명 해골 */
+    /* 💀 절명 해골 — 추가 피해는 공격자 ATK × 3 상한 */
     if (isMine && has('scythe') && defender.alive && rnd() < val('scythe', 'chance')) {
-      deal(defender, Math.max(1, Math.round(defender.hp * val('scythe', 'pct'))));
+      const raw = Math.max(1, Math.round(defender.hp * val('scythe', 'pct')));
+      const cap = Math.max(1, Math.round(attacker.atk * 3));
+      deal(defender, Math.min(raw, cap));
       kill(defender);
     }
     /* ⚔️ 연격 쌍검 */
