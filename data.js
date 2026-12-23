@@ -676,16 +676,16 @@ const RELICS = [
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 종료 시 ' + pctText(this.chance(lv, g)) + ' 확률로 살아 있는 아군 전원이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복'; },
-    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 확률 아군 전원 ' + pctText(this.pct(lv, g)) + ' 회복'; }
+    desc: function (lv, g) { return '매 턴 종료 시 ' + pctText(this.chance(lv, g)) + ' 확률로 살아 있는 아군 전원이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복 (발동 후 2턴 쿨타임)'; },
+    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 확률 아군 전원 ' + pctText(this.pct(lv, g)) + ' 회복 · 발동 후 2턴 쿨타임'; }
   },
   {
     id: 'chaos', icon: '🧪', name: '혼돈 시약', accent: '#86efac',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 시작 시 ' + pctText(this.chance(lv, g)) + ' 확률로 그 턴 아군 전원의 ATK ' + pctText(this.pct(lv, g)) + ' 증폭'; },
-    brief: function (lv, g) { return '턴 시작 ' + pctText(this.chance(lv, g)) + ' 확률 ATK +' + pctText(this.pct(lv, g)); }
+    desc: function (lv, g) { return '매 턴 시작 시 ' + pctText(this.chance(lv, g)) + ' 확률로 그 턴 아군 전원의 ATK ' + pctText(this.pct(lv, g)) + ' 증폭 (발동 후 2턴 쿨타임)'; },
+    brief: function (lv, g) { return '턴 시작 ' + pctText(this.chance(lv, g)) + ' 확률 ATK +' + pctText(this.pct(lv, g)) + ' · 발동 후 2턴 쿨타임'; }
   },
   {
     id: 'eyeguard', icon: '🧿', name: '푸른 수호안', accent: '#7dd3fc',
@@ -693,8 +693,8 @@ const RELICS = [
     red: function (lv, g) { return relicEffVal(this.id, 'red', lv, g); },
     shield: function (lv, g) { return relicEffVal(this.id, 'shield', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.red(lv, g)); },
-    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + pctText(this.chance(lv, g)) + ' 확률로 피해 ' + pctText(this.red(lv, g)) + ' 경감 + 아군 전원 최대 HP의 ' + pctText(this.shield(lv, g)) + ' 보호막'; },
-    brief: function (lv, g) { return '피격 ' + pctText(this.chance(lv, g)) + ' 확률 피해 -' + pctText(this.red(lv, g)) + ' · 보호막'; }
+    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + pctText(this.chance(lv, g)) + ' 확률로 피해 ' + pctText(this.red(lv, g)) + ' 경감 + 아군 전원 최대 HP의 ' + pctText(this.shield(lv, g)) + ' 보호막 (발동 후 다음 피격 2회 불가)'; },
+    brief: function (lv, g) { return '피격 ' + pctText(this.chance(lv, g)) + ' 확률 피해 -' + pctText(this.red(lv, g)) + ' · 보호막 (발동 후 다음 피격 2회 불가)'; }
   },
   {
     id: 'banner', icon: '🏹', name: '돌격 화살', accent: '#fb7185',

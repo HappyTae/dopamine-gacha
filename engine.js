@@ -2636,7 +2636,7 @@ function makeFighter(item, side, idx) {
     id: item.id, name: item.name, icon: item.icon, rank: item.rank,
     lv: st.lv, hp: hp, maxHp: hp, atk: atk,
     shield: 0, shieldUsed: false, reviveUsed: 0,
-    dodgeCd: 0, stunCd: 0,
+    dodgeCd: 0, stunCd: 0, eyeCd: 0,
     alive: true, side: side, idx: idx
   };
 }
@@ -2672,7 +2672,7 @@ function buildEnemyFighters(stageDef) {
       lv: 0,
       hp: hp, maxHp: hp, atk: atk,
       shield: 0, shieldUsed: false,
-      dodgeCd: 0, stunCd: 0,
+      dodgeCd: 0, stunCd: 0, eyeCd: 0,
       alive: true, side: 'foe', idx: i
     });
   }
@@ -2777,7 +2777,9 @@ function startBattle() {
     relicMeta: relicMeta,
     frozenPct: 0,
     hornStacks: 0,
-    torchOn: false
+    torchOn: false,
+    lanternCd: 0,   /* 🕯️ 희망 촛불 — 전투마다 0으로 리셋 */
+    chaosCd: 0      /* 🧪 혼돈 시약 — 전투마다 0으로 리셋 */
   };
 
   /* 👑 황제 왕관 : 전투 시작 시 아군 덱 전체 HP·ATK 증가 */
@@ -3094,11 +3096,15 @@ function relicEmber(f) {
   return dmg;
 }
 
-/* 🕯️ 희망 촛불 : 매 턴 종료 시 확률로 살아 있는 아군 전원 회복 */
+/* 🕯️ 희망 촛불 : 매 턴 종료 시 확률로 살아 있는 아군 전원 회복.
+   발동하면 lanternCd = 2 — 다음 2번의 턴 종료 시점은 판정 없이 1씩 줄고(2→1→0),
+   3번째 턴 종료 시점부터 다시 발동할 수 있다. */
 function relicLanternTick() {
   if (!battle) return 0;
+  if ((battle.lanternCd || 0) > 0) { battle.lanternCd -= 1; return 0; }
   const chance = RELIC_BY_ID.lantern.chance(bRelicLv('lantern'), bRelicGrade('lantern'));
   if (Math.random() >= chance) return 0;
+  battle.lanternCd = 2;
   const pct = RELIC_BY_ID.lantern.pct(bRelicLv('lantern'), bRelicGrade('lantern'));
   let healed = 0;
   let hit = 0;
@@ -3112,19 +3118,23 @@ function relicLanternTick() {
     syncFighterDom(f);
     spawnFloat(f, '🕯️ +' + fmt(amt), 'heal');
   }
-  relicPulse('lantern', '아군 +' + fmt(healed));
+  relicPulse('lantern', '아군 +' + fmt(healed) + ' · 이후 2턴 쿨타임');
   if (hit > 0) {
-    logLine('🕯️ 희망 촛불 → 아군 ' + hit + '명 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ')');
+    logLine('🕯️ 희망 촛불 → 아군 ' + hit + '명 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 2턴 쿨타임)');
   }
   playTone(760, 0.09, 'sine', 0.04);
   return healed;
 }
 
-/* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 전원 ATK 증폭 */
+/* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 전원 ATK 증폭.
+   발동하면 chaosCd = 2 — 다음 2번의 턴 시작 시점은 판정 없이 1씩 줄고(2→1→0),
+   3번째 턴 시작 시점부터 다시 발동할 수 있다. */
 function relicChaosTick() {
   if (!battle) return 0;
+  if ((battle.chaosCd || 0) > 0) { battle.chaosCd -= 1; return 0; }
   const chance = RELIC_BY_ID.chaos.chance(bRelicLv('chaos'), bRelicGrade('chaos'));
   if (Math.random() >= chance) return 0;
+  battle.chaosCd = 2;
   const pct = RELIC_BY_ID.chaos.pct(bRelicLv('chaos'), bRelicGrade('chaos'));
   for (const f of battle.my) {
     if (!f.alive) continue;
@@ -3132,8 +3142,8 @@ function relicChaosTick() {
     recalcAllyAtk(f);
     spawnFloat(f, '🧪 ATK +' + pctText(pct), 'relic');
   }
-  relicPulse('chaos', '이번 턴 ATK +' + pctText(pct));
-  logLine('🧪 혼돈 시약 → 이번 턴 아군 전원 ATK +' + pctText(pct));
+  relicPulse('chaos', '이번 턴 ATK +' + pctText(pct) + ' · 이후 2턴 쿨타임');
+  logLine('🧪 혼돈 시약 → 이번 턴 아군 전원 ATK +' + pctText(pct) + ' (이후 2턴 쿨타임)');
   playTone(560, 0.1, 'triangle', 0.05);
   return pct;
 }
@@ -3314,14 +3324,20 @@ function attackOnce(side) {
     }
   }
 
-  /* 🧿 푸른 수호안 : 피격 시 확률로 피해 대폭 경감 (+ 아군 전원 소량 보호막) */
+  /* 🧿 푸른 수호안 : 피격 시 확률로 피해 대폭 경감 (+ 아군 전원 소량 보호막).
+     발동한 아군은 eyeCd = 2 — 다음 피격 2회 동안은 발동하지 못하고, 실제 피격마다 1씩 줄어든다.
+     기절 스킵·회피(cloak) 성공 공격은 여기까지 오지 않으므로 eyeCd 판정·소모가 없다. */
   let eyeCut = 0;
-  if (!isMine && bHasRelic('eyeguard') &&
-      Math.random() < RELIC_BY_ID.eyeguard.chance(bRelicLv('eyeguard'), bRelicGrade('eyeguard'))) {
-    const red = RELIC_BY_ID.eyeguard.red(bRelicLv('eyeguard'), bRelicGrade('eyeguard'));
-    const before = dmg;
-    dmg = Math.max(1, Math.round(dmg * (1 - red)));
-    eyeCut = Math.max(0, before - dmg);
+  if (!isMine && bHasRelic('eyeguard')) {
+    if ((defender.eyeCd || 0) > 0) {
+      defender.eyeCd -= 1;
+    } else if (Math.random() < RELIC_BY_ID.eyeguard.chance(bRelicLv('eyeguard'), bRelicGrade('eyeguard'))) {
+      defender.eyeCd = 2;
+      const red = RELIC_BY_ID.eyeguard.red(bRelicLv('eyeguard'), bRelicGrade('eyeguard'));
+      const before = dmg;
+      dmg = Math.max(1, Math.round(dmg * (1 - red)));
+      eyeCut = Math.max(0, before - dmg);
+    }
   }
 
   /* 🛡 보호막이 피해를 먼저 흡수 */
@@ -3370,8 +3386,8 @@ function attackOnce(side) {
       syncFighterDom(ally);
       spawnFloat(ally, '🧿 +' + fmt(amt), 'shield');
     }
-    relicPulse('eyeguard', '피해 -' + fmt(eyeCut) + ' · 보호막 +' + fmt(shieldSum));
-    logLine('🧿 푸른 수호안 → 피해 ' + fmt(eyeCut) + ' 경감 · 아군 전원 보호막 +' + fmt(shieldSum));
+    relicPulse('eyeguard', '피해 -' + fmt(eyeCut) + ' · 보호막 +' + fmt(shieldSum) + ' · 다음 2회 불가');
+    logLine('🧿 푸른 수호안 → 피해 ' + fmt(eyeCut) + ' 경감 · 아군 전원 보호막 +' + fmt(shieldSum) + ' (다음 2회 발동 불가)');
     playTone(700, 0.1, 'sine', 0.05);
   }
 
@@ -3589,7 +3605,8 @@ function skipBattle() {
     foes = (battle.en && battle.en.length) ? battle.en : buildEnemyFighters(getStage(pve.stage));
   } else {
     foes = buildEnemyFighters(getStage(pve.stage));
-    battle = { my: [], en: foes, round: 1, running: false, timer: null, speed: battleSpeed, relics: [], relicMeta: {} };
+    battle = { my: [], en: foes, round: 1, running: false, timer: null, speed: battleSpeed, relics: [], relicMeta: {},
+               lanternCd: 0, chaosCd: 0 };
   }
   battleSkipBusy = true;
   for (const f of foes) {
@@ -3866,6 +3883,9 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
   /* 2026-12-13 신규 유물 — 혼돈(이번 턴 ATK 증폭) · 계승석(쓰러질 때마다 중첩) */
   const chaosMult = my.map(function () { return 1; });
   const heirStacks = my.map(function () { return 0; });
+  /* 2026-12-23 — 혼돈 시약·희망 촛불 쿨타임 (전투마다 0으로 시작) */
+  let lanternCd = 0;
+  let chaosCd = 0;
 
   /* 아군 ATK 다시 계산 — 생전 시뮬도 같은 합성식(종 × 계승석 × 혼돈)을 쓴다 */
   function recalcAtk() {
@@ -4015,10 +4035,14 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
       if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
     }
 
-    /* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 ATK 증폭 */
-    if (rid === 'chaos' && rnd() < def.chance(lv)) {
-      for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + def.pct(lv);
-      recalcAtk();
+    /* 🧪 혼돈 시약 : 매 턴 시작 시 확률로 그 턴 아군 ATK 증폭 — 발동 후 2턴 쿨타임(chaosCd) */
+    if (rid === 'chaos') {
+      if (chaosCd > 0) chaosCd -= 1;
+      else if (rnd() < def.chance(lv)) {
+        chaosCd = 2;
+        for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + def.pct(lv);
+        recalcAtk();
+      }
     }
 
     /* 🔔 황금 진군종 : 매 턴 아군 ATK 누적 상승 (최대 5중첩) */
@@ -4144,13 +4168,18 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
       if (rid === 'fortress') {
         dmg = Math.max(1, Math.round(dmg * (1 - def.pct(lv))));
       }
-      /* 🧿 푸른 수호안 : 확률로 피해 경감 + 아군 전원 소량 보호막 */
-      if (rid === 'eyeguard' && rnd() < def.chance(lv)) {
-        dmg = Math.max(1, Math.round(dmg * (1 - def.red(lv))));
-        const sp = def.shield(lv);
-        for (const f of my) {
-          if (!f.alive) continue;
-          f.shield = (f.shield || 0) + Math.max(1, Math.round(f.maxHp * sp));
+      /* 🧿 푸른 수호안 : 확률로 피해 경감 + 아군 전원 소량 보호막 — 발동한 아군은 다음 피격 2회 불가(eyeCd) */
+      if (rid === 'eyeguard') {
+        if ((mine.eyeCd || 0) > 0) {
+          mine.eyeCd -= 1;
+        } else if (rnd() < def.chance(lv)) {
+          mine.eyeCd = 2;
+          dmg = Math.max(1, Math.round(dmg * (1 - def.red(lv))));
+          const sp = def.shield(lv);
+          for (const f of my) {
+            if (!f.alive) continue;
+            f.shield = (f.shield || 0) + Math.max(1, Math.round(f.maxHp * sp));
+          }
         }
       }
       const hpDmg = deal(mine, dmg);
@@ -4177,12 +4206,16 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * def.pct(lv))));
       }
     }
-    /* 🕯️ 희망 촛불 : 턴 종료 시 확률로 아군 전원 회복 */
-    if (rid === 'lantern' && rnd() < def.chance(lv)) {
-      const lPct = def.pct(lv);
-      for (const f of my) {
-        if (!f.alive) continue;
-        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * lPct)));
+    /* 🕯️ 희망 촛불 : 턴 종료 시 확률로 아군 전원 회복 — 발동 후 2턴 쿨타임(lanternCd) */
+    if (rid === 'lantern') {
+      if (lanternCd > 0) lanternCd -= 1;
+      else if (rnd() < def.chance(lv)) {
+        lanternCd = 2;
+        const lPct = def.pct(lv);
+        for (const f of my) {
+          if (!f.alive) continue;
+          f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * lPct)));
+        }
       }
     }
     /* 🧪 혼돈 시약 : 이번 턴 증폭은 턴이 끝나면 풀린다 */
@@ -4335,6 +4368,9 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
   let baseAtk = my.map(function (f) { return f.atk; });
   const chaosMult = my.map(function () { return 1; });
   const heirStacks = my.map(function () { return 0; });
+  /* 2026-12-23 — 혼돈 시약·희망 촛불 쿨타임 (전투마다 0으로 시작) */
+  let lanternCd = 0;
+  let chaosCd = 0;
 
   /* 🔥 꺼지지 않는 불꽃 — 5턴부터 아군이 가하는 모든 피해 배율 */
   function allyMult() {
@@ -4500,13 +4536,18 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
     }
     /* 🔥 꺼지지 않는 불꽃 */
     if (isMine && allyMult() > 1) dmg = Math.max(1, Math.round(dmg * allyMult()));
-    /* 🧿 푸른 수호안 — 경감 + 아군 전원 보호막 */
-    if (!isMine && has('eyeguard') && rnd() < val('eyeguard', 'chance')) {
-      dmg = Math.max(1, Math.round(dmg * (1 - val('eyeguard', 'red'))));
-      const sp = val('eyeguard', 'shield');
-      for (const a of my) {
-        if (!a.alive) continue;
-        a.shield = (a.shield || 0) + Math.max(1, Math.round(a.maxHp * sp));
+    /* 🧿 푸른 수호안 — 경감 + 아군 전원 보호막 · 발동한 아군은 다음 피격 2회 불가(eyeCd) */
+    if (!isMine && has('eyeguard')) {
+      if ((defender.eyeCd || 0) > 0) {
+        defender.eyeCd -= 1;
+      } else if (rnd() < val('eyeguard', 'chance')) {
+        defender.eyeCd = 2;
+        dmg = Math.max(1, Math.round(dmg * (1 - val('eyeguard', 'red'))));
+        const sp = val('eyeguard', 'shield');
+        for (const a of my) {
+          if (!a.alive) continue;
+          a.shield = (a.shield || 0) + Math.max(1, Math.round(a.maxHp * sp));
+        }
       }
     }
     const hpDmg = deal(defender, dmg);
@@ -4616,10 +4657,14 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
       }
       if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
     }
-    /* 🧪 혼돈 시약 — 이번 턴 ATK 증폭 */
-    if (has('chaos') && rnd() < val('chaos', 'chance')) {
-      for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + val('chaos', 'pct');
-      recalcAtk();
+    /* 🧪 혼돈 시약 — 이번 턴 ATK 증폭 · 발동 후 2턴 쿨타임(chaosCd) */
+    if (has('chaos')) {
+      if (chaosCd > 0) chaosCd -= 1;
+      else if (rnd() < val('chaos', 'chance')) {
+        chaosCd = 2;
+        for (let i = 0; i < my.length; i++) chaosMult[i] = 1 + val('chaos', 'pct');
+        recalcAtk();
+      }
     }
     /* 🔔 황금 진군종 — 매 턴 누적 */
     if (has('horn') && hornStacks < HORN_MAX) {
@@ -4640,12 +4685,16 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
         f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
       }
     }
-    /* 🕯️ 희망 촛불 — 확률 회복 */
-    if (has('lantern') && rnd() < val('lantern', 'chance')) {
-      const pct = val('lantern', 'pct');
-      for (const f of my) {
-        if (!f.alive) continue;
-        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+    /* 🕯️ 희망 촛불 — 확률 회복 · 발동 후 2턴 쿨타임(lanternCd) */
+    if (has('lantern')) {
+      if (lanternCd > 0) lanternCd -= 1;
+      else if (rnd() < val('lantern', 'chance')) {
+        lanternCd = 2;
+        const pct = val('lantern', 'pct');
+        for (const f of my) {
+          if (!f.alive) continue;
+          f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+        }
       }
     }
     /* 🧪 혼돈 증폭 해제 */
