@@ -923,8 +923,8 @@ function artifactHelpHtml() {
   return '<div class="ah-sec"><b>🏵️ 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 기본 1슬롯으로 시작하고 환생해도 유지돼요.</div>' +
     '<div class="ah-sec"><b>🔓 2번째 슬롯</b><br>🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + '으로 한 번 열면 환생해도 계속 열려 있어요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 자동 장착돼요. <b>같은 효과는 두 슬롯에 함께 장착할 수 없어요.</b></div>' +
     '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 처음 뽑으면 빈 슬롯에 바로 장착돼요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기). 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 그 슬롯을 바로 다시 뽑아요. 두 슬롯이 모두 차 있을 때 다시 뽑으면 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지(취소)</b> 중 하나를 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</div>' +
-    '<div class="ah-sec"><b>🔒 효과 고정</b><br>한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정</b> 버튼으로 켤 수 있어요(켜져 있으면 <b>🔓 고정 ON</b>). 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
-    '<div class="ah-sec"><b>🔛 활성 · ⏸️ 비활성</b><br>각 슬롯 카드 오른쪽 위 <b>🔛 활성</b> 버튼을 누르면 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</div>' +
+    '<div class="ah-sec"><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b><br>한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
+    '<div class="ah-sec"><b>활성 · 비활성</b><br>각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</div>' +
     '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무작위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
     '<div class="ah-sec"><b>유일 효과 6종 (전체 범위)</b>' + effs + '</div>';
 }
@@ -962,6 +962,8 @@ function renderArtifactPanel() {
     if (curEl.className !== cls) curEl.className = cls;
     if (curEl.innerHTML !== html) curEl.innerHTML = html;
   }
+  /* 치킨 상점 안 아티팩트 섹션도 같은 슬롯 카드로 갱신 */
+  renderShopArtifactCard();
 
   const unlockEl = document.getElementById('artifactPanelUnlock2');
   if (unlockEl) {
@@ -1007,11 +1009,12 @@ function renderArtifactPanel() {
   const help = document.getElementById('artifactPanelHelpBox');
   if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
 
-  renderShopArtifactCard();
   const am = document.getElementById('artifactModal');
   if (am && am.classList.contains('show')) updateArtifactModalPullBtn();
 }
 
+/* 치킨 상점 안 아티팩트 섹션 — 아티팩트 상세 팝업(#artifactModal)과 완전히 같은 슬롯 카드
+   (artifactSlotCardsHtml)를 그대로 쓴다. 여기서는 섹션 머리(제목·뽑기 횟수·?)와 도움말만 더한다. */
 function renderShopArtifactCard() {
   const card = document.getElementById('shopArtifactCard');
   if (!card) return;
@@ -1025,45 +1028,8 @@ function renderShopArtifactCard() {
 
   const curEl = document.getElementById('shopArtifactCurrent');
   if (curEl) {
-    const html = artifactSlotsHtml();
-    const cls = 'shop-relic-eq artifact-eq artifact-slots' + (artifactAnyEquipped() ? ' on' : '');
-    if (curEl.className !== cls) curEl.className = cls;
+    const html = artifactSlotCardsHtml();
     if (curEl.innerHTML !== html) curEl.innerHTML = html;
-  }
-
-  const targetEl = document.getElementById('shopArtifactLockTarget');
-  if (targetEl) {
-    const html = artifactLockTargetHtml();
-    if (targetEl.innerHTML !== html) targetEl.innerHTML = html;
-  }
-
-  const cost = artifactCost();
-  const costEl = document.getElementById('shopArtifactCostText');
-  if (costEl) {
-    const txt = '🍗 ' + fmtChicken(cost);
-    if (costEl.textContent !== txt) costEl.textContent = txt;
-  }
-  const btn = document.getElementById('shopArtifactPullBtn');
-  if (btn) btn.disabled = !!artifact.pending || state.chicken < cost;
-
-  const lockBtn = document.getElementById('shopArtifactLockBtn');
-  const lockState = document.getElementById('shopArtifactLockState');
-  const lockOn = !!artifact.locked;
-  const canLock = (artifact.pulls || 0) > 0 && !artifact.pending;
-  if (lockBtn) {
-    lockBtn.classList.toggle('on', lockOn);
-    lockBtn.disabled = !canLock;
-    lockBtn.title = canLock ? '효과 종류 고정' : '아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요';
-  }
-  if (lockState) {
-    const txt = lockOn ? ('ON ×' + artifactLockMult() + ' · ' + artifactLockTargetSlot() + '번') : 'OFF';
-    if (lockState.textContent !== txt) lockState.textContent = txt;
-  }
-
-  const note = document.getElementById('shopArtifactNote');
-  if (note) {
-    const txt = artifactNoteText();
-    if (note.textContent !== txt) note.textContent = txt;
   }
 
   const help = document.getElementById('shopArtifactHelpBox');
@@ -1115,10 +1081,12 @@ function toggleArtifactPanelHelp() {
   }
 }
 
-/* 상세 모달 슬롯 카드 한 장 — 1번·2번 슬롯을 위아래로 나란히 보여 준다.
-   2026-12-24(7): 장착 슬롯은 그 카드 안에 [1번/2번 고정] + [🔄 교체 뽑기] 버튼을 두고,
+/* 아티팩트 슬롯 카드 한 장 — 상세 팝업(#artifactModal)과 치킨 상점 아티팩트 섹션(#shopArtifactCard)이
+   이 한 함수를 그대로 같이 쓴다 (2026-12-24(9) UI 통일).
+   2026-12-24(7): 장착 슬롯은 그 카드 안에 [효과 고정] + [🔄 교체 뽑기] 버튼을 두고,
    빈 슬롯은 [🎲 뽑기](첫 뽑기는 🏵️ 첫 뽑기), 잠긴 2번 슬롯은 [🔒 2번째 슬롯 열기] 버튼만 둔다.
-   2026-12-24(8): 카드 머리줄 오른쪽에 [🔛 활성 / ⏸️ 비활성] 토글을 두고, 고정 버튼 라벨은 '🔒 효과 고정'으로 바꿨다.
+   2026-12-24(9): 고정 버튼은 두 줄(🔒 효과 고정 / OFF · 🔓 효과 고정 / ON), 교체 뽑기는
+   '🔄 교체 뽑기 · 🍗 100,000' 한 줄로 바꿨다. 활성/비활성 토글은 이모지 없이 '활성'·'비활성'만.
    슬롯·고정·중복 규칙 설명은 전부 ? 도움말(#artifactHelpBox) 안에 있다. */
 let artifactRerollTarget = 0;   /* UI 전용 — '🔄 교체 뽑기'를 누른 슬롯 번호 (저장하지 않음) */
 
@@ -1147,14 +1115,15 @@ function artifactSlotCardHtml(slot) {
       : (emptyFirst ? '빈 슬롯을 먼저 채워 주세요 (빈 슬롯의 🎲 뽑기)'
         : (lack ? '🍗 치킨이 부족해요' : slot + '번 슬롯을 다시 뽑아요 · 🍗' + fmtChicken(cost)));
     const enabled = artifactSlotEnabled(slot);
-    const lockTxt = isTarget ? '🔓 고정 ON' : '🔒 효과 고정';
-    const lockAria = slot + '번 슬롯 효과 고정' + (isTarget ? ' (켜짐)' : '');
+    const lockMain = isTarget ? '🔓 효과 고정' : '🔒 효과 고정';
+    const lockState = isTarget ? 'ON' : 'OFF';
+    const lockAria = slot + '번 슬롯 효과 고정 ' + lockState;
     return '<div class="am-cur on' + (isTarget ? ' locked' : '') + (enabled ? '' : ' pw-off') + '" data-art-card="' + slot + '">' +
       '<div class="am-cur-head">' +
         '<div class="am-cur-label">' + slot + '번 슬롯 · 장착 중</div>' +
         '<button class="am-pw-btn' + (enabled ? ' on' : '') + '" type="button" data-art-toggle="' + slot + '" aria-pressed="' + (enabled ? 'true' : 'false') + '"' +
           ' title="' + slot + '번 슬롯 아티팩트 효과 ' + (enabled ? '끄기 (효과만 잠시 멈춰요)' : '켜기') + '"' +
-          ' aria-label="' + slot + '번 슬롯 아티팩트 효과 ' + (enabled ? '켜짐' : '꺼짐') + '">' + (enabled ? '🔛 활성' : '⏸️ 비활성') + '</button>' +
+          ' aria-label="' + slot + '번 슬롯 아티팩트 효과 ' + (enabled ? '켜짐' : '꺼짐') + '">' + (enabled ? '활성' : '비활성') + '</button>' +
       '</div>' +
       '<div class="am-cur-top"><span class="am-ico">' + eff.icon + '</span>' +
         '<span class="am-name">' + eff.name + '</span>' + artifactTierBadge(entry.tier) +
@@ -1162,10 +1131,11 @@ function artifactSlotCardHtml(slot) {
       '<div class="am-eff">' + artifactEffectText(entry.id, entry.val) + '</div>' +
       '<div class="am-card-btns">' +
         '<button class="am-slot-btn am-lock-slot-btn' + (isTarget ? ' on' : '') + '" type="button" data-art-lock-slot="' + slot + '"' +
-          (lockDis ? ' disabled' : '') + ' title="' + lockTitle + '" aria-label="' + lockAria + '" aria-pressed="' + (isTarget ? 'true' : 'false') + '">' + lockTxt + '</button>' +
+          (lockDis ? ' disabled' : '') + ' title="' + lockTitle + '" aria-label="' + lockAria + '" aria-pressed="' + (isTarget ? 'true' : 'false') + '">' +
+          '<span class="am-lock-main">' + lockMain + '</span> <span class="am-lock-state">' + lockState + '</span></button>' +
         '<button class="am-slot-btn am-reroll-btn" type="button" data-art-reroll="' + slot + '"' +
           (rrDis ? ' disabled' : '') + ' title="' + rrTitle + '">' +
-          '<span class="am-rr-label">🔄 교체 뽑기</span><span class="am-rr-cost">' + costTxt + '</span></button>' +
+          '<span class="am-rr-label">🔄 교체 뽑기</span> <span class="am-rr-cost">· ' + costTxt + '</span></button>' +
       '</div>' +
     '</div>';
   }
@@ -1192,6 +1162,11 @@ function artifactSlotCardHtml(slot) {
   '</div>';
 }
 
+/* 1·2번 슬롯 카드 묶음 — 상세 팝업과 치킨 상점 아티팩트 섹션이 같은 HTML 을 쓴다 */
+function artifactSlotCardsHtml() {
+  return '<div class="am-slots">' + artifactSlotCardHtml(1) + artifactSlotCardHtml(2) + '</div>';
+}
+
 /* 상세 모달 본문 — 1·2번 슬롯 카드(활성/비활성·효과 고정·교체 뽑기 버튼 포함).
    2026-12-24(8): 밖에 있던 고정 안내 2줄과 '총 뽑기 · 최고 등급' 줄은 없앴다. 설명은 전부 ? 도움말 안에만 있다.
    (총 뽑기·최고 등급 기록 ng_artifact_v1 은 그대로 남아 업적·내 스펙에서 계속 쓴다.) */
@@ -1200,10 +1175,10 @@ function renderArtifactModal() {
   if (!body) return;
   updateArtifactModalChicken();
   if (!artifactUnlocked()) { body.innerHTML = ''; return; }
-  body.innerHTML =
-    '<div class="am-slots">' + artifactSlotCardHtml(1) + artifactSlotCardHtml(2) + '</div>';
+  const html = artifactSlotCardsHtml();
+  if (body.innerHTML !== html) body.innerHTML = html;
   const help = document.getElementById('artifactHelpBox');
-  if (help) help.innerHTML = artifactHelpHtml();
+  if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
   updateArtifactModalPullBtn();
 }
 
@@ -1223,7 +1198,30 @@ function openArtifactDetail() {
   openModal('artifactModal');
 }
 
-/* 🔒 슬롯 카드 안의 '🔒 효과 고정' — 한 번에 한 슬롯만 고정(상호 배타).
+/* 슬롯 카드 묶음 위임 클릭 — 아티팩트 상세 팝업(#artifactDetailBody)과 치킨 상점 아티팩트 섹션
+   (#shopArtifactCurrent)이 같은 슬롯 카드 DOM 을 쓰므로 이 함수 하나를 같이 분다. */
+function handleArtifactSlotClick(ev) {
+  if (!ev.target || !ev.target.closest) return;
+  const unlockB = ev.target.closest('[data-art-unlock2]');
+  if (unlockB) { doArtifactUnlockSlot2(); return; }
+  const toggleB = ev.target.closest('[data-art-toggle]');
+  if (toggleB) { onArtifactSlotToggleClick(Number(toggleB.getAttribute('data-art-toggle')) === 2 ? 2 : 1); return; }
+  const lockSlotB = ev.target.closest('[data-art-lock-slot]');
+  if (lockSlotB) { onArtifactSlotLockClick(Number(lockSlotB.getAttribute('data-art-lock-slot')) === 2 ? 2 : 1); return; }
+  const rerollB = ev.target.closest('[data-art-reroll]');
+  if (rerollB) { onArtifactRerollClick(Number(rerollB.getAttribute('data-art-reroll')) === 2 ? 2 : 1); return; }
+  const pullB = ev.target.closest('[data-art-pull]');
+  if (pullB) {
+    if (artifact.pending) { showArtifactChoiceModal(); return; }
+    artifactRerollTarget = 0;
+    onArtifactPullClick();
+    return;
+  }
+  const tgtB = ev.target.closest('[data-art-lockslot]');
+  if (tgtB) { doArtifactSetLockSlot(Number(tgtB.getAttribute('data-art-lockslot')) === 2 ? 2 : 1); return; }
+}
+
+/* 🔒 슬롯 카드 안의 '🔒 효과 고정 OFF / 🔓 효과 고정 ON' — 한 번에 한 슬롯만 고정(상호 배타).
    다른 슬롯이 고정 중이면 그 카드의 고정 버튼은 비활성 → 먼저 고정을 끄고 바꿔야 한다(engine 규칙 유지) */
 function onArtifactSlotLockClick(slot) {
   if (!artifactUnlocked()) return;
@@ -1233,16 +1231,16 @@ function onArtifactSlotLockClick(slot) {
   if (artifact.locked) {
     if (artifactLockTargetSlot() !== slot) { toast('고정을 끈 뒤에 고정할 슬롯을 바꿀 수 있어요'); return; }
     toggleArtifactLock();
-    toast('🔓 효과 고정 OFF · 다음 비용 🍗' + fmtChicken(artifactCost()));
+    toast('🔒 효과 고정 OFF · 다음 비용 🍗' + fmtChicken(artifactCost()));
   } else {
     if (artifactLockTargetSlot() !== slot && !setArtifactLockSlot(slot)) return;
     if (!toggleArtifactLock()) return;
-    toast('🔒 효과 고정 ON · ' + slot + '번 슬롯 효과만 다시 뽑아요 · 다음 🍗' + fmtChicken(artifactCost()) + ' (×' + artifactLockMult() + ')');
+    toast('🔓 효과 고정 ON · ' + slot + '번 슬롯 효과만 다시 뽑아요 · 다음 🍗' + fmtChicken(artifactCost()) + ' (×' + artifactLockMult() + ')');
   }
-  keepScrollDuring(function () { renderArtifactModal(); renderAll(); });
+  keepScrollDuring(function () { renderArtifactModal(); renderAll(); renderShopArtifactCard(); });
 }
 
-/* 🔛 슬롯 카드의 활성/비활성 토글 — 효과만 잠시 멈추고 슬롯의 아티팩트 데이터는 그대로 남긴다 */
+/* 슬롯 카드의 활성/비활성 토글 — 효과만 잠시 멈추고 슬롯의 아티팩트 데이터는 그대로 남긴다 */
 function onArtifactSlotToggleClick(slot) {
   if (!artifactUnlocked()) return;
   const entry = artifactSlotEntry(slot);
@@ -1250,9 +1248,9 @@ function onArtifactSlotToggleClick(slot) {
   const on = toggleArtifactSlotActive(slot);
   const eff = ARTIFACT_BY_ID[entry.id] || { icon: '🏵️', name: '' };
   toast(on
-    ? ('🔛 ' + slot + '번 슬롯 활성 · ' + eff.icon + ' ' + eff.name + ' 효과 다시 켜짐')
-    : ('⏸️ ' + slot + '번 슬롯 비활성 · ' + eff.icon + ' ' + eff.name + ' 효과 잠시 멈춤 (슬롯에 그대로 남아요)'));
-  keepScrollDuring(function () { renderArtifactModal(); renderAll(); });
+    ? (slot + '번 슬롯 활성 · ' + eff.icon + ' ' + eff.name + ' 효과 다시 켜짐')
+    : (slot + '번 슬롯 비활성 · ' + eff.icon + ' ' + eff.name + ' 효과 잠시 멈춤 (슬롯에 그대로 남아요)'));
+  keepScrollDuring(function () { renderArtifactModal(); renderAll(); renderShopArtifactCard(); });
 }
 
 /* 🔄 슬롯 카드 안의 '교체 뽑기' — 어느 슬롯을 다시 뽑는지(artifactRerollTarget)를 담아
@@ -1426,6 +1424,7 @@ function onArtifactChoice(choice) {
   keepScrollDuring(function () {
     renderAll();
     if (document.getElementById('artifactModal').classList.contains('show')) renderArtifactModal();
+    renderShopArtifactCard();
   });
   if (choice === 'slot1' || choice === true) {
     toast('🏵️ 1번 슬롯 교체! · ' + peff.icon + ' ' + peff.name + ' ' +
@@ -1448,6 +1447,7 @@ function doArtifactUnlockSlot2() {
   keepScrollDuring(function () {
     renderAll();
     if (document.getElementById('artifactModal').classList.contains('show')) renderArtifactModal();
+    renderShopArtifactCard();
   });
 }
 
@@ -1457,6 +1457,7 @@ function doArtifactSetLockSlot(slot) {
   keepScrollDuring(function () {
     renderAll();
     if (document.getElementById('artifactModal').classList.contains('show')) renderArtifactModal();
+    renderShopArtifactCard();
   });
 }
 
@@ -2170,6 +2171,7 @@ function renderBoost() {
   const nextTxt = tie ? nextRaw.toFixed(1) : fmt(nextGps);
 
   document.getElementById('shopWallet').textContent = fmtChicken(state.chicken);
+  renderShopArtifactCard();
   document.getElementById('permLvText').textContent = 'Lv.' + lv;
   document.getElementById('permCurPct').textContent = '+' + curPct + '%';
   document.getElementById('permNextPct').textContent = '+' + nextPct + '%';
@@ -4364,6 +4366,8 @@ function renderAll() {
     else if (appTab === 'collection') renderCollection();
     else if (appTab === 'achievements') renderAchievements();
     else renderGacha();
+    /* 치킨 상점을 열어 둔 채 다른 탭에서 아티팩트가 바뀌어도 상점 섹션이 바로 따라간다 */
+    if (document.getElementById('boostModal').classList.contains('show')) renderShopArtifactCard();
     /* 숨은 탭이어도 항상 최신이어야 하는 배지·숫자만 따로 */
     updateAchBadge();
     updateDispatchBadge();
@@ -5064,47 +5068,13 @@ function bindEvents() {
   });
   const artifactPanelHelpBtn = document.getElementById('artifactPanelHelpBtn');
   if (artifactPanelHelpBtn) artifactPanelHelpBtn.addEventListener('click', toggleArtifactPanelHelp);
-  const shopArtifactPullBtn = document.getElementById('shopArtifactPullBtn');
-  if (shopArtifactPullBtn) shopArtifactPullBtn.addEventListener('click', onArtifactPullClick);
-  const shopArtifactLockBtn = document.getElementById('shopArtifactLockBtn');
-  if (shopArtifactLockBtn) shopArtifactLockBtn.addEventListener('click', function () {
-    if ((artifact.pulls || 0) <= 0) return;
-    toggleArtifactLock();
-    keepScrollDuring(function () { renderAll(); renderBoost(); renderArtifactModalIfOpen(); });
-  });
-  const shopArtifactLockTarget = document.getElementById('shopArtifactLockTarget');
-  if (shopArtifactLockTarget) shopArtifactLockTarget.addEventListener('click', function (ev) {
-    const b = (ev.target && ev.target.closest) ? ev.target.closest('[data-art-lockslot]') : null;
-    if (b) doArtifactSetLockSlot(Number(b.getAttribute('data-art-lockslot')) === 2 ? 2 : 1);
-  });
   const shopArtifactHelpBtn = document.getElementById('shopArtifactHelpBtn');
   if (shopArtifactHelpBtn) shopArtifactHelpBtn.addEventListener('click', toggleShopArtifactHelp);
+  /* 상세 팝업과 치킨 상점 아티팩트 섹션은 같은 슬롯 카드 DOM 을 쓰므로 클릭 처리도 같은 함수를 분다 */
   const artifactDetailBody = document.getElementById('artifactDetailBody');
-  if (artifactDetailBody) artifactDetailBody.addEventListener('click', function (ev) {
-    if (!ev.target || !ev.target.closest) return;
-    const unlockB = ev.target.closest('[data-art-unlock2]');
-    if (unlockB) { doArtifactUnlockSlot2(); return; }
-    const toggleB = ev.target.closest('[data-art-toggle]');
-    if (toggleB) { onArtifactSlotToggleClick(Number(toggleB.getAttribute('data-art-toggle')) === 2 ? 2 : 1); return; }
-    const lockSlotB = ev.target.closest('[data-art-lock-slot]');
-    if (lockSlotB) { onArtifactSlotLockClick(Number(lockSlotB.getAttribute('data-art-lock-slot')) === 2 ? 2 : 1); return; }
-    const rerollB = ev.target.closest('[data-art-reroll]');
-    if (rerollB) { onArtifactRerollClick(Number(rerollB.getAttribute('data-art-reroll')) === 2 ? 2 : 1); return; }
-    const pullB = ev.target.closest('[data-art-pull]');
-    if (pullB) {
-      if (artifact.pending) { showArtifactChoiceModal(); return; }
-      artifactRerollTarget = 0;
-      onArtifactPullClick();
-      return;
-    }
-    const tgtB = ev.target.closest('[data-art-lockslot]');
-    if (tgtB) { doArtifactSetLockSlot(Number(tgtB.getAttribute('data-art-lockslot')) === 2 ? 2 : 1); return; }
-    const b = ev.target.closest('#artifactLockBtn');
-    if (!b) return;
-    if ((artifact.pulls || 0) <= 0) return;
-    toggleArtifactLock();
-    keepScrollDuring(function () { renderArtifactModal(); renderAll(); });
-  });
+  if (artifactDetailBody) artifactDetailBody.addEventListener('click', handleArtifactSlotClick);
+  const shopArtifactCurrent = document.getElementById('shopArtifactCurrent');
+  if (shopArtifactCurrent) shopArtifactCurrent.addEventListener('click', handleArtifactSlotClick);
   const artifactHelpBtn = document.getElementById('artifactHelpBtn');
   if (artifactHelpBtn) artifactHelpBtn.addEventListener('click', function () {
     const box = document.getElementById('artifactHelpBox');

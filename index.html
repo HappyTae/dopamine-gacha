@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261224-8" />
-  <link rel="manifest" href="manifest.json?v=20261224-8" />
+  <meta name="app-version" content="20261224-9" />
+  <link rel="manifest" href="manifest.json?v=20261224-9" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224-8" />
-  <link rel="stylesheet" href="cloud.css?v=20261224-8" />
+  <link rel="stylesheet" href="styles.css?v=20261224-9" />
+  <link rel="stylesheet" href="cloud.css?v=20261224-9" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -558,19 +558,7 @@
             <button class="help-btn" id="shopArtifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="shopArtifactHelpBox">?</button>
           </span>
         </div>
-        <div class="shop-relic-eq artifact-eq artifact-slots" id="shopArtifactCurrent"></div>
-        <div class="ap-btns">
-          <button class="btn btn-1" id="shopArtifactPullBtn" type="button">
-            <span>1회 뽑기</span>
-            <span class="pull-sub" id="shopArtifactCostText">🍗 100,000</span>
-          </button>
-          <button class="ap-lock" id="shopArtifactLockBtn" type="button" title="효과 종류 고정">
-            <span class="ap-lock-top">🔒 종류 고정</span>
-            <span class="ap-lock-state" id="shopArtifactLockState">OFF</span>
-          </button>
-        </div>
-        <div class="as-target-wrap" id="shopArtifactLockTarget"></div>
-        <div class="ap-note" id="shopArtifactNote"></div>
+        <div id="shopArtifactCurrent"></div>
         <div class="artifact-help" id="shopArtifactHelpBox" hidden></div>
       </div>
 
@@ -933,9 +921,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261224-8"></script>
-  <script src="engine.js?v=20261224-8"></script>
-  <script src="ui.js?v=20261224-8"></script>
-  <script src="cloud.js?v=20261224-8"></script>
+  <script src="data.js?v=20261224-9"></script>
+  <script src="engine.js?v=20261224-9"></script>
+  <script src="ui.js?v=20261224-9"></script>
+  <script src="cloud.js?v=20261224-9"></script>
 </body>
 </html>
