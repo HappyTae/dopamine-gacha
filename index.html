@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261224-6" />
-  <link rel="manifest" href="manifest.json?v=20261224-6" />
+  <meta name="app-version" content="20261224-7" />
+  <link rel="manifest" href="manifest.json?v=20261224-7" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224-6" />
-  <link rel="stylesheet" href="cloud.css?v=20261224-6" />
+  <link rel="stylesheet" href="styles.css?v=20261224-7" />
+  <link rel="stylesheet" href="cloud.css?v=20261224-7" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -613,14 +613,13 @@
   <!-- 🏵️ 아티팩트 상세 모달 — 해금 후 상단 아티팩트 아이콘(효과 이모지)을 누르면 열림 -->
   <div class="modal-backdrop" id="artifactModal">
     <div class="modal-box artifact-modal-box" style="text-align:left;">
-      <div class="modal-title" style="text-align:center;">🏵️ 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
+      <div class="am-head">
+        <div class="modal-title am-head-title">🏵️ 아티팩트<button class="help-btn" id="artifactHelpBtn" type="button" title="아티팩트 안내" aria-expanded="false" aria-controls="artifactHelpBox" style="margin-left:6px;">?</button></div>
+        <div class="am-chicken" id="artifactModalChicken" title="보유 치킨" aria-label="보유 치킨">🍗 0</div>
+      </div>
       <div id="artifactDetailBody"></div>
       <div class="artifact-help" id="artifactHelpBox" hidden></div>
       <div class="am-actions">
-        <button class="btn btn-10" id="artifactModalPullBtn" type="button" style="padding:10px;font-size:12px;">
-          <span id="artifactModalPullLabel">🏵️ 1회 뽑기</span>
-          <span class="pull-sub" id="artifactModalCostText">🍗 100,000</span>
-        </button>
         <button class="btn btn-1" id="closeArtifactBtn" type="button" style="padding:10px;font-size:12px;">닫기</button>
       </div>
     </div>
@@ -934,9 +933,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261224-6"></script>
-  <script src="engine.js?v=20261224-6"></script>
-  <script src="ui.js?v=20261224-6"></script>
-  <script src="cloud.js?v=20261224-6"></script>
+  <script src="data.js?v=20261224-7"></script>
+  <script src="engine.js?v=20261224-7"></script>
+  <script src="ui.js?v=20261224-7"></script>
+  <script src="cloud.js?v=20261224-7"></script>
 </body>
 </html>

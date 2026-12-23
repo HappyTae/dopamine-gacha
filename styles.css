@@ -6449,7 +6449,88 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 }
 .am-lock-btn:disabled { opacity: 0.45; cursor: default; }
 .am-lock-hint { margin-top: 5px; font-size: 10px; color: var(--text-muted); line-height: 1.4; }
-.am-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.am-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+
+/* 🏵️ 아티팩트 팝업 재설계(20261224-7) — 헤더 오른쪽 치킨 보유량 · 슬롯 카드별 고정/교체 뽑기 · 2줄 고정 안내 */
+.am-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.am-head-title { display: inline-flex; align-items: center; min-width: 0; white-space: nowrap; }
+.am-chicken {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fcd34d;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.am-cur.locked {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(251, 191, 36, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.25);
+}
+.am-card-btns {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.am-slot-btn {
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.am-lock-slot-btn { padding: 5px 10px; }
+.am-lock-slot-btn.on {
+  border-color: rgba(251, 191, 36, 0.7);
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+}
+.am-reroll-btn {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fcd34d;
+}
+.am-rr-label { font-size: 11.5px; font-weight: 900; line-height: 1.15; }
+.am-rr-cost { font-size: 9.5px; font-weight: 800; color: var(--text-sub); line-height: 1.15; }
+.am-slot-btn:disabled { opacity: 0.45; cursor: default; }
+.am-slot-pull-btn { width: 100%; margin-top: 8px; padding: 10px 8px; font-size: 12px; font-weight: 900; }
+.am-slot-empty .am-lock-hint { text-align: center; }
+.am-fix-note {
+  margin-top: 2px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.am-fix-line { white-space: nowrap; }
+.am-slots + .am-meta { margin-top: 8px; }
 
 /* 재뽑기 경고 확인창 */
 .artifact-confirm-body { display: flex; flex-direction: column; gap: 8px; }
@@ -6460,6 +6541,23 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   border-radius: 12px;
   padding: 9px 11px;
 }
+.ac-cur.target {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: rgba(251, 191, 36, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.3);
+}
+.ac-cur.target .ac-cur-label { color: #fcd34d; }
+.ac-target {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+.ac-target b { color: #fcd34d; font-weight: 900; }
 .ac-warn { font-size: 11.5px; font-weight: 800; color: #fb7185; line-height: 1.4; }
 .ac-row {
   display: flex;
