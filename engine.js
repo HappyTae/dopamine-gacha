@@ -10,6 +10,10 @@
 
 const KEYS = { state: 'ng_state_v5', owned: 'ng_owned_v5', pve: 'ng_pve_v5' };
 
+/* 👻 환생 흔적 — 한 번이라도 획득한 카드 목록. 기존 저장 키와 분리된 ng_ever_owned_v1 에만 저장한다.
+   owned·★·도감 보너스·업적·전투 계산에는 쓰지 않고, 도감 표시에만 쓴다. */
+const EVER_OWNED_KEY = 'ng_ever_owned_v1';
+
 /* ================= 게임 상태 — 불러오기 · 마이그레이션 ================= */
 
 /* ============ 저장/불러오기 ============ */
@@ -84,6 +88,51 @@ if (!owned || typeof owned !== 'object' || Array.isArray(owned)) owned = {};
 for (const k in owned) {
   if (typeof owned[k] !== 'number') delete owned[k];
 }
+
+/* 👻 한 번이라도 획득한 카드 흔적 — { 카드id: 1 }.
+   기존 세이브에 이 키가 없으면(구버전 세이브) 지금 보유 중인 owned 카드를 자동으로 합쳐 넣는다. */
+const ITEM_ID_SET = {};
+for (const it of ITEMS) ITEM_ID_SET[it.id] = true;
+
+let everOwned = {};
+(function loadEverOwned() {
+  try {
+    const raw = localStorage.getItem(EVER_OWNED_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+    for (const k in parsed) {
+      if (Object.prototype.hasOwnProperty.call(parsed, k) && ITEM_ID_SET[k] && parsed[k]) everOwned[k] = 1;
+    }
+  } catch (e) { everOwned = {}; }
+})();
+
+function everOwnedHas(id) { return !!everOwned[id]; }
+
+function saveEverOwned() {
+  try { localStorage.setItem(EVER_OWNED_KEY, JSON.stringify(everOwned)); } catch (e) {}
+}
+
+/* 지금 보유 중인 카드를 흔적에 합친다 — 첫 로드 마이그레이션과 환생 직전에 호출한다 */
+function mergeOwnedIntoEverOwned() {
+  let changed = false;
+  for (const item of ITEMS) {
+    if ((owned[item.id] || 0) > 0 && !everOwned[item.id]) { everOwned[item.id] = 1; changed = true; }
+  }
+  if (changed) saveEverOwned();
+  return changed;
+}
+
+/* 한 번이라도 획득했지만 지금은 보유하지 않은 카드 수 (도감 '흔적') */
+function ghostCardCount() {
+  let n = 0;
+  for (const item of ITEMS) {
+    if (everOwned[item.id] && (owned[item.id] || 0) <= 0) n++;
+  }
+  return n;
+}
+
+mergeOwnedIntoEverOwned();
 
 if (!Array.isArray(pve.cleared)) pve.cleared = [];
 if (typeof pve.maxCleared !== 'number') pve.maxCleared = 0;
@@ -546,6 +595,7 @@ function saveAll() {
     localStorage.setItem(KEYS.state, JSON.stringify(state));
     localStorage.setItem(KEYS.owned, JSON.stringify(owned));
     localStorage.setItem(KEYS.pve, JSON.stringify(pve));
+    localStorage.setItem(EVER_OWNED_KEY, JSON.stringify(everOwned));
   } catch (e) {}
 }
 
@@ -1805,6 +1855,7 @@ function executePull(count) {
       starDouble = true;
     }
     owned[item.id] = prev + gain;
+    if (!everOwned[item.id]) everOwned[item.id] = 1;   /* 한 번 획득한 카드는 흔적으로 영구 기록 */
     drops.push({ item: item, isNew: prev === 0, lv: prev + gain, starDouble: starDouble });
   }
 

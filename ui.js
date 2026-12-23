@@ -2305,7 +2305,8 @@ function openPrestigeConfirmModal() {
   if (body) {
     body.innerHTML =
       '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 전투 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
-      '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · ' + coinTxt + '</div>';
+      '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · ' + coinTxt + '</div>' +
+      '<div style="opacity:.85;">한 번 모은 카드는 도감에 어두운 흔적으로 남아요.</div>';
   }
   openModal('prestigeConfirmModal');
 }
@@ -2333,6 +2334,8 @@ function executePrestige() {
   state.statHpPct = 0;
   state.statAtkPct = 0;
   state.statPulls = 0;
+  /* 👻 환생 직전: 지금 보유 중인 카드를 전부 흔적(everOwned)에 합쳐 저장한 뒤 보유만 초기화한다 */
+  if (typeof mergeOwnedIntoEverOwned === 'function') mergeOwnedIntoEverOwned();
   owned = {};
   pve.stage = 1;
   pve.maxCleared = 0;
@@ -2980,6 +2983,33 @@ function openCardDetail(item) {
   const st = cardStats(item);
   const box = document.getElementById('cardBox');
   const w = codexStep(item.rank);
+  const isGhost = (owned[item.id] || 0) <= 0 && everOwnedHas(item.id);
+
+  /* 👻 환생 전 흔적만 남은 카드 — 지금 미보유이므로 기본 정보와 '과거 획득 기록 · 현재 미보유' 안내만 보여 준다 */
+  if (isGhost) {
+    const baseHp = TIER_HP[item.rank];
+    const baseAtk = TIER_ATK[item.rank];
+    box.innerHTML =
+      '<div style="font-size: 38px; filter: grayscale(0.85) brightness(0.65); opacity: 0.8;">' + item.icon + '</div>' +
+      '<div><span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span> <span style="font-size:10px;color:var(--text-muted);font-weight:700;">도감 ' + fmtRatePct(w.kind) + '%/' + fmtRatePct(w.star) + '%</span></div>' +
+      '<div class="modal-title">' + item.name + '</div>' +
+      '<div class="modal-sub ghost-banner">👻 과거 획득 기록 · 현재 미보유</div>' +
+      '<div class="modal-sub">환생으로 보유 카드가 초기화되면서 지금은 가지고 있지 않아요. 다시 뽑으면 ★1부터 새로 쌓이고, 어두운 흔적만으로는 도감 보너스·전투·채굴·업적에 반영되지 않아요.</div>' +
+      '<div class="detail-grid">' +
+        '<div><span>❤ HP (기본)</span><strong>' + fmt(baseHp) + '</strong></div>' +
+        '<div><span>⚔ ATK (기본)</span><strong>' + fmt(baseAtk) + '</strong></div>' +
+        '<div><span>💥 전투력 (기본)</span><strong>' + fmt(powerOf({ hp: baseHp, atk: baseAtk })) + '</strong></div>' +
+        '<div><span>🍔 채굴 (기본)</span><strong>+' + fmt(Math.round(item.gps)) + '/s</strong></div>' +
+        '<div><span>📦 현재 보유</span><strong>0장 (흔적)</strong></div>' +
+        '<div><span>📚 도감 반영</span><strong>미반영</strong></div>' +
+      '</div>' +
+      '<div class="modal-sub">📚 다시 보유하면 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '% 가 반영돼요.</div>' +
+      '<button class="btn btn-1" id="closeCardBtn" style="padding:10px;">닫기</button>';
+    document.getElementById('closeCardBtn').addEventListener('click', function () { closeModal('cardModal'); });
+    openModal('cardModal');
+    return;
+  }
+
   const starCnt = st.lv;
   const myContribution = w.kind + starCnt * w.star;
   const awk = awakenOf(starCnt);
@@ -3096,22 +3126,39 @@ function renderCollectionGrid() {
   const items = [];
   for (const item of list) {
     const lv = owned[item.id] || 0;
+    const ghost = lv === 0 && everOwnedHas(item.id);
     const st = cardStats(item);
     const awk = awakenOf(lv);
+    let cardHtml;
+    if (lv > 0) {
+      cardHtml =
+        '<span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span>' +
+        '<div class="card-emoji">' + item.icon + '</div>' +
+        '<div class="card-name">' + item.name + '</div>' +
+        '<div class="card-stats"><span>❤' + fmt(st.hp) + '</span><span>⚔' + fmt(st.atk) + '</span></div>' +
+        '<div class="card-sub">★' + lv + ' · +' + fmt(Math.round(item.gps * cardMult(lv))) + '/s</div>' +
+        '<div class="awk-line">' + awakenBadgeHTML(lv) + '</div>' +
+        nextAwakenHTML(lv);
+    } else if (ghost) {
+      /* 👻 환생 전 흔적 — 그림·이름은 보이되 어둡게, '환생 전 획득' 표기 */
+      cardHtml =
+        '<span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span>' +
+        '<div class="card-emoji">' + item.icon + '</div>' +
+        '<div class="card-name">' + item.name + '</div>' +
+        '<div class="card-sub ghost-tag">환생 전 획득</div>';
+    } else {
+      cardHtml =
+        '<span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span>' +
+        '<div class="card-emoji">❓</div>' +
+        '<div class="card-name">미획득</div>' +
+        '<div class="card-sub" style="color: var(--text-muted);">???</div>';
+    }
     items.push({
       key: item.id,
-      cls: 'col-slot tier-' + item.rank + (lv === 0 ? ' locked' : '') +
+      cls: 'col-slot tier-' + item.rank +
+        (lv === 0 ? (ghost ? ' ghost' : ' locked') : '') +
         (lv > 0 && awk.cls ? ' ' + awk.cls : ''),
-      html:
-        '<span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span>' +
-        '<div class="card-emoji">' + (lv > 0 ? item.icon : '❓') + '</div>' +
-        '<div class="card-name">' + (lv > 0 ? item.name : '미획득') + '</div>' +
-        (lv > 0
-          ? '<div class="card-stats"><span>❤' + fmt(st.hp) + '</span><span>⚔' + fmt(st.atk) + '</span></div>' +
-            '<div class="card-sub">★' + lv + ' · +' + fmt(Math.round(item.gps * cardMult(lv))) + '/s</div>' +
-            '<div class="awk-line">' + awakenBadgeHTML(lv) + '</div>' +
-            nextAwakenHTML(lv)
-          : '<div class="card-sub" style="color: var(--text-muted);">???</div>')
+      html: cardHtml
     });
   }
   patchList(grid, items);
@@ -3146,6 +3193,11 @@ function renderCollection() {
   const econ = calcEconomy();
   document.getElementById('colCountText').textContent = econ.count + ' / ' + ITEMS.length;
   document.getElementById('colPowerText').textContent = '덱 전투력 ' + fmt(deckPower());
+  const ghostEl = document.getElementById('colGhostText');
+  if (ghostEl) {
+    const ghostN = ghostCardCount();
+    ghostEl.textContent = ghostN > 0 ? ' 지금 환생 전 흔적 ' + ghostN + '종.' : '';
+  }
 
   const cs = econ.codex;
   const box = document.getElementById('codexBox');
@@ -4396,7 +4448,7 @@ function guideTabList() {
     { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑고, ⚔️로 스탯을 강화해요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
     { key: 'battle', ico: '⚔️', name: '전투', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
     { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 30분마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
-    { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요.' },
+    { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요. 환생해도 한 번 모은 카드는 어두운 흔적으로 남아요.' },
     { key: 'achievements', ico: '🏆', name: '업적', text: '조건을 채우면 보상을 받아요. 보상은 전부 영구 배율이라 환생해도 사라지지 않아요. 빨간 숫자가 보이면 받아 가요.' }
   ];
 }
@@ -4412,7 +4464,7 @@ function guideGlossary() {
     { ico: '📚', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
     { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. 3칸까지 장착하고, 많이 모을수록 도감 보너스가 붙어요.' },
     { ico: '🗺️', term: '파견', text: '카드를 보내 두고 시간이 지나면 🍗 치킨을 버는 것이에요.' },
-    { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. STAGE 15부터 할 수 있어요.' },
+    { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. STAGE 15부터 할 수 있어요. 한 번 모은 카드는 도감에 어두운 흔적으로 남아요.' },
     { ico: '🛒', term: '환생 코인 · 상점', text: '환생할 때마다 1개씩 쌓여요. 환생 상점에서 시작 버거 증가 같은 영구 특성을 살 수 있어요.' },
     { ico: '🏆', term: '업적', text: '조건을 채우면 영구 배율 보상을 받아요.' }
   ];

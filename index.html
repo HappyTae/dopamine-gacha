@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261224-2" />
-  <link rel="manifest" href="manifest.json?v=20261224-2" />
+  <meta name="app-version" content="20261224-3" />
+  <link rel="manifest" href="manifest.json?v=20261224-3" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224-2" />
-  <link rel="stylesheet" href="cloud.css?v=20261224-2" />
+  <link rel="stylesheet" href="styles.css?v=20261224-3" />
+  <link rel="stylesheet" href="cloud.css?v=20261224-3" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -403,6 +403,7 @@
         </div>
         <div class="col-hint" id="colHint">
           중복 획득 = ★ 강화 (전투 HP·ATK +12%, 채굴은 티어별 차등). ★5·★10·★20·★30에 닿으면 💙1차 → 💜2차 → 💛3차 → 💖4차 각성(×1.15 · ×1.35 · ×1.65 · ×2.05)이 자동으로 붙어요. 채굴은 보유 카드 중 최고 1장에 자동 적용되며, 카드를 눌러 스탯을 볼 수 있어요.
+          <br /><span id="colGhostText"></span>👻 <b>환생 전 흔적</b>: 환생하면 보유 카드·★은 초기화되지만, 한 번이라도 모은 카드는 어두운 그림·이름으로 남아요. 흔적 카드는 도감 보너스·전투·채굴·업적에 반영되지 않아요.
         </div>
         <div class="codex-box" id="codexBox"></div>
         <div class="filter-strip own" id="ownFilterStrip"></div>
@@ -918,9 +919,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261224-2"></script>
-  <script src="engine.js?v=20261224-2"></script>
-  <script src="ui.js?v=20261224-2"></script>
-  <script src="cloud.js?v=20261224-2"></script>
+  <script src="data.js?v=20261224-3"></script>
+  <script src="engine.js?v=20261224-3"></script>
+  <script src="ui.js?v=20261224-3"></script>
+  <script src="cloud.js?v=20261224-3"></script>
 </body>
 </html>
