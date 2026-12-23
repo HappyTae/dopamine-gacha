@@ -3304,11 +3304,15 @@ function renderRelicCodex() {
   if (cnt) cnt.textContent = '보유 ' + relicUnlockedCount() + ' / ' + RELICS.length + '종';
   const hint = document.getElementById('rcxHintText');
   if (hint) {
-    const txt = '유물은 🍗 치킨 뽑기(1회 ' + relicPullCost() + '🍗 — 보유 유물 누적 레벨이 높을수록 비용이 올라요)로 얻고, ' +
-      '중복되면 레벨이 올라 효과가 세져요. Lv.10 에서 ⬆️ 승급하면 일반→고급→희귀→영웅→전설 등급이 오르고, 레벨은 Lv.1 부터 다시 자라지만 효과는 줄지 않고 한 단계 더 올라가요. ' +
-      RELICS.length + '종 중 최대 ' + relicUnlockedSlots() + '종까지 장착할 수 있고, 장착한 효과는 전투에 적용됩니다. ' +
-      '전설 Lv.10이 최종 만렙이에요.';
-    if (hint.textContent !== txt) hint.textContent = txt;
+    const txt = '<b>🏺 🍗 치킨으로 유물 뽑기</b>: 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 ' + relicPullCost() + '🍗). 5회 뽑기는 5번 비용을 합쳐 내요.<br />' +
+      '<b>🏅 5등급 · 승급</b>: 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.<br />' +
+      '<b>📈 Lv.10 누적</b>: 일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).<br />' +
+      '<b>👑 만렙 · 🏵️ 아티팩트</b>: 전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 ' + RELICS.length + '종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.<br />' +
+      '<b>🛡️ 장착</b>: 지금 장착 칸은 ' + relicUnlockedSlots() + '칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).';
+    if (hint.dataset.rcxHint !== txt) {
+      hint.innerHTML = txt;
+      hint.dataset.rcxHint = txt;
+    }
   }
 
   renderRelicCodexBonusBox();
@@ -4514,6 +4518,7 @@ const INLINE_HELP_PAIRS = [
   ['gachaHelpBtn', 'gachaHelpBox'],
   ['statHelpBtn', 'statHelpBox'],
   ['relicPanelHelpBtn', 'relicPanelHelpBox'],
+  ['shopRelicHelpBtn', 'shopRelicHelpBox'],
   ['battleHelpBtn', 'battleHelpBox'],
   ['achHelpBtn', 'achHelpBox'],
   ['prestigeHelpBtn', 'prestigeHelpBox'],

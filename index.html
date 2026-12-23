@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261224-5" />
-  <link rel="manifest" href="manifest.json?v=20261224-5" />
+  <meta name="app-version" content="20261224-6" />
+  <link rel="manifest" href="manifest.json?v=20261224-6" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261224-5" />
-  <link rel="stylesheet" href="cloud.css?v=20261224-5" />
+  <link rel="stylesheet" href="styles.css?v=20261224-6" />
+  <link rel="stylesheet" href="cloud.css?v=20261224-6" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -202,10 +202,11 @@
         </div>
 
         <div class="inline-help" id="relicPanelHelpBox" hidden>
-          <div class="ih-line"><b>🏺 🍗 치킨으로 유물 뽑기</b>1회·5회 뽑기가 있고, 보유 유물의 누적 레벨이 높을수록 비용이 조금씩 올라요.</div>
-          <div class="ih-line"><b>⬆️ 중복 · 승급</b>같은 유물이 또 나오면 레벨이 올라 효과가 세져요. Lv.10에서 승급하면 다음 등급 Lv.1이 되고, 전설 Lv.10이 최종 만렙이에요.</div>
-          <div class="ih-line"><b>🛡️ 장착</b>보유한 유물 중 최대 3종까지 장착해 전투에 써요. 스테이지 10·20 클리어 시 칸이 하나씩 늘어요.</div>
-          <div class="ih-line"><b>📉 낮은 등급 우선</b>체크하면 아직 덜 모은 낮은 등급 유물부터 골라 키워요.</div>
+          <div class="ih-line"><b>🏺 🍗 치킨으로 유물 뽑기</b>1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해, 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.</div>
+          <div class="ih-line"><b>🏅 5등급 · 승급</b>일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</div>
+          <div class="ih-line"><b>📈 Lv.10 누적</b>일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 Lv.10/10 (+N)으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).</div>
+          <div class="ih-line"><b>👑 만렙 · 🏵️ 아티팩트</b>전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 30종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.</div>
+          <div class="ih-line"><b>🛡️ 장착 · 📉 낮은 등급 우선</b>장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</div>
           <div class="ih-line"><b>⏱️ 꾹 누르기</b>뽑기 버튼을 0.8초 이상 누르고 있으면 0.6초마다 자동으로 실행돼요.</div>
         </div>
 
@@ -419,7 +420,11 @@
         <div class="shop-relic-eq rcx-eq" id="rcxEquipped"></div>
         <div class="codex-box" id="relicCodexBonusBox"></div>
         <div class="rcx-hint" id="rcxHintText">
-          유물은 🍗 치킨 뽑기로 얻고, 중복되면 레벨이 올라 효과가 세져요. 일반~영웅 Lv.10에서 더 뽑히면 <b>Lv.10/10 (+N)</b>으로 누적되고, 승급하면 다음 등급 Lv.1로 올라가면서 누적분이 그대로 이월돼요(효과 감소 없음). 승급비: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000. <b>전설 Lv.10이 최종 만렙이에요.</b>
+          <b>🏺 🍗 치킨으로 유물 뽑기</b>: 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 25🍗). 5회 뽑기는 5번 비용을 합쳐 내요.<br />
+          <b>🏅 5등급 · 승급</b>: 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.<br />
+          <b>📈 Lv.10 누적</b>: 일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).<br />
+          <b>👑 만렙 · 🏵️ 아티팩트</b>: 전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 30종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.<br />
+          <b>🛡️ 장착</b>: 지금 장착 칸은 1칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).
         </div>
         <div class="filter-strip own" id="relicFilterStrip"></div>
         <div class="relic-codex-list" id="relicCodexList"></div>
@@ -519,8 +524,16 @@
 
       <div class="shop-card" id="shopRelicCard">
         <div class="shop-head">
-          <strong class="shop-title">🏺 치킨 유물 뽑기</strong>
+          <strong class="shop-title">🏺 치킨 유물 뽑기<button class="help-btn" id="shopRelicHelpBtn" type="button" title="유물 뽑기 안내" aria-label="유물 뽑기 안내" aria-expanded="false" aria-controls="shopRelicHelpBox" style="margin-left:5px;">?</button></strong>
           <span class="shop-lv" id="shopRelicCount">보유 0 / 30종</span>
+        </div>
+        <div class="inline-help" id="shopRelicHelpBox" hidden>
+          <div class="ih-line"><b>🏺 🍗 치킨으로 유물 뽑기</b>1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해, 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.</div>
+          <div class="ih-line"><b>🏅 5등급 · 승급</b>일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</div>
+          <div class="ih-line"><b>📈 Lv.10 누적</b>일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 Lv.10/10 (+N)으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).</div>
+          <div class="ih-line"><b>👑 만렙 · 🏵️ 아티팩트</b>전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 30종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.</div>
+          <div class="ih-line"><b>🛡️ 장착 · 📉 낮은 등급 우선</b>장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</div>
+          <div class="ih-line"><b>⏱️ 꾹 누르기</b>뽑기 버튼을 0.8초 이상 누르고 있으면 0.6초마다 자동으로 실행돼요.</div>
         </div>
         <div class="shop-relic-eq" id="shopRelicEquipped"></div>
         <div class="rg-btns shop-relic-btns rg-btns--with-low">
@@ -572,9 +585,11 @@
         <span id="relicOwnText">보유 0 / 30종</span> · Lv.10 승급 · 행을 누르면 상세
       </div>
       <div class="rlm-hint" id="rlmHelpBox" hidden>
-        <b>일반~영웅 Lv.10</b>: 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 누적돼요. 🍗 치킨으로 승급하면 다음 등급 Lv.1로 올라가며 누적분이 그대로 이월돼요(효과 감소 없음).<br />
-        <b>승급비</b>: 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000<br />
-        <b>전설 Lv.10</b>: 최종 만렙으로 뽑기 풀에서 빠지고 더 이상 오르지 않아요.
+        <b>🏺 🍗 치킨으로 유물 뽑기</b>: 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.<br />
+        <b>🏅 5등급 · 승급</b>: 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.<br />
+        <b>📈 Lv.10 누적</b>: 일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).<br />
+        <b>👑 만렙 · 🏵️ 아티팩트</b>: 전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 30종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.<br />
+        <b>🛡️ 장착</b>: 장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸).
       </div>
 
       <div class="relic-slot-summary" id="relicSlotSummary"></div>
@@ -919,9 +934,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261224-5"></script>
-  <script src="engine.js?v=20261224-5"></script>
-  <script src="ui.js?v=20261224-5"></script>
-  <script src="cloud.js?v=20261224-5"></script>
+  <script src="data.js?v=20261224-6"></script>
+  <script src="engine.js?v=20261224-6"></script>
+  <script src="ui.js?v=20261224-6"></script>
+  <script src="cloud.js?v=20261224-6"></script>
 </body>
 </html>
