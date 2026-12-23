@@ -6418,17 +6418,6 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .am-val { margin-left: auto; font-size: 13px; font-weight: 900; color: #fcd34d; white-space: nowrap; }
 .am-eff { font-size: 11px; color: var(--text-muted); margin-top: 5px; line-height: 1.4; }
 .am-empty { text-align: center; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; padding: 4px 0; }
-.am-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.am-meta b { color: var(--text); }
-.am-none { opacity: 0.6; }
 .am-lock-btn {
   margin-top: 8px;
   width: 100%;
@@ -6451,7 +6440,7 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .am-lock-hint { margin-top: 5px; font-size: 10px; color: var(--text-muted); line-height: 1.4; }
 .am-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
 
-/* 🏵️ 아티팩트 팝업 재설계(20261224-7) — 헤더 오른쪽 치킨 보유량 · 슬롯 카드별 고정/교체 뽑기 · 2줄 고정 안내 */
+/* 🏵️ 아티팩트 팝업 재설계(20261224-7) — 헤더 오른쪽 치킨 보유량 · 슬롯 카드별 고정/교체 뽑기 → 20261224-8에서 밖의 안내 2줄·메타 줄 제거, 카드 머리줄에 활성/비활성 토글 추가 */
 .am-head {
   display: flex;
   align-items: center;
@@ -6480,6 +6469,41 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   background: rgba(251, 191, 36, 0.1);
   box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.25);
 }
+/* 🏵️ 20261224-8 — 카드 머리줄(슬롯 라벨 왼쪽 · 활성/비활성 토글 오른쪽) */
+.am-cur-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.am-cur-head .am-cur-label { margin-bottom: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.am-pw-btn {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.am-pw-btn.on {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+/* 끈 상태 — 카드 테두리·내용은 살짝 흐리게, 토글 버튼은 또렷하게 남긴다 */
+.am-cur.pw-off {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.am-cur.pw-off .am-cur-top,
+.am-cur.pw-off .am-eff { opacity: 0.5; }
 .am-card-btns {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -6521,16 +6545,6 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .am-slot-btn:disabled { opacity: 0.45; cursor: default; }
 .am-slot-pull-btn { width: 100%; margin-top: 8px; padding: 10px 8px; font-size: 12px; font-weight: 900; }
 .am-slot-empty .am-lock-hint { text-align: center; }
-.am-fix-note {
-  margin-top: 2px;
-  text-align: center;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-.am-fix-line { white-space: nowrap; }
-.am-slots + .am-meta { margin-top: 8px; }
 
 /* 재뽑기 경고 확인창 */
 .artifact-confirm-body { display: flex; flex-direction: column; gap: 8px; }
@@ -6617,6 +6631,14 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   line-height: 1.4;
   padding: 1px 0 4px;
 }
+.spec-art-off {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 4px;
+}
 
 /* 🏵️ 아티팩트 재뽑기 결과 선택창 — 이전 효과 vs 새 효과 나란히 비교 */
 .artifact-choice-box { text-align: center; }
@@ -6673,6 +6695,17 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 }
 .as-row.on .as-tag { color: #fcd34d; background: rgba(251, 191, 36, 0.16); }
 .as-row.locked { opacity: 0.72; }
+.as-row.off { opacity: 0.6; }
+.as-off-tag {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.4;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 4px;
+}
 .as-row .sre-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .as-unlock-wrap, .as-target-wrap { display: flex; flex-direction: column; gap: 4px; }
@@ -6703,8 +6736,7 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .am-slots { display: flex; flex-direction: column; gap: 8px; }
 .am-unlock2-btn { width: 100%; margin-top: 8px; padding: 10px 8px; font-size: 12px; font-weight: 900; }
 .am-slot-locked .am-empty { padding: 2px 0 0; }
-.am-slots + .as-target-wrap, .am-slots + .am-meta { margin-top: 8px; }
-.am-meta + .am-lock-btn { margin-top: 0; }
+.am-slots + .as-target-wrap { margin-top: 8px; }
 
 .ac-compare-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .ac-compare-3 .ac-card { padding: 7px 6px 8px; }

@@ -237,7 +237,7 @@ function prestigePctText(v) {
 /* =================   · 🏵️ 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
    유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
-let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1 };
+let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1, disabled: [false, false] };
 
 /* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다 */
 function parseArtifactEntry(cur) {
@@ -277,6 +277,10 @@ function parseArtifactEntry(cur) {
   artifact.equipped2 = eq2;
   artifact.slot2Unlocked = !!parsed.slot2Unlocked || !!eq2;
   artifact.lockSlot = parsed.lockSlot === 2 ? 2 : 1;
+  /* 🔛 슬롯 활성/비활성(2026-12-24-8) — 예전 저장값에는 없으므로 없으면 둘 다 활성(false = 꺼지지 않음).
+     꺼도 슬롯의 아티팩트 데이터(entry)는 그대로 남고, 실제 효과 계산에서만 빠진다. */
+  const dis = Array.isArray(parsed.disabled) ? parsed.disabled : [];
+  artifact.disabled = [!!dis[0], !!dis[1]];
   /* 같은 효과가 두 슬롯에 동시에 장착된 손상된 저장값은 중복 효과 불가 원칙에 따라 2번 슬롯만 비운다 */
   if (artifact.equipped2 && artifact.current && artifact.equipped2.id === artifact.current.id) artifact.equipped2 = null;
   if (!artifact.locked) artifact.lockPulls = 0;   /* 고정 OFF면 배수는 항상 초기화 */
@@ -309,7 +313,8 @@ function saveArtifact() {
         val: artifact.equipped2.val,
         pulledAt: artifact.equipped2.pulledAt
       } : null,
-      lockSlot: artifact.lockSlot === 2 ? 2 : 1
+      lockSlot: artifact.lockSlot === 2 ? 2 : 1,
+      disabled: [!!artifact.disabled[0], !!artifact.disabled[1]]
     }));
   } catch (e) {}
 }
@@ -1125,9 +1130,32 @@ function artifactSlotEntry(slot) {
   return slot === 2 ? artifact.equipped2 : artifact.current;
 }
 
-/* 장착된 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 (1번·2번 슬롯 모두) */
+/* 🔛 슬롯 활성 여부 — 기본 활성. 꺼진 슬롯은 슬롯 데이터를 그대로 둔 채 효과 계산에서만 빠진다 */
+function artifactSlotEnabled(slot) {
+  return slot === 2 ? !artifact.disabled[1] : !artifact.disabled[0];
+}
+
+/* 장착 + 활성 상태인 슬롯만 돌려준다 — 실제 효과 계산(6종 헬퍼)은 모두 이 함수를 쓴다 */
+function artifactActiveSlotOf(id) {
+  const eq = artifactEquippedSlotOf(id);
+  if (!eq || !artifactSlotEnabled(eq.slot)) return null;
+  return eq;
+}
+
+/* 슬롯 활성/비활성 토글 — 아티팩트 데이터는 지우지 않고 boolean 플래그만 바꾼다 */
+function toggleArtifactSlotActive(slot) {
+  if (slot !== 1 && slot !== 2) return false;
+  if (!artifactSlotEntry(slot)) return false;
+  const idx = slot === 2 ? 1 : 0;
+  artifact.disabled[idx] = !artifact.disabled[idx];
+  saveArtifact();
+  saveAll();
+  return artifactSlotEnabled(slot);
+}
+
+/* 장착+활성인 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 (1번·2번 슬롯 모두) */
 function artifactActiveEffect(id) {
-  return artifactEquippedSlotOf(id) ? (ARTIFACT_BY_ID[id] || null) : null;
+  return artifactActiveSlotOf(id) ? (ARTIFACT_BY_ID[id] || null) : null;
 }
 
 /* 🔒 종류 고정 대상 슬롯 — 두 슬롯이 모두 차 있을 때만 2번을 고를 수 있고, 빈 슬롯은 대상이 되지 않는다 */
@@ -1367,7 +1395,7 @@ function resolveArtifactChoice(choice) {
 
 /* 🎯 뽑기 천장 단축 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다 */
 function artifactPityCut() {
-  const eq = artifactEquippedSlotOf('pity_cut');
+  const eq = artifactActiveSlotOf('pity_cut');
   if (!eq) return 0;
   return Math.max(0, Math.round(Number(eq.entry.val) || 0));
 }
@@ -1380,21 +1408,21 @@ function machinePityMax(machineKey) {
 
 /* 🎲 중복 카드 ★2배 확률 (0~1) */
 function artifactDupStarChance() {
-  const eq = artifactEquippedSlotOf('dup_star');
+  const eq = artifactActiveSlotOf('dup_star');
   if (!eq) return 0;
   return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
 /* 🐔 파견 치킨 2배 확률 (0~1) */
 function artifactDspDoubleChance() {
-  const eq = artifactEquippedSlotOf('dsp_double');
+  const eq = artifactActiveSlotOf('dsp_double');
   if (!eq) return 0;
   return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
 /* 💸 스탯 강화 비용 할인 배율 (1 − val/100) */
 function artifactStatCostMult() {
-  const eq = artifactEquippedSlotOf('stat_disc');
+  const eq = artifactActiveSlotOf('stat_disc');
   if (!eq) return 1;
   const pct = Math.max(0, Math.min(90, Number(eq.entry.val) || 0));
   return 1 - pct / 100;
@@ -1402,7 +1430,7 @@ function artifactStatCostMult() {
 
 /* 🆓 슬롯 무료 스핀 확률 (0~1) */
 function artifactSlotFreeChance() {
-  const eq = artifactEquippedSlotOf('slot_free');
+  const eq = artifactActiveSlotOf('slot_free');
   if (!eq) return 0;
   return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
@@ -1412,7 +1440,7 @@ function artifactSlotFreeChance() {
 function artifactPrestigeCoinBonus(n) {
   const cnt = Math.max(0, Math.floor(Number(n) || 0));
   if (cnt <= 0) return 0;
-  const eq = artifactEquippedSlotOf('prestige_coin');
+  const eq = artifactActiveSlotOf('prestige_coin');
   if (!eq) return 0;
   const pct = Math.max(0, Math.min(100, Number(eq.entry.val) || 0));
   return pshopRoundCoins(cnt * (pct / 100));
