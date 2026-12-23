@@ -103,7 +103,9 @@ if (typeof pve.losses !== 'number') pve.losses = 0;
    기존 저장값 5개 키와 완전히 분리된 ng_prestige_v5 에만 저장한다.
    키가 없으면(첫 플레이·기존 사용자) 쓰지 않고 메모리 기본값으로만 동작한다. */
 const PRESTIGE_KEY = 'ng_prestige_v5';
-const PRESTIGE_UNLOCK = 15;   /* 1회차 해금 기준 STAGE 15 — 회차마다 +2 (prestigeUnlockStage) */
+const PRESTIGE_UNLOCK = 15;   /* 1회차 해금 기준 STAGE 15 — 20회차까지 회차마다 +2 (prestigeUnlockStage) */
+const PRESTIGE_UNLOCK_STEP_LATE_AT = 20;  /* 21회차부터는 회차마다 +1 */
+const PRESTIGE_UNLOCK_CAP = 70;           /* 35회차부터 STAGE 70 상한 고정 */
 let prestige = { count: 0, miningPct: 0, statPct: 0, bestStage: 0 };
 
 (function loadPrestige() {
@@ -134,10 +136,17 @@ function savePrestige() {
   } catch (e) {}
 }
 
-/* 회차가 오를수록 요구 스테이지가 2씩 올라간다 — 1회차 15 · 2회차 17 · 3회차 19 …
-   스테이지는 16 이후 getStage() 가 끝없이 만들어 내므로 상한은 두지 않는다. */
+/* 회차가 오를수록 요구 스테이지가 계단식으로 오른다 (2026-12-23 후반 밸런스 조정)
+   0~20회차: 회차마다 +2 — 0회차 15 · 1회차 17 … 20회차 55
+   21~34회차: 회차마다 +1 — 21회차 56 … 34회차 69
+   35회차부터: STAGE 70 상한 고정 */
+function prestigeUnlockStageAt(count) {
+  count = Math.max(0, Math.floor(Number(count) || 0));
+  if (count <= PRESTIGE_UNLOCK_STEP_LATE_AT) return PRESTIGE_UNLOCK + count * 2;
+  return Math.min(PRESTIGE_UNLOCK_CAP, PRESTIGE_UNLOCK + PRESTIGE_UNLOCK_STEP_LATE_AT * 2 + (count - PRESTIGE_UNLOCK_STEP_LATE_AT));
+}
 function prestigeUnlockStage() {
-  return PRESTIGE_UNLOCK + (prestige.count || 0) * 2;
+  return prestigeUnlockStageAt(prestige.count);
 }
 
 function prestigeUnlocked() {

@@ -244,16 +244,25 @@ const INF_BASE = STAGE_TABLE.length;      // 15스테이지까지 고정
 const INF_TIER = 10;
 const INF_COUNT = 3;
 const INF_BOSS_EVERY = 5;                 // 20, 25, 30... 보스
+/* 적 난이도 배율 (2026-12-23 후반 밸런스 조정): ST 50까지 스테이지당 ×1.18 · ST 51부터 ×1.10 */
+const INF_SCALE_EARLY_MAX = 50;
+const INF_SCALE_EARLY = 1.18;
+const INF_SCALE_LATE = 1.10;
 
 function getStage(n) {
   n = Math.max(1, Math.floor(n || 1));
   if (n <= INF_BASE) return STAGE_TABLE[n - 1];
-  const step = n - INF_BASE;
+  const base = STAGE_TABLE[INF_BASE - 1].scale;
+  /* ST 50에서 한 번 끊고, 그 화면 값(소수 둘째 자리)을 기준으로 51부터 ×1.10 */
+  const earlyMaxScale = +(base * Math.pow(INF_SCALE_EARLY, INF_SCALE_EARLY_MAX - INF_BASE)).toFixed(2);
+  const scale = n <= INF_SCALE_EARLY_MAX
+    ? base * Math.pow(INF_SCALE_EARLY, n - INF_BASE)
+    : earlyMaxScale * Math.pow(INF_SCALE_LATE, n - INF_SCALE_EARLY_MAX);
   return {
     stage: n,
     tier: INF_TIER,
     count: INF_COUNT,
-    scale: +(STAGE_TABLE[INF_BASE - 1].scale * Math.pow(1.18, step)).toFixed(2),
+    scale: +scale.toFixed(2),
     boss: n % INF_BOSS_EVERY === 0
   };
 }
@@ -264,7 +273,8 @@ const OFFLINE_CAP_SEC = 86400;
 /* 🗺️ 최고 스테이지 채굴 보너스 (2026-12-15 신설)
    이번 회차 최고 클리어 스테이지(pve.maxCleared) 1당 +3% 채굴.
    43스테이지면 +129%(×2.29). 환생 직후에는 maxCleared 가 0 이라 0% — 초반 인플레가 없다.
-   적 난이도는 스테이지당 ×1.18 로 오르므로 이 보너스(선형)가 난이도(복리)를 앞지르지 않는다. */
+   적 난이도는 50스테이지까지 ×1.18 · 51스테이지부터 ×1.10 으로 오르므로
+   이 보너스(선형)가 난이도(복리)를 앞지르지 않는다. */
 const STAGE_MINE_STEP = 0.03;
 
 /* 🍗 치킨 보상 · 영구 채굴 배율 (레벨당 +10%)

@@ -2239,7 +2239,7 @@ function renderPrestigeModal() {
     '<div class="pr-count">💫 환생 ' + cnt + '회</div>' +
     (unlocked
       ? '<div class="pr-base"><span>🎯 이번 회차 환생 기준</span><b>STAGE ' + unlockStage + ' 클리어부터</b></div>' +
-        '<div class="pr-base-next">다음 회차 기준 STAGE ' + (unlockStage + 2) + '</div>'
+        '<div class="pr-base-next">다음 회차 기준 STAGE ' + prestigeUnlockStageAt((prestige.count || 0) + 1) + '</div>'
       : '') +
     '<div class="pr-mult-row">' +
       '<div class="pr-mult"><span>영구 채굴 보너스</span><strong>+' + prestigePctText(mp) + '%</strong></div>' +
