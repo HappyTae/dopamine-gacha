@@ -2416,12 +2416,21 @@ main { min-width: 0; }
   letter-spacing: -0.02em;
 }
 
-.fight-row {
+/* ⚔️ 도전·연속 도전 두 줄 (2026-12-24) — 두 줄을 한 그리드로 묶어
+   왼쪽 열(도전/연속 도전)과 오른쪽 열(배속/패배시 재도전)이 화면 폭·글꼴과 무관하게
+   정확히 같은 너비로 수직 정렬된다. 오른쪽 열은 '✓ 패배시 재도전' 글자가 잘리지 않는 폭. */
+.battle-actions {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 6px;
   align-items: stretch;
 }
+
+.fight-row, .auto-row { display: contents; }
+
+.battle-actions .btn-speed,
+.battle-actions .btn-retry { width: 100%; }
 
 .fight-row .btn-fight { padding: 12px 10px; }
 
@@ -2449,13 +2458,6 @@ main { min-width: 0; }
 .btn-auto:disabled { opacity: 0.45; }
 
 /* 🔁 연속 도전 + ♻️ 패배시 재도전 — 두 버튼을 한 줄에 (320px 에서도 꺾이지 않게) */
-.auto-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px;
-  align-items: stretch;
-}
-
 .auto-row .btn-auto {
   width: 100%;
   white-space: nowrap;
