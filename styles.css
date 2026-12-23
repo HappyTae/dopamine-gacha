@@ -4464,36 +4464,42 @@ main { min-width: 0; }
   gap: 5px;
 }
 .relic-stack .relic-slot { padding: 7px 9px; }
+/* 🏺 장착 슬롯 칩 — 한 줄에 칩 1개씩, 최대 3줄. 390px·320px 공통 1열 그리드.
+   (2026-12-23 3열→2열을 거쳐 1열 3줄로 정리: 이름·이모지는 왼쪽, × 해제는 오른쪽 끝) */
 .relic-slot-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 5px;
   margin: 0;
 }
 .relic-sum-chip {
   min-width: 0;
-  display: inline-flex;
+  width: 100%;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 4px 7px;
-  border-radius: 9px;
-  font-size: 10.5px;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border);
   color: var(--text-muted);
+  text-align: left;
   cursor: pointer;
 }
-/* 장착 칩 이름 — 칸보다 긴 이름(30종 중 6종)은 말줄임(…) 대신 어절 단위 두 줄로 보여 준다.
-   한 줄에 들어가는 이름은 모양 그대로다. */
+/* 장착 칩 이름 — 한 줄에 칩 하나씩이라 30종 모든 이름이 320px에서도 한 줄에 그대로 들어간다.
+   더 긴 이름이 생겨도 두 줄로 꺾이지 않게 말줄임(…)으로 막는다. */
 .relic-sum-chip > span:first-child {
   min-width: 0;
-  white-space: normal;
-  word-break: keep-all;
-  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
   text-align: left;
 }
 .relic-sum-chip > span:last-child {
@@ -4509,13 +4515,7 @@ main { min-width: 0; }
   opacity: 0.48;
   cursor: default;
 }
-/* 좁은 화면(360px 이하) 유물 목록 모달 — 장착 칩 3열은 한 칸이 83px뿐이라
-   이름이 거의 다 말줄임(…)으로 잘렸다(320px에서 30종 중 29종). 2열로 넓혀 한 줄에 다 들어가게 한다.
-   390px 이상은 기존 3열 그대로. */
-@media (max-width: 360px) {
-  .relic-slot-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .relic-sum-chip { padding: 4px 6px; gap: 3px; font-size: 10px; }
-}
+button.relic-sum-chip:active { transform: scale(0.99); }
 
 @keyframes upGlow {
   0%, 100% { box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12); }
