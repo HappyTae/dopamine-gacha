@@ -896,7 +896,6 @@ function relicPullNeed(count) {
 
 function executeRelicPull(count) {
   if (!(count === 1 || count === 5)) return;
-  if (battle && battle.running) { toast('전투 중에는 유물을 뽑을 수 없어요'); return; }
   const poolAtStart = relicPullPool().length;
   if (!poolAtStart) { toast('🏺 ' + relicPoolNote()); return; }
   if (state.chicken < relicPullNeed(count)) { toast('🍗 치킨이 부족해요'); return; }
@@ -962,7 +961,6 @@ function executeRelicPull(count) {
 function upgradeRelicGrade(id) {
   const def = RELIC_BY_ID[id];
   if (!def) return;
-  if (battle && battle.running) { toast('전투 중에는 유물을 승급할 수 없어요'); return; }
   if (!relicCanPromote(id)) {
     toast(relicLv(id) < RELIC_MAX_LV
       ? 'Lv.' + RELIC_MAX_LV + ' 에서 승급할 수 있어요'
@@ -1006,6 +1004,10 @@ function relicAction(act, id) {
   if (act === 'promote') {
     upgradeRelicGrade(id);
     return;
+  }
+
+  if (act === 'equip' || act === 'unequip') {
+    if (battleInProgress()) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
   }
 
   if (act === 'equip') {
@@ -1092,7 +1094,6 @@ function artifactLockTargetEntry() {
 
 function setArtifactLockSlot(slot) {
   if (slot !== 1 && slot !== 2) return false;
-  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
   if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   if (artifact.locked) { toast('고정을 끈 뒤에 고정할 슬롯을 바꿀 수 있어요'); return false; }
   if (!artifactSlotEntry(slot)) return false;
@@ -1151,7 +1152,6 @@ function artifactCost() {
 
 /* 🔓 2번째 슬롯 열기 — 🍗1,000,000 · 영구(환생해도 유지) · 한 번만 결제 */
 function artifactUnlockSlot2() {
-  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
   if (!artifactUnlocked()) return false;
   if (artifact.slot2Unlocked) return false;
   if ((state.chicken || 0) < ARTIFACT_SLOT2_COST) {
@@ -1172,7 +1172,6 @@ function artifactUnlockSlot2() {
 
 function toggleArtifactLock() {
   if ((artifact.pulls || 0) <= 0) { toast('아티팩트를 한 번 이상 뽑은 뒤에 고정할 수 있어요'); return false; }
-  if (battle && battle.running) { toast('전투 중에는 아티팩트 설정을 바꿀 수 없어요'); return false; }
   if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   if (artifact.locked) {
     artifact.locked = false;
@@ -1225,7 +1224,6 @@ function artifactPullNeedsConfirm() {
      새로고침해도 기존 슬롯은 그대로이고, pending 은 다음 로드에서 다시 물어본다.
    · 🔁 중복 효과 불가 — 고정 OFF로 뽑을 때는 이미 장착된 효과 id를 추첨 풀에서 아예 뺀다. */
 function executeArtifactPull() {
-  if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return false; }
   if (!artifactUnlocked()) return false;
   if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   const cost = artifactCost();
@@ -1770,7 +1768,6 @@ function pullUnitCost(cost1, n) {
 
 function executePull(count) {
   if (isPulling) return;
-  if (battle && battle.running) { toast('전투 중에는 뽑기를 할 수 없어요'); return; }
 
   const mk = state.machine;
   if (!isMachineUnlocked(mk)) {
@@ -1849,7 +1846,6 @@ function rollStatGrade() {
 
 function executeStatPull(count) {
   if (isStatPulling) return;
-  if (battle && battle.running) { toast('전투 중에는 스탯 강화를 할 수 없어요'); return; }
 
   const cost = statCost(count);
   if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
@@ -2720,6 +2716,19 @@ const BATTLE_TURN_MS = 360;    /* 아군 공격 → 적 공격 */
 const BATTLE_ROUND_MS = 450;   /* 한 라운드 → 다음 라운드 */
 const AUTO_NEXT_MS = 880;      /* 연속 도전: 승리 → 다음 스테이지 */
 let battleAutoFillNote = null; /* 연속 도전 중 새 유물 칸이 채워졌을 때, 다음 전투가 시작될 때 알릴 문구 */
+/* 다른 탭을 보는 동안 백그라운드로 도는 전투에서는 화면 연출·효과음을 생략한다 (20261224-2).
+   전투 상태·로그·승패·보상은 그대로 처리된다. */
+function bTone(freq, dur, type) { if (battleFxVisible()) playTone(freq, dur, type); }
+function bFx(colors, count) { if (battleFxVisible()) spawnParticles(colors, count); }
+function bFlash() { if (battleFxVisible()) flashScreen(); }
+let autoDeckDue = false;   /* 전투 중에 뽑은 새 카드가 있어, 판이 끝난 뒤 다음 판 전에 자동 배치를 적용해야 함 */
+
+/* 지금 전투가 진행 중이거나 연속 도전이 이어지고 있는지 (전투 사이 880ms 빈틈 포함).
+   연속 도전 중에는 다음 판이 곧바로 시작되므로 덱·유물·환생 같은 편성 변경을 막는다 (20261224-2). */
+function battleInProgress() {
+  return !!(battle && battle.running) || !!battleAuto ||
+    ((typeof battleAutoStopPending === 'function') && battleAutoStopPending());
+}
 
 function bHasRelic(id) { return !!(battle && battle.relics && battle.relics.indexOf(id) >= 0); }
 function bRelicLv(id) { return (battle && battle.relicMeta && battle.relicMeta[id]) ? battle.relicMeta[id].lv : 0; }
@@ -2820,9 +2829,9 @@ function startBattle() {
   if (bHasRelic('aegis')) {
     logLine('🔰 수호 엠블럼 → 아군 전원 보호막 ' + pctText(aegisPct) + ' 부여');
     relicPulse('aegis', '아군 보호막 ' + pctText(aegisPct));
-    playTone(720, 0.1, 'sine', 0.05);
+    bTone(720, 0.1, 'sine', 0.05);
   }
-  playTone(440, 0.08, 'triangle', 0.06);
+  bTone(440, 0.08, 'triangle', 0.06);
 
   /* ⚡ 번개 오브 : 전투 시작 시 적 전체 포격 */
   if (bHasRelic('lightning')) {
@@ -2908,7 +2917,7 @@ function markDead(f, bySide, freq) {
       relicPulse('phoenix', '최대 HP ' + Math.round(pct * 100) + '% 부활 ' + revTxt);
       goldPulse(f);
       logLine('🌟 소생하는 별 → ' + f.name + ' 최대 HP ' + Math.round(pct * 100) + '% 부활 ' + revTxt);
-      playTone(980, 0.14, 'sine', 0.06);
+      bTone(980, 0.14, 'sine', 0.06);
       return false;
     }
   }
@@ -2917,8 +2926,8 @@ function markDead(f, bySide, freq) {
   const el = fighterDom(f);
   if (el) el.classList.add('dead');
   logLine('💀 ' + f.name + ' 쓰러졌다!');
-  spawnParticles(bySide === 'mine' ? ['#d8b06a', '#ffffff', '#c2686b'] : ['#d4d4d8', '#b4a8d0'], 24);
-  playTone(freq || 620, 0.08, 'square', 0.05);
+  bFx(bySide === 'mine' ? ['#d8b06a', '#ffffff', '#c2686b'] : ['#d4d4d8', '#b4a8d0'], 24);
+  bTone(freq || 620, 0.08, 'square', 0.05);
 
   /* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP의 N% 폭발 */
   if (f.side === 'mine' && battle && bHasRelic('ember')) relicEmber(f);
@@ -2943,7 +2952,7 @@ function relicLightning() {
     goldPulse(target);
   }
   logLine('⚡ 번개 오브 → 적 전체 ' + fmt(dmg) + ' 번개 피해');
-  playTone(1180, 0.1, 'square', 0.06);
+  bTone(1180, 0.1, 'square', 0.06);
   arenaKick();
   for (const target of targets) markDead(target, 'mine', 980);
 }
@@ -2964,7 +2973,7 @@ function relicHourglass() {
   goldPulse(target);
   logLine('❄️ 서리 눈꽃 → ' + target.name + ' ' + fmt(dmg) + ' 냉기 · 적 다음 공격 -' +
     Math.round(freezePct * 100) + '%');
-  playTone(520, 0.12, 'sine', 0.05);
+  bTone(520, 0.12, 'sine', 0.05);
   markDead(target, 'mine', 760);
 }
 
@@ -3034,7 +3043,7 @@ function relicMeteor() {
     goldPulse(target);
   }
   logLine('☄️ 유성 조각 → 적 전체 ' + fmt(dmg) + ' 유성 피해');
-  playTone(880, 0.1, 'triangle', 0.05);
+  bTone(880, 0.1, 'triangle', 0.05);
   arenaKick();
   for (const target of targets) markDead(target, 'mine', 860);
   return dmg;
@@ -3050,7 +3059,7 @@ function relicHornTick() {
   relicPulse('horn', '아군 ATK +' + pctText(pct * battle.hornStacks) + ' (' + battle.hornStacks + '/' + HORN_MAX + ')');
   logLine('🔔 황금 진군종 → 아군 ATK +' + pctText(pct) + ' · ' + battle.hornStacks + '/' + HORN_MAX +
     '중첩 (합계 +' + pctText(pct * battle.hornStacks) + ')');
-  playTone(600, 0.08, 'triangle', 0.04);
+  bTone(600, 0.08, 'triangle', 0.04);
   return pct;
 }
 
@@ -3071,7 +3080,7 @@ function relicRegenTick() {
   if (healed > 0) {
     relicPulse('regen', '아군 +' + fmt(healed));
     logLine('🌿 푸른 치유초 → 아군 전원 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ')');
-    playTone(660, 0.08, 'sine', 0.04);
+    bTone(660, 0.08, 'sine', 0.04);
   }
   return healed;
 }
@@ -3091,7 +3100,7 @@ function relicEmber(f) {
     goldPulse(t);
   }
   logLine('💣 시한 자폭탄 → ' + f.name + ' 폭발! 적 전체 ' + fmt(dmg) + ' 피해');
-  playTone(300, 0.12, 'sawtooth', 0.05);
+  bTone(300, 0.12, 'sawtooth', 0.05);
   for (const t of targets) markDead(t, 'mine', 720);
   return dmg;
 }
@@ -3122,7 +3131,7 @@ function relicLanternTick() {
   if (hit > 0) {
     logLine('🕯️ 희망 촛불 → 아군 ' + hit + '명 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 2턴 쿨타임)');
   }
-  playTone(760, 0.09, 'sine', 0.04);
+  bTone(760, 0.09, 'sine', 0.04);
   return healed;
 }
 
@@ -3144,7 +3153,7 @@ function relicChaosTick() {
   }
   relicPulse('chaos', '이번 턴 ATK +' + pctText(pct) + ' · 이후 2턴 쿨타임');
   logLine('🧪 혼돈 시약 → 이번 턴 아군 전원 ATK +' + pctText(pct) + ' (이후 2턴 쿨타임)');
-  playTone(560, 0.1, 'triangle', 0.05);
+  bTone(560, 0.1, 'triangle', 0.05);
   return pct;
 }
 
@@ -3178,7 +3187,7 @@ function relicHeirloom(dead) {
     relicPulse('heirloom', '아군 ATK +' + pctText(pct));
     logLine('💠 영혼 계승석 → ' + (dead ? dead.name : '아군') + '의 의지! 살아 있는 아군 ' + n +
       '명 ATK +' + pctText(pct) + (capped ? ' (최대 ' + HEIRLOOM_MAX + '중첩)' : ''));
-    playTone(820, 0.12, 'triangle', 0.05);
+    bTone(820, 0.12, 'triangle', 0.05);
   }
   return n;
 }
@@ -3199,7 +3208,7 @@ function relicClockwork() {
   goldPulse(target);
   logLine('⚙️ 가속 톱니바퀴 → ' + vanguard.name + ' 추가 공격! ' + target.name + ' -' + fmt(dmg) +
     (absorbed ? ' 🛡' + fmt(absorbed) + ' 흡수' : ''));
-  playTone(900, 0.08, 'square', 0.05);
+  bTone(900, 0.08, 'square', 0.05);
   markDead(target, 'mine', 900);
   return dmg;
 }
@@ -3220,7 +3229,7 @@ function relicVenomTick() {
     ticked++;
     markDead(f, 'mine', 700);
   }
-  if (ticked) playTone(420, 0.1, 'sawtooth', 0.04);
+  if (ticked) bTone(420, 0.1, 'sawtooth', 0.04);
 }
 
 function attackOnce(side) {
@@ -3242,7 +3251,7 @@ function attackOnce(side) {
     spawnFloat(attacker, '💫 기절', 'relic');
     logLine('💫 ' + attacker.name + ' 기절 — 이번 턴 공격 불가' +
       (attacker.stunCd > 0 ? ' (면역 ' + attacker.stunCd + '턴 남음)' : ''));
-    playTone(320, 0.08, 'square', 0.04);
+    bTone(320, 0.08, 'square', 0.04);
     return;
   }
   /* 기절이 아닌 일반 적 턴에도 면역 카운트는 1 감소한다 */
@@ -3263,7 +3272,7 @@ function attackOnce(side) {
   }
   if (dodged) {
     const aEl = fighterDom(attacker);
-    if (aEl) {
+    if (aEl && battleFxVisible()) {
       aEl.classList.remove('attacking');
       void aEl.offsetWidth;
       aEl.classList.add('attacking');
@@ -3272,7 +3281,7 @@ function attackOnce(side) {
     spawnFloat(defender, '🌀 회피', 'relic');
     relicPulse('cloak', '완전 회피 · 다음 2회 불가');
     logLine('🌀 신기루 소용돌이 → ' + defender.name + ' ' + attacker.name + '의 공격 완전 회피 (피해 0 · 다음 2회 회피 불가)');
-    playTone(1240, 0.07, 'sine', 0.04);
+    bTone(1240, 0.07, 'sine', 0.04);
     return;
   }
 
@@ -3350,7 +3359,7 @@ function attackOnce(side) {
   defender.hp = Math.max(0, defender.hp - hpDmg);
 
   const aEl = fighterDom(attacker);
-  if (aEl) {
+  if (aEl && battleFxVisible()) {
     aEl.classList.remove('attacking');
     void aEl.offsetWidth;
     aEl.classList.add('attacking');
@@ -3388,7 +3397,7 @@ function attackOnce(side) {
     }
     relicPulse('eyeguard', '피해 -' + fmt(eyeCut) + ' · 보호막 +' + fmt(shieldSum) + ' · 다음 2회 불가');
     logLine('🧿 푸른 수호안 → 피해 ' + fmt(eyeCut) + ' 경감 · 아군 전원 보호막 +' + fmt(shieldSum) + ' (다음 2회 발동 불가)');
-    playTone(700, 0.1, 'sine', 0.05);
+    bTone(700, 0.1, 'sine', 0.05);
   }
 
   /* 💎 거울빛 보석 : 아군 피격 시 입은 피해의 N% 를 공격한 적에게 반사 */
@@ -3415,7 +3424,7 @@ function attackOnce(side) {
     relicPulse('shield', '+' + fmt(amt));
     goldPulse(defender);
     logLine('🛡️ 강철 방패 → ' + defender.name + ' 보호막 ' + fmt(amt));
-    playTone(640, 0.1, 'sine', 0.05);
+    bTone(640, 0.1, 'sine', 0.05);
   }
 
   /* 🩸 선혈 방울 : 아군이 가한 피해의 N% 만큼 자기 HP 회복 */
@@ -3449,7 +3458,7 @@ function attackOnce(side) {
     spawnFloat(defender, '💫 기절', 'relic');
     relicPulse('hammer', '1턴 기절 · 이후 2턴 면역');
     logLine('💫 아찔한 별빛 → ' + defender.name + ' 1턴 기절 (이후 2턴 면역)');
-    playTone(720, 0.08, 'square', 0.04);
+    bTone(720, 0.08, 'square', 0.04);
   }
 
   /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해 — 추가 피해는 공격자 ATK × 3 상한 */
@@ -3467,7 +3476,7 @@ function attackOnce(side) {
     goldPulse(defender);
     logLine('💀 절명 해골 → ' + defender.name + ' 현재 HP ' + pctText(cutPct) + ' 추가 피해 -' + fmt(cut) +
       (capped ? ' (ATK×3 상한)' : ''));
-    playTone(240, 0.14, 'sawtooth', 0.06);
+    bTone(240, 0.14, 'sawtooth', 0.06);
     markDead(defender, 'mine', 860);
   }
 
@@ -3483,7 +3492,7 @@ function attackOnce(side) {
       relicPulse('twinsword', fmt(d2) + ' 추가 타격');
       goldPulse(t2);
       logLine('⚔️ 연격 쌍검 → ' + attacker.name + ' 추가 타격! ' + t2.name + ' -' + fmt(d2));
-      playTone(960, 0.08, 'square', 0.05);
+      bTone(960, 0.08, 'square', 0.05);
       markDead(t2, 'mine', 880);
     }
   }
@@ -3506,7 +3515,7 @@ function attackOnce(side) {
       relicPulse('chainring', fmt(cDmg) + ' 전이');
       goldPulse(other);
       logLine('✨ 도약 섬광 → ' + other.name + ' ' + fmt(cDmg) + ' 전이 (피해의 ' + pctText(cPct) + ')');
-      playTone(1060, 0.07, 'triangle', 0.04);
+      bTone(1060, 0.07, 'triangle', 0.04);
       markDead(other, 'mine', 900);
     }
   }
@@ -3533,7 +3542,7 @@ function attackOnce(side) {
     }
     if (galeHit) {
       relicPulse('gale', galeHit + '회 연속');
-      playTone(1040, 0.09, 'square', 0.05);
+      bTone(1040, 0.09, 'square', 0.05);
     }
   }
 
@@ -3679,15 +3688,15 @@ function finishBattle(win, fast) {
       if (state.autoDispatch) dspAutoPlace(true);
     }
     pve.stage = stageNum + 1;
-    spawnParticles(['#d8b06a', '#d4d4d8', '#b4a8d0', '#ffffff'], 120);
-    playTone(988, 0.3, 'sine', 0.14);
-    flashScreen();
+    bFx(['#d8b06a', '#d4d4d8', '#b4a8d0', '#ffffff'], 120);
+    bTone(988, 0.3, 'sine', 0.14);
+    bFlash();
     const rt = document.getElementById('roundText');
     if (rt) rt.textContent = 'WIN';
   } else {
     pve.losses += 1;
     logLine('💀 패배… 덱을 강화해 다시 도전하자.');
-    playTone(180, 0.35, 'sawtooth', 0.08);
+    bTone(180, 0.35, 'sawtooth', 0.08);
     const rt = document.getElementById('roundText');
     if (rt) rt.textContent = 'LOSE';
   }
@@ -3732,8 +3741,11 @@ function finishBattle(win, fast) {
       return;
     }
     battleAutoOff('lose');
-    setTimeout(function () {
-      showResult(false, 0, false, stageNum);
+    battleResultTimer = setTimeout(function () {
+      battleResultTimer = null;
+      if (battle && battle.running) return;
+      flushAutoDeckDue();
+      presentBattleResult(false, 0, false, stageNum);
       renderAll();
     }, 460);
     return;
@@ -3746,15 +3758,21 @@ function finishBattle(win, fast) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
       (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') +
       (unlockedFill.length ? ' · 🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착' : ''));
-    setTimeout(function () {
+    battleResultTimer = setTimeout(function () {
+      battleResultTimer = null;
+      flushAutoDeckDue();
       renderBattle();
       renderAll();
     }, 160);
     return;
   }
-  /* 정지를 눌러 이번 판이 끝나기를 기다리던 중이었다면, 판이 끝나자마자 버튼·안내 띠를 원래대로 돌린다 */
-  setTimeout(function () {
-    showResult(win, reward, firstClear, stageNum, unlockedFill);
+  /* 정지를 눌러 이번 판이 끝나기를 기다리던 중이었다면, 판이 끝나자마자 버튼·안내 띠를 원래대로 돌린다.
+     전투 탭을 보고 있으면 바로 결과 창, 다른 탭이면 토스트로 알리고 돌아왔을 때 결과 창을 띄운다 (20261224-2). */
+  battleResultTimer = setTimeout(function () {
+    battleResultTimer = null;
+    if (battle && battle.running) return;   /* 그 사이 새 전투가 시작됐으면 결과 창을 겹쳐 띄우지 않는다 */
+    flushAutoDeckDue();
+    presentBattleResult(win, reward, firstClear, stageNum, unlockedFill);
     renderAll();
   }, fast ? 160 : 750);
 }
@@ -3763,17 +3781,19 @@ function finishBattle(win, fast) {
    전투 1판이 끝나면 결과 모달 없이 짧게 알리고 곧바로 다음 스테이지로 넘어간다.
    상태 플래그 battleAuto 와 예약 타이머 battleAutoTimer 하나로만 돌아가며,
    예약 전에 항상 기존 예약을 지우므로 중복 실행이 없다.
-   패배·탭 이동·화면 가림·카드 없음에서 바로 멈추고,
-   수동 정지는 진행 중인 전투를 끝까지 마친 뒤 다음 판부터 멈춘다. */
+   패배·화면 가림·카드 없음에서 바로 멈추고,
+   수동 정지는 진행 중인 전투를 끝까지 마친 뒤 다음 판부터 멈춘다.
+   다른 탭으로 이동해도 계속된다 — 화면이 완전히 가려졌을 때만 멈춘다 (20261224-2). */
 function battleAutoAble() {
-  return appTab === 'battle' && document.visibilityState !== 'hidden';
+  return document.visibilityState !== 'hidden';
 }
 
 function battleAutoStep() {
   if (!battleAuto) return;
-  if (!battleAutoAble()) { battleAutoOff('tab'); return; }
+  if (!battleAutoAble()) { battleAutoOff('hide'); return; }
   if (!deckItems().length) { battleAutoOff('deck'); return; }
   if (battle && battle.running) return;   /* 중복 방지 */
+  flushAutoDeckDue();                     /* 전투 중에 뽑은 새 카드가 있으면 다음 판 전에 자동 배치 */
   startBattle();
   updateAutoBattleUI();
 }
@@ -3789,7 +3809,7 @@ function battleAutoOff(reason) {
   battleAuto = false;
   if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
   /* 수동 정지(manual)는 진행 중인 전투를 끊지 않고 끝까지 두고 다음 판부터 멈춘다.
-     탭 이동·화면 가림·패배·카드 없음은 기존처럼 진행 중인 전투를 즉시 취소한다. */
+     화면 가림·패배·카드 없음은 진행 중인 전투를 즉시 취소한다. */
   const keepBattle = reason === 'manual' && !!(battle && battle.running);
   if (battle && battle.running) {
     if (keepBattle) {
@@ -3809,11 +3829,32 @@ function battleAutoOff(reason) {
   const msg = {
     manual: keepBattle ? '⏹ 이번 전투가 끝나면 멈출게요' : '⏹ 연속 도전을 멈췄어요',
     lose: '💀 패배 — 연속 도전을 멈췄어요',
-    tab: '연속 도전을 멈췄어요 (다른 탭으로 이동)',
     hide: '연속 도전을 멈췄어요 (화면이 가려짐)',
     deck: '출전할 카드가 없어 연속 도전을 멈췄어요'
   }[reason];
   if (msg) toast(msg);
+}
+
+/* 진행 중인 전투·연속 도전·예약된 결과/전환 타이머를 모두 정리한다.
+   환생처럼 지금 판 자체를 무효화하는 동작 앞에서 부른다 (20261224-2). */
+function stopBattleAll() {
+  if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
+  if (battleResultTimer) { clearTimeout(battleResultTimer); battleResultTimer = null; }
+  battleAuto = false;
+  battleAutoStreak = 0;
+  battleAutoRetries = 0;
+  battleAutoFillNote = null;
+  autoDeckDue = false;
+  if (battle) {
+    clearTimeout(battle.timer);
+    battle.timer = null;
+    battle.running = false;
+    battle.autoStopPending = false;
+  }
+  battle = null;
+  if (typeof clearPendingBattleResult === 'function') clearPendingBattleResult();
+  updateAutoBattleUI();
+  updateFightButtonUI();
 }
 
 function autoBattleToggle() {
@@ -4871,7 +4912,7 @@ function autoBuildSignature(ownedIds) {
 
 /* 선택한 구성을 실제로 장착 — 최강 카드 3장 + 그 구성의 유물들 */
 function autoBuildApply(plan, styleId) {
-  if (battle && battle.running) { toast('전투 중에는 덱을 바꿀 수 없어요'); return null; }
+  if (battleInProgress()) { toast('전투 중에는 덱을 바꿀 수 없어요'); return null; }
   if (!plan) return null;
   const opt = plan.options.filter(function (o) { return o.id === styleId; })[0];
   if (!opt) return null;
@@ -4896,7 +4937,14 @@ function autoBuildApply(plan, styleId) {
 }
 
 function autoDeck(isAuto) {
-  if (battle && battle.running) { if (!isAuto) toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
+  /* 실제로 판이 도는 중에는 덱을 바꾸지 않는다 — 자동 배치는 판이 끝난 뒤로 미뤄 둔다 */
+  if (battle && battle.running) {
+    if (isAuto) autoDeckDue = true;
+    else toast('전투 중에는 덱을 바꿀 수 없어요');
+    return;
+  }
+  /* 수동 자동 배치는 연속 도전의 전투 사이 빈틈에서도 막는다 */
+  if (!isAuto && battleInProgress()) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
   const top = ITEMS.filter(function (it) { return (owned[it.id] || 0) > 0; })
     .map(function (it) { return { item: it, st: cardStats(it) }; })
     .sort(function (a, b) { return powerOf(b.st) - powerOf(a.st); })
@@ -4944,4 +4992,11 @@ function autoDeck(isAuto) {
   } else {
     toast('✨ 최강 카드 3장으로 덱을 편성했어요');
   }
+}
+
+/* 전투 중에 뽑은 새 카드로 미뤄 둔 자동 배치를 판이 끝난 뒤 적용한다 */
+function flushAutoDeckDue() {
+  if (!autoDeckDue) return;
+  autoDeckDue = false;
+  if (state.autoDeck) autoDeck(true);
 }

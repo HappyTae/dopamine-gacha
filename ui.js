@@ -95,6 +95,8 @@ let battleSpeed = 1;
 /* 🔁 연속 도전 — 저장하지 않는다(재실행하면 항상 꺼진 상태) */
 let battleAuto = false;
 let battleAutoTimer = null;      /* 다음 스테이지 예약 — 항상 하나만 */
+let battleResultTimer = null;    /* 전투 종료 뒤 결과 처리 예약 — 환생 등으로 판을 정리할 때 함께 취소 */
+let pendingBattleResult = null;  /* 다른 탭을 보는 동안 끝난 전투 결과 — 전투 탭으로 돌아오면 결과 창으로 보여 준다 */
 let battleAutoStreak = 0;        /* 이번 연속 도전에서 이긴 판 수 */
 /* ♻️ 패배 시 재도전 — 화면 설정이라 저장하고, 켜 두면 지더라도 그 스테이지에 계속 도전 */
 const RETRY_ON_LOSE_KEY = 'ng_battle_retry_v1';
@@ -751,13 +753,12 @@ function renderGachaRelic() {
     if (eq.innerHTML !== parts.html) eq.innerHTML = parts.html;
   }
 
-  const running = !!(battle && battle.running);
   const g1 = document.getElementById('gachaRelicPull1Btn');
   const g5 = document.getElementById('gachaRelicPull5Btn');
   const gachaEmpty = relicPullPool().length === 0;
   const artOpen = artifactUnlocked();   /* 모든 유물 전설 Lv.10 → 유물 뽑기 버튼 비활성화, 아티팩트 뽑기로 전환 */
-  if (g1) g1.disabled = running || gachaEmpty || artOpen || state.chicken < relicPullNeed(1);
-  if (g5) g5.disabled = running || gachaEmpty || artOpen || state.chicken < relicPullNeed(5);
+  if (g1) g1.disabled = gachaEmpty || artOpen || state.chicken < relicPullNeed(1);
+  if (g5) g5.disabled = gachaEmpty || artOpen || state.chicken < relicPullNeed(5);
   const gNote = document.getElementById('gachaRelicNote');
   if (gNote) gNote.textContent = relicPoolNoteLine();
 
@@ -953,7 +954,7 @@ function renderArtifactPanel() {
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
   const btn = document.getElementById('artifactPullBtn');
-  if (btn) btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
+  if (btn) btn.disabled = !!artifact.pending || state.chicken < cost;
 
   const lockBtn = document.getElementById('artifactPanelLockBtn');
   const lockState = document.getElementById('artifactPanelLockState');
@@ -1015,7 +1016,7 @@ function renderShopArtifactCard() {
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
   const btn = document.getElementById('shopArtifactPullBtn');
-  if (btn) btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
+  if (btn) btn.disabled = !!artifact.pending || state.chicken < cost;
 
   const lockBtn = document.getElementById('shopArtifactLockBtn');
   const lockState = document.getElementById('shopArtifactLockState');
@@ -1062,7 +1063,7 @@ function updateArtifactModalPullBtn() {
     const txt = '🍗 ' + fmtChicken(cost);
     if (costEl.textContent !== txt) costEl.textContent = txt;
   }
-  btn.disabled = !!(battle && battle.running) || !!artifact.pending || state.chicken < cost;
+  btn.disabled = !!artifact.pending || state.chicken < cost;
 }
 
 function toggleArtifactPanelHelp() {
@@ -1152,7 +1153,6 @@ function openArtifactDetail() {
 /* 뽑기 버튼 — 선택 대기 중이면 비교창을 다시 띄우고, 빈 슬롯에 바로 장착되지 않는 뽑기라면 비용 확인창을 먼저 띄운다 */
 function onArtifactPullClick() {
   if (!artifactUnlocked()) return;
-  if (battle && battle.running) { toast('전투 중에는 아티팩트를 뽑을 수 없어요'); return; }
   if (artifact.pending) {
     showArtifactChoiceModal();
     return;
@@ -1656,7 +1656,7 @@ function toggleRelicSortMenu() {
 }
 
 function openRelicModal() {
-  if (battle && battle.running) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
   relicSortOpen = false;
   renderRelicModal();
   openModal('relicModal');
@@ -2106,7 +2106,7 @@ function updatePrestigeUI() {
 }
 
 function openPrestigeModal() {
-  if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return; }
   pshopResetArmed = false;
   lastPrestige = null;
   prestigeTab = 'prestige';
@@ -2294,7 +2294,7 @@ function renderPrestigeModal() {
 
 function openPrestigeConfirmModal() {
   if (!prestigeUnlocked()) { toast('STAGE ' + prestigeUnlockStage() + ' 클리어 시 환생이 해금돼요'); return; }
-  if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return; }
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
   const cg = prestigeCoinNextGain();   /* 🏵️ '환생 코인 추가' 보너스 포함 미리보기 */
@@ -2313,10 +2313,13 @@ function openPrestigeConfirmModal() {
 /* 환생 실행 — 초기화 + 영구 배율 누적 */
 function executePrestige() {
   if (!prestigeUnlocked()) { toast('STAGE ' + prestigeUnlockStage() + ' 클리어 시 환생이 해금돼요'); return false; }
-  if (battle && battle.running) { toast('전투 중에는 환생할 수 없어요'); return false; }
+  if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return false; }
 
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
+
+  /* 진행 중인 전투·연속 도전·예약 타이머를 먼저 깔끔히 정리한다 (덱 초기화와 꼬이지 않게) */
+  if (typeof stopBattleAll === 'function') stopBattleAll();
 
   prestige.count = (prestige.count || 0) + 1;
   prestige.miningPct = Math.round(((prestige.miningPct || 0) + gain.mining) * 100) / 100;
@@ -2440,10 +2443,9 @@ function updateStatButtons() {
   const b1 = document.getElementById('statPull1Btn');
   const b5 = document.getElementById('statPull5Btn');
   const b10 = document.getElementById('statPull10Btn');
-  const running = !!(battle && battle.running);
-  if (b1) b1.disabled = isStatPulling || running || state.gems < statCost(1);
-  if (b5) b5.disabled = isStatPulling || running || state.gems < statCost(5);
-  if (b10) b10.disabled = isStatPulling || running || state.gems < statCost(10);
+  if (b1) b1.disabled = isStatPulling || state.gems < statCost(1);
+  if (b5) b5.disabled = isStatPulling || state.gems < statCost(5);
+  if (b10) b10.disabled = isStatPulling || state.gems < statCost(10);
 }
 
 /* ================= 🗺️ 파견 화면 ================= */
@@ -2609,7 +2611,6 @@ function tickDispatch() {
 }
 
 function openDspPicker(i) {
-  if (battle && battle.running) { toast('전투 중에는 파견을 바꿀 수 없어요'); return; }
   if (i < 0 || i >= dspUnlocked()) { toast('아직 열리지 않은 슬롯이에요'); return; }
   dspEditing = i;
   renderDspPicker();
@@ -3210,7 +3211,7 @@ function toggleColHelp() {
 function codexEquipRelic(id) {
   const def = RELIC_BY_ID[id];
   if (!def || relicLv(id) < 1) return;
-  if (battle && battle.running) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
   if (equippedRelic() === id) return;
   relicAction('equip', id);
 }
@@ -3638,11 +3639,18 @@ function renderBattle() {
   updateAutoBattleUI();
 }
 
+/* 전투 화면(전투 탭)을 보고 있을 때만 전투 연출을 그린다.
+   다른 탭을 보는 동안 백그라운드로 도는 전투는 상태·로그·보상만 처리하고 화면 연출은 건너뛴다 (20261224-2). */
+function battleFxVisible() {
+  return appTab === 'battle' && document.visibilityState !== 'hidden';
+}
+
 function fighterDom(f) {
   return document.getElementById(f.side + '-f' + f.idx);
 }
 
 function spawnFloat(f, text, cls) {
+  if (!battleFxVisible()) return;
   const el = fighterDom(f);
   if (!el) return;
   const div = document.createElement('div');
@@ -3658,6 +3666,7 @@ function spawnFloat(f, text, cls) {
 
 /* 카드가 피격될 때: 떨림 + 플래시 (치명타는 금빛으로 더 크게) + 아레나 반동 */
 function hitFx(f, crit) {
+  if (!battleFxVisible()) return;
   const el = fighterDom(f);
   if (!el) return;
   el.classList.remove('hit', 'hit-crit');
@@ -3673,6 +3682,7 @@ function hitFx(f, crit) {
 
 /* 유물이 특정 카드에 걸릴 때: 테두리가 금빛으로 한 번 빛난다 */
 function goldPulse(f) {
+  if (!battleFxVisible()) return;
   const el = fighterDom(f);
   if (!el) return;
   el.classList.remove('gold-glow');
@@ -3682,6 +3692,7 @@ function goldPulse(f) {
 }
 
 function arenaKick() {
+  if (!battleFxVisible()) return;
   const box = document.getElementById('arenaBox');
   if (!box) return;
   box.classList.remove('kick');
@@ -3692,6 +3703,7 @@ function arenaKick() {
 
 /* 아레나 상단 유물 발동 배지 */
 function relicPulse(rid, txt) {
+  if (!battleFxVisible()) return;
   const box = document.getElementById('relicPulse');
   if (!box) return;
   const def = RELIC_BY_ID[rid];
@@ -3705,6 +3717,7 @@ function relicPulse(rid, txt) {
 
 /* 체력바·수치·보호막만 다시 그림 */
 function syncFighterDom(f) {
+  if (!battleFxVisible()) return;   /* 숨은 전투 화면은 돌아올 때 renderArena 가 현재 상태로 다시 그린다 */
   const el = fighterDom(f);
   if (!el) return;
   const pctNow = Math.max(0, Math.min(100, Math.round((f.hp / f.maxHp) * 10000) / 100));
@@ -3875,9 +3888,41 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
   openModal('resultModal');
 }
 
+/* ============ 다른 탭을 보는 동안 끝난 전투 결과 (20261224-2) ============
+   전투 탭을 보고 있으면 바로 결과 창을 띄우고, 다른 탭이면 토스트로만 알린 뒤
+   전투 탭으로 돌아왔을 때 결과 창을 띄운다. */
+function presentBattleResult(win, reward, firstClear, stageNum, relicFill) {
+  if (battleFxVisible()) {
+    showResult(win, reward, firstClear, stageNum, relicFill);
+    return;
+  }
+  pendingBattleResult = {
+    win: !!win, reward: reward || 0, firstClear: !!firstClear,
+    stageNum: stageNum, unlockedFill: relicFill || []
+  };
+  if (win) {
+    toast('🏆 STAGE ' + stageNum + ' 클리어' +
+      (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') + ' · 전투 탭에서 결과 확인');
+  } else {
+    toast('💀 STAGE ' + stageNum + ' 패배 · 전투 탭에서 결과 확인');
+  }
+}
+
+function flushPendingBattleResult() {
+  const r = pendingBattleResult;
+  if (!r) return;
+  pendingBattleResult = null;
+  if (battle && battle.running) return;   /* 이미 다음 판이 진행 중이면 결과 창을 겹쳐 띄우지 않는다 */
+  showResult(r.win, r.reward, r.firstClear, r.stageNum, r.unlockedFill);
+}
+
+function clearPendingBattleResult() {
+  pendingBattleResult = null;
+}
+
 /* ============ 덱 편성 ============ */
 function openDeckPicker(slot) {
-  if (battle && battle.running) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
   editingSlot = slot;
   document.getElementById('deckPickerTitle').textContent = '슬롯 ' + (slot + 1) + ' 카드 선택';
 
@@ -3985,7 +4030,7 @@ let autoBuildCache = null;   /* 창을 연 뒤 계산해 둔 5가지 후보 */
 let autoBuildSel = null;     /* 창 안에서 지금 고른 구성 (적용 전 임시 선택) */
 
 function openAutoBuild() {
-  if (battle && battle.running) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
+  if (battleInProgress()) { toast('전투 중에는 덱을 바꿀 수 없어요'); return; }
   const plan = autoBuildPlan();
   /* 아직 장착할 유물이 없으면 예전처럼 카드 3장만 편성한다 */
   if (!plan) { autoDeck(false); return; }
@@ -4234,8 +4279,7 @@ function resetScrollToTop() {
 function switchTab(tab) {
   holdCancel('tab');   /* 탭을 옮기면 꾹 누르기 연속 실행은 즉시 끝낸다 */
   appTab = tab;
-  /* 다른 탭으로 나가면 연속 도전은 조용히 끝낸다 */
-  if (tab !== 'battle' && battleAuto) battleAutoOff('tab');
+  /* 다른 탭으로 옮겨도 전투·연속 도전은 백그라운드에서 계속 진행된다 (20261224-2) */
   document.querySelectorAll('.nav-btn').forEach(function (b) {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
@@ -4251,6 +4295,8 @@ function switchTab(tab) {
   if (tab === 'gacha') { renderGacha(); syncGachaSub(); }
   if (slotAuto) slotAutoSync();
   maybeShowTabTip(tab);
+  /* 다른 탭에 있는 동안 끝난 전투가 있으면 전투 탭으로 돌아온 순간 결과 창을 띄운다 */
+  if (tab === 'battle') flushPendingBattleResult();
   /* 렌더가 끝난 뒤 전환한 탭 화면을 즉시 맨 위에서 연다 */
   resetScrollToTop();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
@@ -4531,7 +4577,6 @@ function buildMachineTabs() {
     (function (key) {
       btn.addEventListener('click', function () {
         if (isPulling) return;
-        if (battle && battle.running) { toast('전투 중에는 뽑기를 바꿀 수 없어요'); return; }
         state.machine = key;
         saveAll();
         renderGacha();
@@ -5268,6 +5313,7 @@ function bindEvents() {
       if (!(battle && battle.running)) { checkOffline(); renderAll(); }
       slotOnResume();
       syncBgmPlayback();
+      if (appTab === 'battle') flushPendingBattleResult();
     }
   });
   window.addEventListener('pagehide', function () {
