@@ -4464,6 +4464,21 @@ main { min-width: 0; }
   gap: 5px;
 }
 .relic-stack .relic-slot { padding: 7px 9px; }
+/* 320px급 좁은 화면: 유물 요약(.relic-eff)을 어절 단위 최대 2줄로 줄바꿈해
+   문구를 줄여 뜻을 잃지 않게 한다. 슬롯 높이는 3칸 모두(잠금·빈 칸 포함) 61px 고정이라
+   유물 교체·해금 시에도 아래 버튼(스킵 등)의 y좌표가 0px 변한다. (2026-12-23) */
+@media (max-width: 360px) {
+  .relic-stack .relic-slot { height: 61px; }
+  .relic-slot .relic-eff {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
 /* 🏺 장착 슬롯 칩 — 한 줄에 칩 1개씩, 최대 3줄. 390px·320px 공통 1열 그리드.
    (2026-12-23 3열→2열을 거쳐 1열 3줄로 정리: 이름·이모지는 왼쪽, × 해제는 오른쪽 끝) */
 .relic-slot-summary {
