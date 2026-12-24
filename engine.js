@@ -3789,7 +3789,7 @@ function finishBattle(win, fast) {
       battleAutoRetries = 0;
       battleAutoStreak += 1;
       toast('🏆 STAGE ' + stageNum + ' 클리어' +
-        (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') + ' · 다음 스테이지');
+        (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') + ' · 다음 스테이지');
       /* 새 유물 칸은 토스트를 짧게 유지하려고 다음 전투가 시작될 때 따로 알린다 */
       battleAutoFillNote = unlockedFill.length
         ? '🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착'
@@ -3835,7 +3835,7 @@ function finishBattle(win, fast) {
   updateAutoBattleUI();
   if (fast && win) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
-      (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') +
+      (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') +
       (unlockedFill.length ? ' · 🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착' : ''));
     battleResultTimer = setTimeout(function () {
       battleResultTimer = null;

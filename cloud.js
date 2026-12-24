@@ -1145,7 +1145,7 @@
       var idleUp = await enqueueSave({ silent: true });
       if (idleUp.ok) {
         setMsg('cloudMsg', '☁️ 잠수 보상이 반영된 세이브를 클라우드에 자동 저장했어요.', 'ok');
-        toastSafe('☁️ 잠수 보상을 클라우드에 자동 저장했어요');
+        toastSafe('☁️ 잠수 보상을\n클라우드에 자동 저장했어요');
       } else {
         setMsg('cloudMsg', cloudErrorText(idleUp), 'err');
       }
@@ -1231,7 +1231,7 @@
         cloud.syncChecked = true;
         if (cloud.holdAutoSave) clearConflict();
         enqueueSave({ keepalive: false, silent: true }).then(function (up) {
-          if (up && up.ok) toastSafe('☁️ 잠수 보상을 클라우드에 자동 저장했어요');
+          if (up && up.ok) toastSafe('☁️ 잠수 보상을\n클라우드에 자동 저장했어요');
         });
         return;
       }

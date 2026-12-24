@@ -460,7 +460,10 @@ function flashScreen() {
 
 function toast(msg) {
   const el = document.getElementById('toast');
-  el.textContent = msg;
+  /* 🍗 는 앞뒤 숫자와 떨어져 줄바꿈되지 않도록 줄바꿈 없는 공백(NBSP)으로 붙인다 */
+  el.textContent = String(msg)
+    .replace(/🍗 ?(?=\d)/g, '🍗\u00A0')
+    .replace(/(\d) 🍗/g, '$1\u00A0🍗');
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2000);
@@ -4098,9 +4101,9 @@ function presentBattleResult(win, reward, firstClear, stageNum, relicFill) {
   };
   if (win) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
-      (reward > 0 ? ' · +' + fmtChicken(reward) + ' 🍗' : '') + ' · 전투 탭에서 결과 확인');
+      (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') + '\n전투 탭에서 결과 확인');
   } else {
-    toast('💀 STAGE ' + stageNum + ' 패배 · 전투 탭에서 결과 확인');
+    toast('💀 STAGE ' + stageNum + ' 패배\n전투 탭에서 결과 확인');
   }
 }
 
