@@ -239,17 +239,19 @@ function prestigePctText(v) {
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
 let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1, disabled: [false, false] };
 
-/* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다 */
+/* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다.
+   2026-12-25 고정 정수표 개편: id·tier 는 그대로 두고 val 만 그 효과·등급의 새 고정값으로 자동 정렬한다.
+   (pulls·bestTier·slot2Unlocked·locked·disabled·pulledAt 등 다른 값은 건드리지 않는다.) */
 function parseArtifactEntry(cur) {
   if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return null;
   if (!ARTIFACT_BY_ID[cur.id]) return null;
   const t = Math.floor(Number(cur.tier));
-  const v = Number(cur.val);
-  if (!(isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX && isFinite(v) && v >= 0)) return null;
+  if (!(isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX)) return null;
+  const tier = Math.min(ARTIFACT_TIER_MAX, t);
   return {
     id: cur.id,
-    tier: Math.min(ARTIFACT_TIER_MAX, t),
-    val: v,
+    tier: tier,
+    val: artifactFixedValue(cur.id, tier),
     pulledAt: Number(cur.pulledAt) || 0
   };
 }
@@ -261,9 +263,17 @@ function parseArtifactEntry(cur) {
     if (raw) parsed = JSON.parse(raw);
   } catch (e) { parsed = null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-  artifact.current = parseArtifactEntry(parsed.current);
+  let migrated = false;   /* 구 소수점·구 범위 값이 새 고정 정수표로 바뀌었는지 */
+  const cur = parseArtifactEntry(parsed.current);
+  const pend = parseArtifactEntry(parsed.pending);
+  const eq2 = parseArtifactEntry(parsed.equipped2);
+  const oldVal = function (c) { return (c && typeof c === 'object') ? Number(c.val) : NaN; };
+  if (cur && oldVal(parsed.current) !== cur.val) migrated = true;
+  if (pend && oldVal(parsed.pending) !== pend.val) migrated = true;
+  if (eq2 && oldVal(parsed.equipped2) !== eq2.val) migrated = true;
+  artifact.current = cur;
   /* pending = 다시 뽑아서 나온 새 결과(아직 선택 전). 예전 저장값에는 없으므로 없으면 null */
-  artifact.pending = parseArtifactEntry(parsed.pending);
+  artifact.pending = pend;
   artifact.locked = !!parsed.locked;
   const lp = Math.floor(Number(parsed.lockPulls));
   artifact.lockPulls = (isFinite(lp) && lp > 0) ? lp : 0;
@@ -273,7 +283,6 @@ function parseArtifactEntry(cur) {
   artifact.bestTier = (isFinite(bt) && bt >= 0) ? Math.min(ARTIFACT_TIER_MAX, bt) : 0;
   artifact.seenUnlock = !!parsed.seenUnlock;
   /* 🔓 2번째 슬롯(2026-12-22 추가) — 예전 저장값에는 없으므로 없으면 잠김 · 2번 슬롯 비어 있음 */
-  const eq2 = parseArtifactEntry(parsed.equipped2);
   artifact.equipped2 = eq2;
   artifact.slot2Unlocked = !!parsed.slot2Unlocked || !!eq2;
   artifact.lockSlot = parsed.lockSlot === 2 ? 2 : 1;
@@ -282,8 +291,10 @@ function parseArtifactEntry(cur) {
   const dis = Array.isArray(parsed.disabled) ? parsed.disabled : [];
   artifact.disabled = [!!dis[0], !!dis[1]];
   /* 같은 효과가 두 슬롯에 동시에 장착된 손상된 저장값은 중복 효과 불가 원칙에 따라 2번 슬롯만 비운다 */
-  if (artifact.equipped2 && artifact.current && artifact.equipped2.id === artifact.current.id) artifact.equipped2 = null;
+  if (artifact.equipped2 && artifact.current && artifact.equipped2.id === artifact.current.id) { artifact.equipped2 = null; migrated = true; }
   if (!artifact.locked) artifact.lockPulls = 0;   /* 고정 OFF면 배수는 항상 초기화 */
+  /* 값이 바뀐 경우에만 새 고정값을 저장해 둔다 (다른 필드는 그대로) */
+  if (migrated) saveArtifact();
 })();
 
 function saveArtifact() {
@@ -366,13 +377,19 @@ function fmtCoin(v) {
   return parts.join('.');
 }
 
+/* 마지막 syncPShopCoins 지급 내역 — 환생 토스트가 추가 보너스를 안내하는 데 쓴다 */
+let lastPShopGrant = { add: 0, bonus: 0 };
+
 /* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다)
-   🏵️ 아티팩트 '환생 코인 추가'가 장착되어 있으면 새 환생 1회분마다 기본 1코인 + 소수점 보너스(+X%)를 즉시 지급한다. */
+   🏵️ 아티팩트 '환생 코인 추가'가 장착되어 있으면 새로 환생한 회차마다 각각 그 확률(pct%)로 💫 +1을 더 받는다.
+   · 기본 코인 +1도, 추가 보너스 +1도 정수 — 기존 세이브의 소수점 잔량(예: 3.4)은 그대로 두고 그 위에 더한다. */
 function syncPShopCoins() {
   const cnt = Math.max(0, Math.floor(prestige.count || 0));
   if (cnt > pshop.syncedCount) {
     const add = cnt - pshop.syncedCount;
-    pshop.coins = pshopRoundCoins((pshop.coins || 0) + add + artifactPrestigeCoinBonus(add));
+    const bonus = artifactPrestigeCoinBonus(add);
+    lastPShopGrant = { add: add, bonus: bonus };
+    pshop.coins = pshopRoundCoins((pshop.coins || 0) + add + bonus);
     pshop.syncedCount = cnt;
   }
   return pshopRoundCoins(pshop.coins || 0);
@@ -1095,7 +1112,7 @@ function relicAction(act, id) {
 
 /* ================= 🏵️ 아티팩트 (유물 30종 전설 Lv.10 달성 후 해금) =================
    · 뽑기는 🎰 뽑기 탭에서만. 기본 비용 100,000🍗 · 빈 슬롯이 있으면 뽑는 즉시 그 슬롯에 자동 장착.
-   · 5단계 등급 확률 30/30/25/11/4% · 각 등급 구간 안에서 효과 범위의 일부가 무작위로 정해진다.
+   · 5단계 등급 확률 32/26/20/14/8%(합 100) · 등급이 정해지면 효과 수치는 등급별 고정 정수표에서 바로 정해진다(2026-12-25).
    · 🔒 종류 고정 ON: 고른 슬롯의 효과 종류만 다시 뽑고 비용 ×2 → ×3 → ×4 … (뽑을 때마다 ×1 증가, 해제 시 초기화).
    · 🔓 2번째 슬롯(2026-12-22): 🍗1,000,000으로 영구 해금 · 환생해도 유지 · 같은 효과는 두 슬롯에 중복 장착 불가. */
 
@@ -1210,12 +1227,12 @@ function artifactEffectText(id, val) {
   const eff = ARTIFACT_BY_ID[id];
   const v = Number(val) || 0;
   if (!eff) return '';
-  if (id === 'prestige_coin') return '환생할 때 💫 코인 +' + artifactPctText(v) + '% 추가 지급 (소수점 누적)';
+  if (id === 'prestige_coin') return '환생할 때 ' + artifactPctText(v) + '% 확률로 💫 코인 +1 추가 획득';
   if (id === 'pity_cut') return '카드 뽑기 천장 -' + Math.round(v) + '회 (최소 ' + ARTIFACT_PITY_MIN + '회)에 적용';
   if (id === 'dup_star') return '중복 카드가 나올 때 ' + artifactPctText(v) + '% 확률로 ★2배';
   if (id === 'dsp_double') return '파견 수령 시 ' + artifactPctText(v) + '% 확률로 치킨 2배';
   if (id === 'stat_disc') return '스탯 강화 비용 -' + artifactPctText(v) + '% 할인';
-  if (id === 'slot_free') return '슬롯 정산 시 ' + artifactPctText(v) + '% 확률로 배팅금 100% 환급';
+  if (id === 'slot_free') return '슬롯 정산 시 ' + artifactPctText(v) + '% 확률로 배팅금 100% 환급 (연속 발동 불가)';
   return eff.name;
 }
 
@@ -1263,7 +1280,7 @@ function toggleArtifactLock() {
   return artifact.locked;
 }
 
-/* 5단계 등급 추첨 (30 / 30 / 25 / 11 / 4 %) */
+/* 5단계 등급 추첨 (32 / 26 / 20 / 14 / 8 % · 합 100) */
 function rollArtifactTier() {
   let total = 0;
   for (const t of ARTIFACT_TIERS) total += t.rate;
@@ -1275,15 +1292,12 @@ function rollArtifactTier() {
   return ARTIFACT_TIERS[ARTIFACT_TIERS.length - 1];
 }
 
-/* 등급 구간 [tMin, tMax] 안의 랜덤 위치 → 효과 [min, max] 사이 값
-   (퍼센트는 소수 1자리, 천장 단축은 Math.round 정수) */
+/* 등급이 정해지면 효과 수치는 등급별 고정 정수표에서 바로 나온다 (2026-12-25 · 랜덤 구간 롤 폐지)
+   예: prestige_coin 3등급 → 30 · pity_cut 5등급 → 10 · slot_free 2등급 → 8 */
 function rollArtifactValue(effect, tierDef) {
-  const frac = tierDef.min + Math.random() * (tierDef.max - tierDef.min);
-  const raw = effect.min + (effect.max - effect.min) * frac;
-  if (effect.kind === 'int') {
-    return Math.max(effect.min, Math.min(effect.max, Math.round(raw)));
-  }
-  return Math.round(Math.max(effect.min, Math.min(effect.max, raw)) * 10) / 10;
+  if (!effect) return 0;
+  const tier = (tierDef && tierDef.tier) ? tierDef.tier : 1;
+  return artifactFixedValue(effect.id, tier);
 }
 
 /* 이번 뽑기가 확인창(경고)을 거쳐야 하는지 — 빈 슬롯에 자동 장착되는 경우에만 확인 없이 바로 뽑는다.
@@ -1435,21 +1449,40 @@ function artifactSlotFreeChance() {
   return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
 
-/* 🏵️ '환생 코인 추가' — 새 환생 1회분마다 소수점 보너스(+X%)를 그대로 반환한다.
-   예: +34.5% → 0.345 코인 추가 지급 (기본 1코인 + 0.345 = 1.345 코인). */
+/* 💫 환생 코인 추가 확률 (0~1) — 장착·활성일 때만 */
+function artifactPrestigeCoinChance() {
+  const eq = artifactActiveSlotOf('prestige_coin');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
+}
+
+/* 🏵️ '환생 코인 추가' — 새로 환생한 회차마다 각각 그 확률(pct%)로 💫 1개를 추가로 받는다.
+   2026-12-25 확률 지급: +30% → 환생할 때마다 30% 확률로 +1 (기본 1 + 당첨 1 = 총 2).
+   · 회차가 여럿이면(add > 1) 각 회차를 독립적으로 추첨해 당첨 횟수를 정수로 돌려준다. */
 function artifactPrestigeCoinBonus(n) {
   const cnt = Math.max(0, Math.floor(Number(n) || 0));
   if (cnt <= 0) return 0;
-  const eq = artifactActiveSlotOf('prestige_coin');
-  if (!eq) return 0;
-  const pct = Math.max(0, Math.min(100, Number(eq.entry.val) || 0));
-  return pshopRoundCoins(cnt * (pct / 100));
+  const chance = artifactPrestigeCoinChance();
+  if (chance <= 0) return 0;
+  let won = 0;
+  for (let i = 0; i < cnt; i++) {
+    if (Math.random() < chance) won += 1;
+  }
+  return won;
 }
 
-/* 다음 환생 1회에서 받을 코인 미리보기 (확인창 표시용 · 상태를 바꾸지 않는다) */
+/* 다음 환생 1회에서 받을 코인 미리보기 (확인창 표시용 · 상태를 바꾸지 않는다 · 추첨하지 않는다)
+   · chance 0이면 확정 +1, 0보다 크면 기본 1 + 그 확률로 +1(최대 2) */
 function prestigeCoinNextGain() {
-  const bonus = artifactPrestigeCoinBonus(1);
-  return { base: 1, bonus: bonus, total: pshopRoundCoins(1 + bonus) };
+  const chance = artifactPrestigeCoinChance();
+  return {
+    base: 1,
+    chance: chance,
+    pct: Math.round(chance * 1000) / 10,
+    bonus: chance > 0 ? 1 : 0,
+    min: 1,
+    max: chance > 0 ? 2 : 1
+  };
 }
 
 /* ================= 🗺️ 파견 — 주기 · 보상 · 배치 ================= */
@@ -2272,7 +2305,7 @@ function buyPerm() {
    첫 스핀 전에는 키를 만들지 않는다. */
 const SLOT_KEY = 'ng_slot_v5';
 
-let slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 };
+let slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0, lastSpinFree: false };   /* lastSpinFree: 직전 스핀이 🆓 무료 스핀이었는지 (연속 발동 불가 플래그) */
 let slotBetTier = 'basic';
 let slotSpinning = false;
 let slotPending = null;
@@ -2295,7 +2328,8 @@ let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만
     slotGame.spins = Math.max(0, slotGame.spins);
     slotGame.wins = Math.max(0, slotGame.wins);
     slotGame.jackpots = Math.max(0, slotGame.jackpots);
-  } catch (e) { slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 }; }
+    slotGame.lastSpinFree = !!p.lastSpinFree;   /* 🆓 무료 스핀 바로 다음 1회는 무료 스핀 판정을 건너뛴다 */
+  } catch (e) { slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0, lastSpinFree: false }; }
 })();
 
 function saveSlot() {
@@ -2304,7 +2338,8 @@ function saveSlot() {
       spins: slotGame.spins,
       wins: slotGame.wins,
       jackpots: slotGame.jackpots,
-      netGems: slotGame.netGems
+      netGems: slotGame.netGems,
+      lastSpinFree: !!slotGame.lastSpinFree
     }));
   } catch (e) {}
 }
@@ -2404,13 +2439,17 @@ function slotWinFlags(reels) {
 }
 
 /* 정산: 배당금·치킨 지급 + 누적 통계 저장
-   🏵️ '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다. */
+   🏵️ '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다.
+   · 2026-12-25 연속 발동 불가: 무료 스핀이 터진 바로 다음 1회 스핀은 무료 스핀 판정을 건너뛴다.
+     수동·자동·⚡ 즉시 스핀 모두 이 정산 한 곳을 지나므로 똑같이 적용되고, ng_slot_v5.lastSpinFree 로 저장된다. */
 function slotSettle(reels, bet) {
   const r = slotOutcome(reels, bet);
   state.gems += r.win;
   if (r.chicken > 0) state.chicken += r.chicken;
   const freeChance = artifactSlotFreeChance();
-  const free = freeChance > 0 && Math.random() < freeChance;
+  const skipFree = !!slotGame.lastSpinFree;   /* 직전 스핀이 무료였으면 이번 1회는 판정 자체를 건너뛴다 */
+  const free = !skipFree && freeChance > 0 && Math.random() < freeChance;
+  slotGame.lastSpinFree = free;
   const refund = free ? r.bet : 0;
   if (refund > 0) state.gems += refund;
   r.free = free;

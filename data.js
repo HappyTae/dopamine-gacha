@@ -841,31 +841,42 @@ const STAT_GRADES = [
    해금 전에는 화면 어디에도 존재를 드러내지 않는다.
    · 기본 비용 100,000🍗 · 빈 슬롯에 뽑는 즉시 자동 장착 (기본 1슬롯)
    · 🔓 2번째 슬롯: 🍗1,000,000 으로 영구 해금 (환생해도 유지) · 같은 효과는 두 슬롯에 중복 장착 불가
-   · 5단계 등급 확률 30 / 30 / 25 / 11 / 4% — 각 등급 구간 [min, max] 안에서 효과 범위 [min, max] 의 일부가 정해진다 */
+   · 5단계 등급 확률 32 / 26 / 20 / 14 / 8% (합 100) — 2026-12-25 개편
+   · 효과 수치는 등급별 고정 정수표(values[등급-1]) — 무작위 구간 롤 없음 · 소수점 없음 */
 const ARTIFACT_KEY = 'ng_artifact_v1';
 const ARTIFACT_BASE_COST = 100000;
 const ARTIFACT_SLOT2_COST = 1000000;   /* 2번째 슬롯 영구 해금 비용 */
 const ARTIFACT_PITY_MIN = 10;          /* 천장 단축 하한 — 천장은 아무리 줄어도 10회 밑으로 내려가지 않는다 */
 const ARTIFACT_TIERS = [
-  { tier: 1, name: '최하급', rate: 30, min: 0.00, max: 0.20 },
-  { tier: 2, name: '하급',   rate: 30, min: 0.20, max: 0.40 },
-  { tier: 3, name: '중급',   rate: 25, min: 0.40, max: 0.60 },
-  { tier: 4, name: '상급',   rate: 11, min: 0.60, max: 0.80 },
-  { tier: 5, name: '최상급', rate: 4,  min: 0.80, max: 1.00 }
+  { tier: 1, name: '최하급', rate: 32 },
+  { tier: 2, name: '하급',   rate: 26 },
+  { tier: 3, name: '중급',   rate: 20 },
+  { tier: 4, name: '상급',   rate: 14 },
+  { tier: 5, name: '최상급', rate: 8 }
 ];
 const ARTIFACT_TIER_MAX = ARTIFACT_TIERS.length;
 
-/* 유일 효과 6종 — 기존 유물·환생 상점·강화·업적과 겹치지 않는 효과만 */
+/* 유일 효과 6종 — 기존 유물·환생 상점·강화·업적과 겹치지 않는 효과만
+   values = [최하급, 하급, 중급, 상급, 최상급] 고정 효과 수치 (2026-12-25) */
 const ARTIFACT_EFFECTS = [
-  { id: 'prestige_coin', icon: '💫', name: '환생 코인 추가',       min: 10, max: 100, kind: 'pct' },
-  { id: 'pity_cut',      icon: '🎯', name: '뽑기 천장 단축',       min: 2,  max: 20,  kind: 'int' },
-  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  min: 5,  max: 35,  kind: 'pct' },
-  { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   min: 5,  max: 50,  kind: 'pct' },
-  { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  min: 5,  max: 35,  kind: 'pct' },
-  { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   min: 5,  max: 35,  kind: 'pct' }
+  { id: 'prestige_coin', icon: '💫', name: '환생 코인 추가',       kind: 'pct', values: [10, 20, 30, 40, 50] },
+  { id: 'pity_cut',      icon: '🎯', name: '뽑기 천장 단축',       kind: 'int', values: [2, 4, 6, 8, 10] },
+  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  kind: 'pct', values: [4, 8, 12, 16, 20] },
+  { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   kind: 'pct', values: [4, 8, 12, 16, 20] },
+  { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  kind: 'pct', values: [4, 8, 12, 16, 20] },
+  { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   kind: 'pct', values: [4, 8, 12, 16, 20] }
 ];
 const ARTIFACT_BY_ID = {};
 for (const e of ARTIFACT_EFFECTS) ARTIFACT_BY_ID[e.id] = e;
+
+/* 효과 id + 등급(1~5) → 그 등급의 고정 효과 수치 (범위 밖 등급은 1·5등급으로 맞춤) */
+function artifactFixedValue(id, tier) {
+  const e = ARTIFACT_BY_ID[id];
+  if (!e || !e.values || !e.values.length) return 0;
+  const n = Math.floor(Number(tier));
+  const t = (isFinite(n) && n >= 1) ? Math.min(ARTIFACT_TIER_MAX, n) : 1;
+  return e.values[t - 1];
+}
 
 /* ================= 강화 비용 · 각성 · 도감 상수 ================= */
 

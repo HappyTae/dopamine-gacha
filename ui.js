@@ -905,22 +905,23 @@ function artifactUnlock2BtnHtml(prefix) {
 /* 도움말 본문 — 상세 모달의 ? 와 뽑기 패널의 ? 가 같은 내용을 공유한다 */
 function artifactHelpHtml() {
   const tiers = ARTIFACT_TIERS.map(function (t) {
-    return '<span class="ah-tier">' + artifactTierBadge(t.tier) + ' ' + t.rate + '%</span>' +
-      '<span class="ah-band">' + Math.round(t.min * 100) + '% ~ ' + Math.round(t.max * 100) + '%</span>';
+    return '<span class="ah-tier">' + artifactTierBadge(t.tier) + ' ' + t.rate + '%</span>';
   }).join('');
   const lines = {
-    prestige_coin: '환생 1회마다 기본 💫1 + 소수점 보너스를 바로 지급해요 (예: +34.5% → +1.345)',
+    prestige_coin: '환생 1회마다 그 확률로 💫 코인 +1을 더 받아요 (기본 1 + 당첨 1 = 최대 2)',
     pity_cut: '카드 뽑기 천장이 그만큼 줄어요 (하한 10회)',
-    dup_star: '이미 보유한 중복 카드가 나올 때 ★+2',
+    dup_star: '중복 카드가 나올 때 그 확률로 ★2배',
     dsp_double: '파견 수령 시 그 확률로 치킨 2배',
-    stat_disc: '스탯 강화 비용이 그만큼 싸져요 (표시·차감 동일)',
-    slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급'
+    stat_disc: '스탯 강화 비용이 그만큼 할인돼요 (표시·차감 동일)',
+    slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급 · 연속 발동 불가 (무료 스핀 바로 다음 1회는 건너뜀)'
   };
   const effs = ARTIFACT_EFFECTS.map(function (e) {
-    const range = (e.kind === 'int')
-      ? ('-' + e.min + ' ~ -' + e.max + '회')
-      : ('+' + artifactPctText(e.min) + '% ~ +' + artifactPctText(e.max) + '%');
-    return '<div class="ah-eff"><b>' + e.icon + ' ' + e.name + '</b> <span>' + range + '</span>' +
+    const cells = (e.values || []).map(function (v, i) {
+      const t = ARTIFACT_TIERS[i];
+      return '<span><em>' + (t ? t.name : '') + '</em><b>' + artifactValText(e.id, v) + '</b></span>';
+    }).join('');
+    return '<div class="ah-eff"><b>' + e.icon + ' ' + e.name + '</b>' +
+      '<div class="ah-vals">' + cells + '</div>' +
       '<div class="ah-eff-d">' + (lines[e.id] || '') + '</div></div>';
   }).join('');
   return '<div class="ah-sec"><b>🏵️ 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 기본 1슬롯으로 시작하고 환생해도 유지돼요.</div>' +
@@ -928,8 +929,8 @@ function artifactHelpHtml() {
     '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 처음 뽑으면 빈 슬롯에 바로 장착돼요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기). 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 그 슬롯을 바로 다시 뽑아요. 두 슬롯이 모두 차 있을 때 다시 뽑으면 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지(취소)</b> 중 하나를 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</div>' +
     '<div class="ah-sec"><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b><br>한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
     '<div class="ah-sec"><b>활성 · 비활성</b><br>각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</div>' +
-    '<div class="ah-sec"><b>5단계 등급 (확률 · 구간)</b><div class="ah-tiers">' + tiers + '</div>등급 구간 안에서 효과 범위의 일부가 무작위로 정해져요 (퍼센트 소수 1자리 · 천장 단축 정수).</div>' +
-    '<div class="ah-sec"><b>유일 효과 6종 (전체 범위)</b>' + effs + '</div>';
+    '<div class="ah-sec"><b>5단계 등급 (확률 합 100%)</b><div class="ah-tiers">' + tiers + '</div></div>' +
+    '<div class="ah-sec"><b>등급별 고정 효과 6종</b><br>등급이 정해지면 그 등급의 고정값이 그대로 적용돼요 (무작위 구간·소수점 없음).' + effs + '</div>';
 }
 
 /* 뽑기 패널·치킨 상점 카드 공용 안내 문구 */
@@ -2440,10 +2441,10 @@ function openPrestigeConfirmModal() {
   if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return; }
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
-  const cg = prestigeCoinNextGain();   /* 🏵️ '환생 코인 추가' 보너스 포함 미리보기 */
-  const pcEff = artifactActiveEffect('prestige_coin');
-  const coinTxt = '💫 코인 +' + fmtCoin(cg.total) +
-    (pcEff && cg.bonus > 0 ? ' <span style="opacity:.8;font-weight:600;">(기본 1 + 🏵️ 보너스 ' + fmtCoin(cg.bonus) + ')</span>' : '');
+  const cg = prestigeCoinNextGain();   /* 🏵️ '환생 코인 추가' — 확률 지급 미리보기 */
+  const coinTxt = cg.chance > 0
+    ? '💫 코인 +1~2 <span style="opacity:.8;font-weight:600;">(🏵️ ' + artifactPctText(cg.pct) + '% 확률로 +1 더)</span>'
+    : '💫 코인 +1';
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     body.innerHTML =
@@ -2496,7 +2497,9 @@ function executePrestige() {
   /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 · 🏵️ 아티팩트(ng_artifact_v1 은 건드리지 않는다) */
   savePrestige();
   const coinsBefore = pshop.coins;
-  syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🏵️ 아티팩트 '환생 코인 추가' 보너스 적립) — 환생 횟수와 코인을 맞춘다 */
+  lastPShopGrant = { add: 0, bonus: 0 };
+  syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🏵️ 아티팩트 '환생 코인 추가'는 확률로 +1) — 환생 횟수와 코인을 맞춘다 */
+  const grantBonus = lastPShopGrant.bonus || 0;
   savePShop();
   const coinsGained = pshopRoundCoins(pshop.coins - coinsBefore);
   saveDispatch();
@@ -2513,7 +2516,8 @@ function executePrestige() {
   spawnParticles(['#c98a5a', '#d8b06a', '#cbb6d4', '#e4e4e7', '#ffffff'], 150);
   playTone(1046, 0.34, 'sine', 0.14);
   toast('💫 환생 ' + prestige.count + '회 · 채굴 +' + prestigePctText(prestige.miningPct) +
-    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + fmtCoin(coinsGained) + ' (' + fmtCoin(pshop.coins) + ')');
+    '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + fmtCoin(coinsGained) +
+    (grantBonus > 0 ? ' (🏵️ +' + grantBonus + ' 추가)' : '') + ' (' + fmtCoin(pshop.coins) + ')');
 
   renderAll();
   renderPrestigeModal();
@@ -4618,7 +4622,9 @@ function guideGlossary() {
     { ico: '🏆', term: '업적', text: '조건을 채우면 영구 배율 보상을 받아요.' }
   ];
   if (artifactUnlocked()) {
-    list.push({ ico: '🏵️', term: '아티팩트', text: '유물 30종을 모두 전설 Lv.10까지 모으면 열리는 아주 특별한 영구 효과예요. 기본 1칸이고, 🍗1,000,000으로 2번째 칸을 열면 2개까지 장착돼요. 같은 효과는 두 칸에 함께 넣을 수 없어요.' });
+    const coinTerm = list.find(function (x) { return x.term === '환생 코인 · 상점'; });
+    if (coinTerm) coinTerm.text += ' 🏵️ 환생 코인 추가 아티팩트가 있으면 환생할 때마다 그 확률로 💫 코인 +1을 더 받아요.';
+    list.push({ ico: '🏵️', term: '아티팩트', text: '유물 30종을 모두 전설 Lv.10까지 모으면 열리는 아주 특별한 영구 효과예요. 기본 1칸이고, 🍗1,000,000으로 2번째 칸을 열면 2개까지 장착돼요. 같은 효과는 두 칸에 함께 넣을 수 없어요. 등급이 정해지면 효과 수치는 등급별 고정값으로 정해져요.' });
   }
   return list;
 }
