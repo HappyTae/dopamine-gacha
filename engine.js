@@ -2241,9 +2241,12 @@ function deckPower() {
 function stageFirstReward(n) {
   n = Math.max(1, Math.floor(n || 1));
   if (n <= CHICKEN_FIRST.length) return CHICKEN_FIRST[n - 1];
-  /* 16스테이지부터: 15스테이지 보상에서 시작해 층마다 ×1.12 씩 불어난다 */
+  /* 16~50스테이지: 15스테이지 보상에서 시작해 층마다 ×1.12 씩 불어난다 */
   const last = CHICKEN_FIRST[CHICKEN_FIRST.length - 1];
-  return Math.round(last * Math.pow(1.12, n - CHICKEN_FIRST.length));
+  if (n <= CHICKEN_REWARD_EARLY_MAX) return Math.round(last * Math.pow(CHICKEN_REWARD_EARLY_RATE, n - CHICKEN_FIRST.length));
+  /* 51스테이지부터: 50스테이지 보상(7,920)을 기준으로 층마다 ×1.05 (2026-12-24 조정) */
+  const r50 = Math.round(last * Math.pow(CHICKEN_REWARD_EARLY_RATE, CHICKEN_REWARD_EARLY_MAX - CHICKEN_FIRST.length));
+  return Math.round(r50 * Math.pow(CHICKEN_REWARD_LATE_RATE, n - CHICKEN_REWARD_EARLY_MAX));
 }
 
 /* ================= 🍗 치킨 상점 ================= */

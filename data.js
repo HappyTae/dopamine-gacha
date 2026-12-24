@@ -281,6 +281,11 @@ const STAGE_MINE_STEP = 0.03;
    13~15 는 중반 구간에 걸린 만큼 한 번의 클리어가 다음 강화로 이어지도록 조금 더 두툼하게 준다 */
 const BOOST_PERM_STEP = 0.10;
 const CHICKEN_FIRST = [2, 4, 6, 9, 12, 16, 22, 28, 36, 45, 55, 68, 92, 118, 150];
+/* 첫 클리어 보상 증가율 (2026-12-24 후반 조정): ST 50까지 ×1.12 · ST 51부터 ×1.05
+   ST 50 보상(7,920)에서 한 번 끊고, 그 값에 ×1.05를 곱해 나간다 */
+const CHICKEN_REWARD_EARLY_MAX = 50;
+const CHICKEN_REWARD_EARLY_RATE = 1.12;
+const CHICKEN_REWARD_LATE_RATE = 1.05;
 
 /* ============ 🛒 환생 상점 (영구 특성) — 2026-12-16 신설 ============
    💫 환생 코인으로 사는 영구 특성 3종. 기존 15개 저장 키는 그대로 두고
