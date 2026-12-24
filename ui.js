@@ -4656,7 +4656,7 @@ function renderTutorialGuide(mode) {
   const title = document.getElementById('tutModalTitle');
   const sub = document.getElementById('tutModalSub');
   if (title) title.textContent = isGuide ? '📖 쉬운 용어 · 탭 안내' : '🍔 도파민 가챠 한눈에 보기';
-  if (sub) sub.textContent = isGuide ? '어려운 말 없이 탭과 용어를 풀어 놨어요.' : '처음 시작하셨군요! 핵심 흐름만 10초로 정리했어요.';
+  if (sub) sub.textContent = isGuide ? '어려운 말 없이 탭과 용어를 풀어 놨어요.' : '처음 시작하셨군요! 탭과 용어를 한눈에 정리했어요.';
   const tabs = guideTabList();
   const gloss = guideGlossary();
   let html = '<div class="tut-sec-title">🗂️ 탭 한눈에 보기</div>';

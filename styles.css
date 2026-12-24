@@ -2145,7 +2145,7 @@ main { min-width: 0; }
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 12px 0 14px;
+  margin: 2px 0 0;
 }
 .tut-step {
   display: flex;
@@ -2177,9 +2177,17 @@ main { min-width: 0; }
   line-height: 1.45;
   color: var(--text-sub);
 }
+/* 시작하기 · 팁 모두 끄기(· 닫기)는 부제 바로 아래에 두고, 내용을 스크롤해도 위에 붙어 있게 한다 */
 .tut-actions {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   gap: 8px;
+  background: var(--bg-panel);
+  padding: 8px 0 10px;
+  margin: -8px 0 0;
+  border-bottom: 1px solid var(--border);
 }
 .tut-actions .btn {
   flex: 1;
@@ -6808,7 +6816,10 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .tut-step.guide-target { border-color: rgba(251, 191, 36, 0.65); background: rgba(251, 191, 36, 0.08); }
 .as-label-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* 튜토리얼/가이드 본문은 읽기 쉽게 왼쪽 정렬 (제목·부제만 가운데) */
-.modal-box.tut-modal { text-align: left; }
+/* 20261224-14: 버튼(.tut-actions)이 스크롤 시 모달 맨 위에 붙을 수 있도록
+   바깥 위쪽 여백은 .modal-box 대신 제목이 가진다 (sticky 는 내용 상자 위로 못 올라감). */
+.modal-box.tut-modal { text-align: left; padding-top: 0; }
+.modal-box.tut-modal > .modal-title { padding-top: 18px; }
 
 /* ================= ⏭️ 전투 스킵 (2026-12-22) ================= */
 .skip-row { display: flex; margin-top: 8px; }
