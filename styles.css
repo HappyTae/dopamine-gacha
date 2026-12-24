@@ -6857,3 +6857,110 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 }
 /* 쓰러질 때 연출을 조금 더 부드럽게 */
 .fighter.dead { transition: opacity 0.22s ease, filter 0.22s ease; }
+
+/* ================= 📖 도움말 가독성 공용 컴포넌트 (20261225-3) =================
+   두괄식 한 줄 요약(.h-lead) · • 불릿(.h-list) · 얇은 구분선(.h-sep) · 접이식 토글(.h-tog).
+   모든 도움말 박스(.inline-help · .artifact-help · .sound-help-box · .cloud-help-box ·
+   .rlm-hint · .col-hint · .rcx-hint · .dsp-note · 튜토리얼 모달)가 함께 쓴다. */
+.h-lead {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  color: var(--text);
+  word-break: keep-all;
+}
+.h-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.h-list > li {
+  position: relative;
+  padding-left: 11px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-sub);
+  word-break: keep-all;
+}
+.h-list > li::before {
+  content: "•";
+  position: absolute;
+  left: 1px;
+  top: 0;
+  color: #fbbf24;
+  font-weight: 900;
+  line-height: 1.5;
+}
+.h-list > li b { color: var(--text); font-weight: 800; }
+.h-sep {
+  height: 0;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 0;
+}
+.h-tog {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.h-tog > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #fcd34d;
+  cursor: pointer;
+  word-break: keep-all;
+}
+.h-tog > summary::-webkit-details-marker { display: none; }
+.h-tog > summary::after {
+  content: "▸";
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.h-tog[open] > summary::after { content: "▾"; }
+.h-tog[open] > summary { border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.h-tog > summary:active { background: rgba(255, 255, 255, 0.05); }
+.h-tog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px 8px;
+}
+/* 도움말 박스 안의 구분선 바로 뒤 기계 정보 줄은 자체 테두리 대신 구분선 하나만 남긴다 */
+.inline-help .h-sep + .ih-machine { border-top: 0; padding-top: 0; }
+/* 같은 ? 로 열리는 카드 도감 · 유물 도감 도움말도 다른 박스와 같은 패널 모양으로 */
+#viewCollection.help-open .col-hint,
+#viewCollection.help-open .rcx-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-bottom: 8px;
+}
+#viewDispatch .dsp-note.show {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-top: 7px;
+}
+/* 쉬운 용어 · 탭 안내 모달의 탭 목록 · 용어 사전 불릿 */
+#tutSteps .h-list > li { font-size: 11px; line-height: 1.5; }
+#tutSteps .h-tog > summary { font-size: 11px; }
+#tutSteps .tut-sec-title { margin-top: 4px; }

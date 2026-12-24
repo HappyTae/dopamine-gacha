@@ -902,11 +902,14 @@ function artifactUnlock2BtnHtml(prefix) {
     (can ? '' : '<div class="am-lock-hint">🍗 치킨이 부족해요 (보유 🍗 ' + fmtChicken(state.chicken || 0) + ')</div>');
 }
 
-/* 도움말 본문 — 상세 모달의 ? 와 뽑기 패널의 ? 가 같은 내용을 공유한다 */
+/* 도움말 본문 — 상세 모달의 ? · 뽑기 패널의 ? · 치킨 상점의 ? 가 같은 내용을 공유한다.
+   2026-12-25(3): 두괄식 요약(.h-lead) + • 불릿(.h-list) + 구분선(.h-sep) + 접이식 토글(.h-tog).
+   수치·조건·예외 문구는 20261225-2 원문을 그대로 보존한다. */
 function artifactHelpHtml() {
   const tiers = ARTIFACT_TIERS.map(function (t) {
     return '<span class="ah-tier">' + artifactTierBadge(t.tier) + ' ' + t.rate + '%</span>';
   }).join('');
+  const tierSummary = ARTIFACT_TIERS.map(function (t) { return t.name + ' ' + t.rate + '%'; }).join(' · ');
   const lines = {
     prestige_coin: '환생 1회마다 그 확률로 💫 코인 +1을 더 받아요 (기본 1 + 당첨 1 = 최대 2)',
     pity_cut: '카드 뽑기 천장이 그만큼 줄어요 (하한 10회)',
@@ -924,13 +927,28 @@ function artifactHelpHtml() {
       '<div class="ah-vals">' + cells + '</div>' +
       '<div class="ah-eff-d">' + (lines[e.id] || '') + '</div></div>';
   }).join('');
-  return '<div class="ah-sec"><b>🏵️ 아티팩트</b><br>유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 기본 1슬롯으로 시작하고 환생해도 유지돼요.</div>' +
-    '<div class="ah-sec"><b>🔓 2번째 슬롯</b><br>🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + '으로 한 번 열면 환생해도 계속 열려 있어요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 자동 장착돼요. <b>같은 효과는 두 슬롯에 함께 장착할 수 없어요.</b></div>' +
-    '<div class="ah-sec"><b>뽑기 · 비용</b><br>기본 비용 🍗100,000 · 처음 뽑으면 빈 슬롯에 바로 장착돼요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기). 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 그 슬롯을 바로 다시 뽑아요. 두 슬롯이 모두 차 있을 때 다시 뽑으면 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지(취소)</b> 중 하나를 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</div>' +
-    '<div class="ah-sec"><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b><br>한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</div>' +
-    '<div class="ah-sec"><b>활성 · 비활성</b><br>각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</div>' +
-    '<div class="ah-sec"><b>5단계 등급 (확률 합 100%)</b><div class="ah-tiers">' + tiers + '</div></div>' +
-    '<div class="ah-sec"><b>등급별 고정 효과 6종</b><br>등급이 정해지면 그 등급의 고정값이 그대로 적용돼요 (무작위 구간·소수점 없음).' + effs + '</div>';
+  return '<div class="h-lead">유물 30종을 모두 전설 Lv.10까지 완성하면 열리는 영구 효과예요. 뽑아서 슬롯에 장착하면 환생해도 유지돼요.</div>' +
+    '<ul class="h-list">' +
+      '<li><b>🏵️ 아티팩트</b> — 유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 기본 1슬롯으로 시작하고 환생해도 유지돼요.</li>' +
+      '<li><b>뽑기 · 비용</b> — 기본 비용 🍗100,000 · 처음 뽑으면 빈 슬롯에 바로 장착돼요.</li>' +
+      '<li><b>🔓 2번째 슬롯</b> — 🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + '으로 한 번 열면 환생해도 계속 열려 있어요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 자동 장착돼요. <b>같은 효과는 두 슬롯에 함께 장착할 수 없어요.</b></li>' +
+    '</ul>' +
+    '<div class="h-sep"></div>' +
+    '<details class="h-tog"><summary>🎲 교체 뽑기 · 🔒 효과 고정 · 활성 · 비활성 규칙</summary><div class="h-tog-body"><ul class="h-list">' +
+      '<li><b>빈 슬롯 채우기</b> — 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기).</li>' +
+      '<li><b>🔄 교체 뽑기</b> — 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 그 슬롯을 바로 다시 뽑아요.</li>' +
+      '<li><b>두 슬롯이 모두 차 있을 때</b> — 다시 뽑으면 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지(취소)</b> 중 하나를 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</li>' +
+      '<li><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b> — 한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</li>' +
+      '<li><b>활성 · 비활성</b> — 각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</li>' +
+    '</ul></div></details>' +
+    '<details class="h-tog"><summary>🎲 5단계 등급 확률 — ' + tierSummary + '</summary><div class="h-tog-body">' +
+      '<div class="ah-sec"><b>5단계 등급 (확률 합 100%)</b></div>' +
+      '<div class="ah-tiers">' + tiers + '</div>' +
+    '</div></details>' +
+    '<details class="h-tog"><summary>💫 등급별 고정 효과 6종 — 등급이 정해지면 고정값 그대로 적용 (30칸 표)</summary><div class="h-tog-body">' +
+      '<div class="ah-sec"><b>등급별 고정 효과 6종</b> — 등급이 정해지면 그 등급의 고정값이 그대로 적용돼요 (무작위 구간·소수점 없음).</div>' +
+      effs +
+    '</div></details>';
 }
 
 /* 뽑기 패널·치킨 상점 카드 공용 안내 문구 */
@@ -2667,9 +2685,17 @@ function renderDispatch() {
   }
   const note = document.getElementById('dspNote');
   if (note) {
-    note.textContent = '⚡자동을 켜면 즉시 최강 배치되고 그대로 자동 유지돼요 · ' + (unlocked < DSP_MAX_SLOTS
-      ? 'STAGE ' + DSP_UNLOCK[unlocked] + ' 클리어 시 다음 슬롯 해금 · 무제한 누적'
-      : '모든 슬롯 해금 · 미수령분은 상한 없이 무제한 누적');
+    /* 2026-12-25(3): 두괄식 요약 + • 불릿 구조 (문구·수치는 원문 그대로) */
+    const nHtml = '<div class="h-lead">⚡자동을 켜면 즉시 최강 배치되고 그대로 자동 유지돼요.</div>' +
+      '<ul class="h-list"><li>' + (unlocked < DSP_MAX_SLOTS
+        ? 'STAGE ' + DSP_UNLOCK[unlocked] + ' 클리어 시 다음 슬롯 해금'
+        : '모든 슬롯 해금') + '</li><li>' + (unlocked < DSP_MAX_SLOTS
+        ? '무제한 누적'
+        : '미수령분은 상한 없이 무제한 누적') + '</li></ul>';
+    if (note.dataset.dspNoteHtml !== nHtml) {
+      note.innerHTML = nHtml;
+      note.dataset.dspNoteHtml = nHtml;
+    }
   }
 
   const list = document.getElementById('dspList');
@@ -3368,7 +3394,11 @@ function renderCollection() {
         ' = <em>' + fmtPct(cs.bonus) + '</em>' +
       '</div>' +
       '<div class="cb-tiers">' + tierRows + '</div>' +
-      '<div class="cb-tip">등급별 차등 적용 — 아이언 1종 +0.4%/★+0.16% ~ 챌린저 1종 +22%/★+8.8%. 밝은 줄이 지금 모은 등급이고, 상위 티어일수록 · ★을 모을수록 훨씬 크게 올라요. 치킨 채굴 보너스·🏆 업적 배율과 함께 곱해집니다.</div>';
+      '<div class="cb-tip"><ul class="h-list">' +
+        '<li><b>등급별 차등 적용</b> — 아이언 1종 +0.4%/★+0.16% ~ 챌린저 1종 +22%/★+8.8%.</li>' +
+        '<li>밝은 줄이 지금 모은 등급이고, 상위 티어일수록 · ★을 모을수록 훨씬 크게 올라요.</li>' +
+        '<li>치킨 채굴 보너스·🏆 업적 배율과 함께 곱해집니다.</li>' +
+      '</ul></div>';
   }
 
   renderFilters();
@@ -3428,11 +3458,18 @@ function renderRelicCodex() {
   if (cnt) cnt.textContent = '보유 ' + relicUnlockedCount() + ' / ' + RELICS.length + '종';
   const hint = document.getElementById('rcxHintText');
   if (hint) {
-    const txt = '<b>🏺 🍗 치킨으로 유물 뽑기</b>: 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 ' + relicPullCost() + '🍗). 5회 뽑기는 5번 비용을 합쳐 내요.<br />' +
-      '<b>🏅 5등급 · 승급</b>: 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.<br />' +
-      '<b>📈 Lv.10 누적</b>: 일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).<br />' +
-      '<b>👑 만렙 · 🏵️ 아티팩트</b>: 전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 ' + RELICS.length + '종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.<br />' +
-      '<b>🛡️ 장착</b>: 지금 장착 칸은 ' + relicUnlockedSlots() + '칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).';
+    /* 2026-12-25(3): 두괄식 요약 + • 불릿 + 구분선 + 접이식 토글 (문구·수치는 원문 그대로) */
+    const txt = '<div class="h-lead">🍗 치킨으로 유물을 뽑아 모으고, Lv.10에서 승급해 다음 등급으로 올려요.</div>' +
+      '<ul class="h-list">' +
+        '<li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 ' + relicPullCost() + '🍗). 5회 뽑기는 5번 비용을 합쳐 내요.</li>' +
+        '<li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>' +
+        '<li><b>🛡️ 장착</b> — 지금 장착 칸은 ' + relicUnlockedSlots() + '칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).</li>' +
+      '</ul>' +
+      '<div class="h-sep"></div>' +
+      '<details class="h-tog"><summary>📈 Lv.10 누적 · 👑 만렙 · 🏵️ 아티팩트</summary><div class="h-tog-body"><ul class="h-list">' +
+        '<li><b>📈 Lv.10 누적</b> — 일반~영웅은 Lv.10에서 더 뽑히면 효과는 Lv.10에서 멈추지만 뽑기 풀에 남아 <b>Lv.10/10 (+N)</b>으로 넘친 레벨이 쌓여요. 승급하면 쌓인 만큼 레벨이 더 올라가요(효과 감소 없음).</li>' +
+        '<li><b>👑 만렙 · 🏵️ 아티팩트</b> — 전설 Lv.10이 최종 만렙이라 뽑기 풀에서 빠져요. 유물 ' + RELICS.length + '종을 모두 전설 Lv.10으로 만들면 🏵️ 아티팩트가 해금돼요.</li>' +
+      '</ul></div></details>';
     if (hint.dataset.rcxHint !== txt) {
       hint.innerHTML = txt;
       hint.dataset.rcxHint = txt;
@@ -4665,18 +4702,20 @@ function renderTutorialGuide(mode) {
   if (sub) sub.textContent = isGuide ? '어려운 말 없이 탭과 용어를 풀어 놨어요.' : '처음 시작하셨군요! 탭과 용어를 한눈에 정리했어요.';
   const tabs = guideTabList();
   const gloss = guideGlossary();
-  let html = '<div class="tut-sec-title">🗂️ 탭 한눈에 보기</div>';
+  /* 2026-12-25(3): 두괄식 요약 + • 불릿 탭 목록 + 구분선 + 접이식 용어 사전 (문구는 원문 그대로) */
+  let html = '<div class="h-lead">🎮 도파민 가챠 — 🎰 가챠 · ⚔️ 전투 · 🗺️ 파견 · 📖 도감 · 🏆 업적, 5개 탭으로 이루어져 있어요.</div>';
+  html += '<div class="tut-sec-title">🗂️ 탭 한눈에 보기</div><ul class="h-list">';
   for (const t of tabs) {
-    html += '<div class="tut-step" data-guide-tab="' + t.key + '">' +
-      '<span class="tut-ico">' + t.ico + '</span>' +
-      '<div class="tut-txt"><b>' + t.name + '</b><span>' + t.text + '</span></div></div>';
+    html += '<li data-guide-tab="' + t.key + '"><b>' + t.ico + ' ' + t.name + '</b> — ' + t.text + '</li>';
   }
-  html += '<div class="tut-sec-title">📚 쉬운 용어 사전</div><div class="guide-gloss">';
+  html += '</ul><div class="h-sep"></div>';
+  const preview = gloss.slice(0, 4).map(function (g) { return g.ico + ' ' + g.term; }).join(' · ');
+  html += '<details class="h-tog"><summary>📚 쉬운 용어 사전 ' + gloss.length + '개 — ' + preview + ' …</summary>' +
+    '<div class="h-tog-body"><ul class="h-list">';
   for (const g of gloss) {
-    html += '<div class="guide-term"><span class="guide-term-ico">' + g.ico + '</span>' +
-      '<div class="guide-term-txt"><b>' + g.term + '</b><span>' + g.text + '</span></div></div>';
+    html += '<li><b>' + g.ico + ' ' + g.term + '</b> — ' + g.text + '</li>';
   }
-  html += '</div>';
+  html += '</ul></div></details>';
   steps.innerHTML = html;
   const startBtn = document.getElementById('tutStartBtn');
   const skipBtn = document.getElementById('tutSkipBtn');
