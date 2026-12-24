@@ -399,7 +399,7 @@ function pshopLv(id) {
   return Math.max(0, Math.min(max, v));
 }
 
-/* 🍔 시작 버거 부스트 — 환생 직후 햄버거 = 500 + Lv×100 (최대 10,500) */
+/* 🍔 시작 버거 부스트 — 환생 직후 햄버거 = 500 + Lv×500 (최대 50,500) */
 function pshopStartGems() {
   return 500 + pshopLv('burger') * PSHOP_STEP.burger;
 }
