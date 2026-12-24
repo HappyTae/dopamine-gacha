@@ -1575,7 +1575,7 @@ function dspClaimSlot(i) {
   saveAll();
   playTone(820, 0.12, 'triangle', 0.08);
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 26);
-  toast('🍗 파견 수령 +' + fmtChicken(got) + (info.doubled ? ' · 🐔 2배! +' + fmtChicken(info.bonus) : ''));
+  toast('🍗 파견 수령 +' + fmtChickenShort(got) + (info.doubled ? ' · 🐔 2배! +' + fmtChickenShort(info.bonus) : ''));
   renderAll();
 }
 
@@ -1594,7 +1594,7 @@ function dspClaimAll() {
   playTone(880, 0.16, 'triangle', 0.1);
   flashScreen();
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 60);
-  toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChicken(total) +
+  toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChickenShort(total) +
     (info.doubled ? ' · 🐔 2배 ' + info.doubled + '회!' : ''));
   renderAll();
 }
@@ -1619,7 +1619,7 @@ function dspSetStage(i, stage) {
   saveDispatch();
   saveAll();
   renderAll();
-  toast('STAGE ' + st + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChicken(kept) + '🍗 유지' : ''));
+  toast('STAGE ' + st + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
 }
 
 function dspSetCard(i, cardId) {
@@ -1656,7 +1656,7 @@ function dspSetCard(i, cardId) {
   saveDispatch();
   saveAll();
   renderAll();
-  toast(item.icon + ' ' + item.name + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChicken(kept) + '🍗 유지' : ''));
+  toast(item.icon + ' ' + item.name + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
 }
 
 function dspClearSlot(i) {
@@ -1672,7 +1672,7 @@ function dspClearSlot(i) {
   saveAll();
   renderAll();
   renderDspPicker();
-  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' + (info.doubled ? ' · 🐔 2배!' : '') : ''));
+  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (info.doubled ? ' · 🐔 2배!' : '') : ''));
 }
 
 /* ✨ 자동 배치: 가장 높은 클리어 스테이지부터, 단축률(등급+강화)이 가장 높은 카드부터 */
@@ -1733,7 +1733,7 @@ function dspAutoPlace(isAuto) {
   saveAll();
   renderAll();
   toast((isAuto ? '⚡ 파견 자동 교체 · ' : '✨ 파견 최강 배치 · ') + Math.min(n, pool.length) + '슬롯' +
-    (got > 0 ? ' · 미수령 +' + fmtChicken(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : ''));
+    (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : ''));
 }
 
 function dspClock(ms) {
@@ -1748,7 +1748,7 @@ function dspClock(ms) {
 
 /* 수령 가능 문구 — 누적분 전액 + 다음 1회까지 남은 시간 */
 function dspReadyText(p) {
-  return '수령 가능 +' + fmtChicken(p.chicken) + '🍗 (다음까지 ' + dspClock(p.remainMs) + ')';
+  return '수령 가능 +' + fmtChickenShort(p.chicken) + '🍗 (다음까지 ' + dspClock(p.remainMs) + ')';
 }
 
 function dspDurText(sec) {
@@ -1996,8 +1996,9 @@ function fmtChicken(n) {
   return Math.floor(n).toLocaleString();
 }
 
-/* 상단 🍗 알약용 축약 표시 — 1만 미만은 정확한 숫자, 그 이상은 fmt() 단위(K·M·B·T)와 맞춘다.
-   치킨 상점 모달(#shopWallet)은 fmtChicken() 풀 숫자를 그대로 보여 준다. */
+/* 치킨 보상 표시용 축약 — 1만 미만은 정확한 숫자, 그 이상은 fmt() 단위(K·M·B·T)와 맞춘다.
+   상단 🍗 알약·스테이지 클리어 보상(배너·결과·로그)·전투/보상 토스트·파견 보상 표시에 쓴다.
+   치킨 상점 모달(#shopWallet)과 유물·아티팩트 비용처럼 정확한 숫자가 필요한 곳은 fmtChicken() 풀 숫자를 그대로 보여 준다. */
 function fmtChickenShort(n) {
   n = Math.floor(Number(n) || 0);
   return n < 10000 ? n.toLocaleString() : fmt(n);
@@ -3755,7 +3756,7 @@ function finishBattle(win, fast) {
       pve.cleared.push(stageNum);
       reward = stageFirstReward(stageNum);
       state.chicken += reward;
-      logLine('🏆 승리! +' + fmtChicken(reward) + ' 🍗');
+      logLine('🏆 승리! +' + fmtChickenShort(reward) + ' 🍗');
     } else {
       logLine('🏆 승리! (이미 클리어한 스테이지)');
     }
@@ -3789,7 +3790,7 @@ function finishBattle(win, fast) {
       battleAutoRetries = 0;
       battleAutoStreak += 1;
       toast('🏆 STAGE ' + stageNum + ' 클리어' +
-        (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') + ' · 다음 스테이지');
+        (reward > 0 ? ' ·\u00A0+' + fmtChickenShort(reward) + '\u00A0🍗' : '') + ' · 다음 스테이지');
       /* 새 유물 칸은 토스트를 짧게 유지하려고 다음 전투가 시작될 때 따로 알린다 */
       battleAutoFillNote = unlockedFill.length
         ? '🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착'
@@ -3835,7 +3836,7 @@ function finishBattle(win, fast) {
   updateAutoBattleUI();
   if (fast && win) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
-      (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') +
+      (reward > 0 ? ' ·\u00A0+' + fmtChickenShort(reward) + '\u00A0🍗' : '') +
       (unlockedFill.length ? ' · 🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착' : ''));
     battleResultTimer = setTimeout(function () {
       battleResultTimer = null;

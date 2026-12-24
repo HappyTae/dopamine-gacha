@@ -2612,7 +2612,7 @@ function updateClaimAllBtn(now) {
   if (fullLbl) fullLbl.textContent = total > 0 ? '🍗모두 수령 +' + short : '🍗모두 수령';
   if (shortLbl) shortLbl.textContent = total > 0 ? '🍗+' + short : '🍗0';
   btn.dataset.claimAmount = total > 0 ? '+' + short : '0';
-  const label = total > 0 ? '파견 치킨 모두 수령 +' + fmtChicken(total) : '수령할 파견 치킨 없음';
+  const label = total > 0 ? '파견 치킨 모두 수령 +' + fmtChickenShort(total) : '수령할 파견 치킨 없음';
   btn.title = label;
   btn.setAttribute('aria-label', label);
 }
@@ -2706,7 +2706,7 @@ function renderDispatch() {
         '<div class="dsp-main">' +
           '<div class="dsp-name">' + item.name + '<span class="dstar">★' + lv + '</span></div>' +
           '<div class="dsp-meta"><span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span> ' +
-            '1회 <b>+' + p.amount + '🍗</b> · ' + dspDurText(p.intervalMs / 1000) + '마다 (-' + redPct + '% 단축)</div>' +
+            '1회 <b>+' + fmtChickenShort(p.amount) + '🍗</b> · ' + dspDurText(p.intervalMs / 1000) + '마다 (-' + redPct + '% 단축)</div>' +
         '</div>' +
       '</div>' +
       '<div class="dsp-prog"><div class="dsp-fill" id="dspBar-' + i + '" style="width:' +
@@ -2717,7 +2717,7 @@ function renderDispatch() {
       '<div class="dsp-btns">' +
         '<button class="dsp-btn" data-dsp="edit" data-i="' + i + '">스테이지/카드 변경</button>' +
         '<button class="dsp-btn claim" id="dspClaim-' + i + '" data-dsp="claim" data-i="' + i + '"' +
-          (ready ? '' : ' disabled') + '>수령' + (ready ? ' +' + fmtChicken(p.chicken) + '🍗' : '') + '</button>' +
+          (ready ? '' : ' disabled') + '>수령' + (ready ? ' +' + fmtChickenShort(p.chicken) + '🍗' : '') + '</button>' +
       '</div>' });
   }
   patchList(list, items);
@@ -2746,7 +2746,7 @@ function tickDispatch() {
     const btn = document.getElementById('dspClaim-' + i);
     if (btn) {
       btn.disabled = !ready;
-      btn.textContent = ready ? '수령 +' + fmtChicken(p.chicken) + '🍗' : '수령';
+      btn.textContent = ready ? '수령 +' + fmtChickenShort(p.chicken) + '🍗' : '수령';
     }
     const tag = document.getElementById('dspTag-' + i);
     if (tag) {
@@ -2783,7 +2783,7 @@ function renderDspPicker() {
     let sh = '';
     for (let st = maxOk; st >= 1; st--) {
       sh += '<button class="dsp-sc' + (slot.stage === st ? ' active' : '') + '" data-dspstage="' + st + '">' +
-        '<span class="n">' + st + '</span><span class="c">+' + dspChicken(st) + '🍗</span></button>';
+        '<span class="n">' + st + '</span><span class="c">+' + fmtChickenShort(dspChicken(st)) + '🍗</span></button>';
     }
     grid.innerHTML = sh;
   }
@@ -3815,7 +3815,7 @@ function renderBattle() {
      st.tier 는 적 HP·ATK 계산(getStage → buildEnemyFighters)에만 그대로 쓴다. */
   document.getElementById('stageMeta').innerHTML =
     '<span>적 ' + st.count + '명</span>' +
-    '<span>· ' + (clearedNow ? '클리어 완료' : '첫 클리어 +' + fmtChicken(stageFirstReward(st.stage)) + ' 🍗') + '</span>';
+    '<span>· ' + (clearedNow ? '클리어 완료' : '첫 클리어 +' + fmtChickenShort(stageFirstReward(st.stage)) + ' 🍗') + '</span>';
 
   /* 활성 칩이 바뀔 때만 가로 스크롤한다 (매 렌더 touch 없이) */
   if (strip.__active !== pve.stage) {
@@ -4020,10 +4020,10 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       '<div class="res-title">STAGE ' + st.stage + ' 클리어!</div>' +
       '<div class="modal-sub">' + subTitle + '</div>' +
       (reward > 0
-        ? '<div class="res-reward">+' + fmtChicken(reward) + ' 🍗</div>'
+        ? '<div class="res-reward">+' + fmtChickenShort(reward) + ' 🍗</div>'
         : '<div class="res-reward" style="font-size:15px;color:var(--text-muted);">보상 지급 완료 (첫 클리어 1회 한정)</div>') +
       relicNote +
-      '<div class="modal-sub">보유 치킨 🍗 ' + fmtChicken(state.chicken) + '</div>' +
+      '<div class="modal-sub">보유 치킨 🍗 ' + fmtChickenShort(state.chicken) + '</div>' +
       '<div class="res-btns res-btns-2">' +
         '<button class="btn" id="boostFromResultBtn">🍗 치킨 상점</button>' +
         (hasNext
@@ -4101,7 +4101,7 @@ function presentBattleResult(win, reward, firstClear, stageNum, relicFill) {
   };
   if (win) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
-      (reward > 0 ? ' ·\u00A0+' + fmtChicken(reward) + '\u00A0🍗' : '') + '\n전투 탭에서 결과 확인');
+      (reward > 0 ? ' ·\u00A0+' + fmtChickenShort(reward) + '\u00A0🍗' : '') + '\n전투 탭에서 결과 확인');
   } else {
     toast('💀 STAGE ' + stageNum + ' 패배\n전투 탭에서 결과 확인');
   }
