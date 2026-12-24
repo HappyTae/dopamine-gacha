@@ -240,18 +240,38 @@ function prestigePctText(v) {
 let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1, disabled: [false, false] };
 
 /* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다.
-   2026-12-25 고정 정수표 개편: id·tier 는 그대로 두고 val 만 그 효과·등급의 새 고정값으로 자동 정렬한다.
+   2026-12-25(4) 마이그레이션:
+   · 값(val)은 그 효과·등급의 새 고정 정수표로 자동 정렬한다.
+   · 삭제된 효과처럼 더 이상 없는 id 가 저장돼 있으면 등급(tier)은 그대로 두고
+     다른 슬롯과 겹치지 않는 유효 효과로 안정적으로 바꾼 뒤 그 등급의 고정값을 적용한다.
    (pulls·bestTier·slot2Unlocked·locked·disabled·pulledAt 등 다른 값은 건드리지 않는다.) */
-function parseArtifactEntry(cur) {
+function artifactEntryTier(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 0;
+  const t = Math.floor(Number(raw.tier));
+  if (!(isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX)) return 0;
+  return Math.min(ARTIFACT_TIER_MAX, t);
+}
+
+/* 삭제된 효과를 대신할 유효 효과 id — usedIds(다른 슬롯에 이미 쓰인 효과)를 피하고
+   등급 순서로 안정적으로 고른다 (같은 저장값이면 항상 같은 결과). */
+function artifactReplacementId(tier, usedIds) {
+  const used = Array.isArray(usedIds) ? usedIds : [];
+  const pool = ARTIFACT_EFFECTS.filter(function (e) { return used.indexOf(e.id) < 0; });
+  const src = pool.length ? pool : ARTIFACT_EFFECTS;
+  const t = Math.max(1, Math.min(ARTIFACT_TIER_MAX, Math.floor(Number(tier)) || 1));
+  return src[(t - 1) % src.length].id;
+}
+
+function parseArtifactEntry(cur, usedIds) {
   if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return null;
-  if (!ARTIFACT_BY_ID[cur.id]) return null;
-  const t = Math.floor(Number(cur.tier));
-  if (!(isFinite(t) && t >= 1 && t <= ARTIFACT_TIER_MAX)) return null;
-  const tier = Math.min(ARTIFACT_TIER_MAX, t);
+  const tier = artifactEntryTier(cur);
+  if (!tier) return null;
+  let id = cur.id;
+  if (!ARTIFACT_BY_ID[id]) id = artifactReplacementId(tier, usedIds);
   return {
-    id: cur.id,
+    id: id,
     tier: tier,
-    val: artifactFixedValue(cur.id, tier),
+    val: artifactFixedValue(id, tier),
     pulledAt: Number(cur.pulledAt) || 0
   };
 }
@@ -263,14 +283,21 @@ function parseArtifactEntry(cur) {
     if (raw) parsed = JSON.parse(raw);
   } catch (e) { parsed = null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-  let migrated = false;   /* 구 소수점·구 범위 값이 새 고정 정수표로 바뀌었는지 */
-  const cur = parseArtifactEntry(parsed.current);
-  const pend = parseArtifactEntry(parsed.pending);
-  const eq2 = parseArtifactEntry(parsed.equipped2);
+  let migrated = false;   /* 구 값·삭제된 효과가 새 고정 정수표·유효 효과로 바뀌었는지 */
+  /* 다른 슬롯에 원래 유효하게 저장돼 있던 효과 id — 삭제된 효과를 대체할 때 중복을 피하려고 먼저 모은다 */
+  const validRawId = function (c) {
+    return (c && typeof c === 'object' && ARTIFACT_BY_ID[c.id] && artifactEntryTier(c)) ? c.id : null;
+  };
+  const cur = parseArtifactEntry(parsed.current, [validRawId(parsed.equipped2), validRawId(parsed.pending)].filter(Boolean));
+  const usedIds = cur ? [cur.id] : [];
+  const eq2 = parseArtifactEntry(parsed.equipped2, usedIds.concat([validRawId(parsed.pending)].filter(Boolean)));
+  if (eq2) usedIds.push(eq2.id);
+  const pend = parseArtifactEntry(parsed.pending, usedIds);
   const oldVal = function (c) { return (c && typeof c === 'object') ? Number(c.val) : NaN; };
-  if (cur && oldVal(parsed.current) !== cur.val) migrated = true;
-  if (pend && oldVal(parsed.pending) !== pend.val) migrated = true;
-  if (eq2 && oldVal(parsed.equipped2) !== eq2.val) migrated = true;
+  const oldId = function (c) { return (c && typeof c === 'object') ? c.id : undefined; };
+  if (cur && (oldId(parsed.current) !== cur.id || oldVal(parsed.current) !== cur.val)) migrated = true;
+  if (pend && (oldId(parsed.pending) !== pend.id || oldVal(parsed.pending) !== pend.val)) migrated = true;
+  if (eq2 && (oldId(parsed.equipped2) !== eq2.id || oldVal(parsed.equipped2) !== eq2.val)) migrated = true;
   artifact.current = cur;
   /* pending = 다시 뽑아서 나온 새 결과(아직 선택 전). 예전 저장값에는 없으므로 없으면 null */
   artifact.pending = pend;
@@ -1152,7 +1179,7 @@ function artifactSlotEnabled(slot) {
   return slot === 2 ? !artifact.disabled[1] : !artifact.disabled[0];
 }
 
-/* 장착 + 활성 상태인 슬롯만 돌려준다 — 실제 효과 계산(6종 헬퍼)은 모두 이 함수를 쓴다 */
+/* 장착 + 활성 상태인 슬롯만 돌려준다 — 실제 효과 계산(10종 헬퍼)은 모두 이 함수를 쓴다 */
 function artifactActiveSlotOf(id) {
   const eq = artifactEquippedSlotOf(id);
   if (!eq || !artifactSlotEnabled(eq.slot)) return null;
@@ -1214,11 +1241,9 @@ function artifactPctText(v) {
   return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
 }
 
-/* 효과 수치 표기 — 퍼센트는 +12.5%, 천장 단축은 -8회 */
+/* 효과 수치 표기 — 모든 효과가 퍼센트 고정 정수(+12.5% · +10%) */
 function artifactValText(id, val) {
-  const eff = ARTIFACT_BY_ID[id];
   const v = Number(val) || 0;
-  if (eff && eff.kind === 'int') return '-' + Math.round(v) + '회';
   return '+' + artifactPctText(v) + '%';
 }
 
@@ -1227,12 +1252,17 @@ function artifactEffectText(id, val) {
   const eff = ARTIFACT_BY_ID[id];
   const v = Number(val) || 0;
   if (!eff) return '';
-  if (id === 'prestige_coin') return '환생할 때 ' + artifactPctText(v) + '% 확률로 💫 코인 +1 추가 획득';
-  if (id === 'pity_cut') return '카드 뽑기 천장 -' + Math.round(v) + '회 (최소 ' + ARTIFACT_PITY_MIN + '회)에 적용';
-  if (id === 'dup_star') return '중복 카드가 나올 때 ' + artifactPctText(v) + '% 확률로 ★2배';
-  if (id === 'dsp_double') return '파견 수령 시 ' + artifactPctText(v) + '% 확률로 치킨 2배';
-  if (id === 'stat_disc') return '스탯 강화 비용 -' + artifactPctText(v) + '% 할인';
-  if (id === 'slot_free') return '슬롯 정산 시 ' + artifactPctText(v) + '% 확률로 배팅금 100% 환급 (연속 발동 불가)';
+  const p = artifactPctText(v);
+  if (id === 'prestige_coin') return '환생할 때 ' + p + '% 확률로 💫 코인 +1 추가 획득';
+  if (id === 'tier_up') return '카드 뽑기 시 ' + p + '% 확률로 +1 티어 승급 (기계 최고 티어까지)';
+  if (id === 'dup_star') return '중복 카드가 나올 때 ' + p + '% 확률로 ★2배';
+  if (id === 'dsp_double') return '파견 수령 시 ' + p + '% 확률로 치킨 2배';
+  if (id === 'stat_disc') return '스탯 강화 비용 -' + p + '% 할인';
+  if (id === 'slot_free') return '슬롯 정산 시 ' + p + '% 확률로 배팅금 100% 환급';
+  if (id === 'offline_bonus') return '방치 보상 수령량 +' + p + '% (최대 24시간)';
+  if (id === 'slot_payout') return '슬롯 당첨금 +' + p + '%';
+  if (id === 'gacha_disc') return '카드 뽑기 비용 -' + p + '% 할인';
+  if (id === 'dsp_instant') return '파견 시작 시 ' + p + '% 확률로 즉시 완료 (기다림 0초)';
   return eff.name;
 }
 
@@ -1293,7 +1323,7 @@ function rollArtifactTier() {
 }
 
 /* 등급이 정해지면 효과 수치는 등급별 고정 정수표에서 바로 나온다 (2026-12-25 · 랜덤 구간 롤 폐지)
-   예: prestige_coin 3등급 → 30 · pity_cut 5등급 → 10 · slot_free 2등급 → 8 */
+   예: prestige_coin 3등급 → 30 · tier_up 5등급 → 5 · slot_free 2등급 → 4 */
 function rollArtifactValue(effect, tierDef) {
   if (!effect) return 0;
   const tier = (tierDef && tierDef.tier) ? tierDef.tier : 1;
@@ -1407,17 +1437,11 @@ function resolveArtifactChoice(choice) {
 
 /* ---------- 🏵️ 아티팩트 효과 — 실제 게임 계산과 표시가 같은 헬퍼를 쓴다 (1·2번 슬롯 모두 적용) ---------- */
 
-/* 🎯 뽑기 천장 단축 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다 */
-function artifactPityCut() {
-  const eq = artifactActiveSlotOf('pity_cut');
-  if (!eq) return 0;
-  return Math.max(0, Math.round(Number(eq.entry.val) || 0));
-}
-
+/* 🎯 뽑기 천장 — 카드 뽑기 천장 판정(engine)과 표시(ui)가 모두 machinePityMax()를 쓴다.
+   2026-12-25(4) 아티팩트 효과 개편 후에는 기계의 기본 천장값 그대로다. */
 function machinePityMax(machineKey) {
   const m = MACHINES[machineKey] || MACHINES.rookie;
-  const base = (typeof m.pityMax === 'number') ? m.pityMax : 50;
-  return Math.max(ARTIFACT_PITY_MIN, base - artifactPityCut());
+  return (typeof m.pityMax === 'number') ? m.pityMax : 50;
 }
 
 /* 🎲 중복 카드 ★2배 확률 (0~1) */
@@ -1452,6 +1476,44 @@ function artifactSlotFreeChance() {
 /* 💫 환생 코인 추가 확률 (0~1) — 장착·활성일 때만 */
 function artifactPrestigeCoinChance() {
   const eq = artifactActiveSlotOf('prestige_coin');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
+}
+
+/* ⬆️ 카드 티어 업그레이드 확률 (0~1) — 카드 뽑기 때 그 확률로 +1 티어 승급 */
+function artifactTierUpChance() {
+  const eq = artifactActiveSlotOf('tier_up');
+  if (!eq) return 0;
+  return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
+}
+
+/* 🍔 방치 보상 보너스 배율 (1 + val/100) */
+function artifactOfflineMult() {
+  const eq = artifactActiveSlotOf('offline_bonus');
+  if (!eq) return 1;
+  const pct = Math.max(0, Math.min(90, Number(eq.entry.val) || 0));
+  return 1 + pct / 100;
+}
+
+/* 🎰 슬롯 당첨금 보너스 배율 (1 + val/100) */
+function artifactSlotPayoutMult() {
+  const eq = artifactActiveSlotOf('slot_payout');
+  if (!eq) return 1;
+  const pct = Math.max(0, Math.min(90, Number(eq.entry.val) || 0));
+  return 1 + pct / 100;
+}
+
+/* 🎟️ 카드 뽑기 비용 할인 배율 (1 − val/100) */
+function artifactGachaCostMult() {
+  const eq = artifactActiveSlotOf('gacha_disc');
+  if (!eq) return 1;
+  const pct = Math.max(0, Math.min(90, Number(eq.entry.val) || 0));
+  return 1 - pct / 100;
+}
+
+/* ⚡ 파견 즉시 완료 확률 (0~1) */
+function artifactDspInstantChance() {
+  const eq = artifactActiveSlotOf('dsp_instant');
   if (!eq) return 0;
   return Math.max(0, Math.min(1, (Number(eq.entry.val) || 0) / 100));
 }
@@ -1600,6 +1662,20 @@ function dspBankAt(i, now) {
   return p.chicken;
 }
 
+/* 🏵️ '파견 즉시 완료' — 파견을 보낼 때 그 확률로 기다림 0초(한 주기 완료 · 바로 수령 가능) 상태가 된다.
+   collectedAt 을 한 주기 뒤로 당기면 dspPending 이 count 1(수령 가능)로 계산한다.
+   이후 수령·🐔 치킨 2배 확률(dsp_double)은 기존 경로 그대로 동작한다. */
+function dspTryInstant(slot, now) {
+  const chance = artifactDspInstantChance();
+  if (!(chance > 0) || !slot || !slot.cardId || !slot.stage) return false;
+  const item = dspItem(slot.cardId);
+  if (!item) return false;
+  if (!(Math.random() < chance)) return false;
+  const iv = dspIntervalSec(slot.stage, item) * 1000;
+  slot.collectedAt = (slot.collectedAt || now || Date.now()) - iv;
+  return true;
+}
+
 function dspClaimSlot(i) {
   const info = {};
   const got = dspClaimAt(i, undefined, info);
@@ -1681,15 +1757,19 @@ function dspSetCard(i, cardId) {
       other.banked = 0;
     }
   }
+  const prevCardId = slot.cardId;
+  const prevStage = slot.stage;
   slot.cardId = cardId;
   slot.banked = kept;
   if (!slot.stage) slot.stage = Math.max(1, Math.floor(pve.maxCleared || 1));
   const keepElapsed = targetElapsed > 0 ? targetElapsed : movedElapsed;
   slot.collectedAt = now - keepElapsed;   /* 이어받은 진행 시간만큼 뒤로 당겨 둔다 (없으면 지금부터 시작) */
+  /* 파견을 새로 보낼 때(빈 슬롯에 배치·카드 교체)만 즉시 완료 추첨 */
+  const instant = (prevCardId !== cardId || !prevStage) ? dspTryInstant(slot, now) : false;
   saveDispatch();
   saveAll();
   renderAll();
-  toast(item.icon + ' ' + item.name + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
+  toast(item.icon + ' ' + item.name + ' 파견' + (instant ? ' · ⚡ 즉시 완료! 바로 수령 가능' : '') + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
 }
 
 function dspClearSlot(i) {
@@ -1742,6 +1822,7 @@ function dspAutoPlace(isAuto) {
   }
 
   let got = 0;
+  let instantCnt = 0;
   const claimInfo = {};
   for (let i = 0; i < DSP_MAX_SLOTS; i++) {
     const slot = dispatch.slots[i];
@@ -1760,13 +1841,15 @@ function dspAutoPlace(isAuto) {
       slot.stage = stage;
       slot.cardId = cardId;
       slot.collectedAt = now - (prevElapsed[i] || 0);   /* 교체 전 진행 시간을 그대로 이어받는다 */
+      if (dspTryInstant(slot, now)) instantCnt += 1;
     }
   }
   saveDispatch();
   saveAll();
   renderAll();
   toast((isAuto ? '⚡ 파견 자동 교체 · ' : '✨ 파견 최강 배치 · ') + Math.min(n, pool.length) + '슬롯' +
-    (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : ''));
+    (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : '') +
+    (instantCnt > 0 ? ' · ⚡ 즉시 완료 ' + instantCnt + '회!' : ''));
 }
 
 function dspClock(ms) {
@@ -1863,9 +1946,10 @@ function isMachineUnlocked(machineKey) {
 function getMachineCost(machineKey, count) {
   const m = MACHINES[machineKey] || MACHINES.rookie;
   const startN = state.pulls[machineKey] || 0;
+  const disc = artifactGachaCostMult();   /* 🏵️ '카드 뽑기 비용 할인' — 표시·차감이 같은 함수를 쓴다 */
   let total = 0;
   for (let i = 0; i < count; i++) {
-    total += Math.round(pullUnitCost(m.cost1, startN + i));
+    total += Math.max(1, Math.round(pullUnitCost(m.cost1, startN + i) * disc));
   }
   return total;
 }
@@ -1896,8 +1980,10 @@ function executePull(count) {
   let bestRank = 1;
   let pityTriggered = false;
 
-  const pityMax = machinePityMax(mk);   /* 🏵️ '뽑기 천장 단축' 반영 (판정·표시 동일 헬퍼) */
+  const pityMax = machinePityMax(mk);
   const dupStarChance = artifactDupStarChance();   /* 🏵️ '중복 카드 ★2배 확률' */
+  const tierUpChance = artifactTierUpChance();     /* 🏵️ '카드 티어 업그레이드' */
+  const mMaxRank = (typeof MACHINES[mk].maxRank === 'number') ? MACHINES[mk].maxRank : 10;
   for (let i = 0; i < count; i++) {
     state.pity[mk] += 1;
     let force = false;
@@ -1906,7 +1992,17 @@ function executePull(count) {
       state.pity[mk] = 0;
       pityTriggered = true;
     }
-    const item = rollFromMachine(mk, force);
+    let item = rollFromMachine(mk, force);
+    /* ⬆️ 티어 업그레이드 — 뽑힌 카드가 이 뽑기 기계의 최고 티어 미만이면 그 확률로 +1 티어 카드로 승급.
+       단일·10연·50연 모두 이 한 경로를 지나므로 도감·업적·★ 강화·결과 표시가 똑같이 반영된다. */
+    let tierUp = false;
+    if (item.rank < mMaxRank && tierUpChance > 0 && Math.random() < tierUpChance) {
+      const upPool = ITEMS.filter(function (x) { return x.rank === item.rank + 1; });
+      if (upPool.length) {
+        item = upPool[Math.floor(Math.random() * upPool.length)];
+        tierUp = true;
+      }
+    }
     if (item.rank > bestRank) bestRank = item.rank;
     const prev = owned[item.id] || 0;
     let gain = 1;
@@ -1917,7 +2013,7 @@ function executePull(count) {
     }
     owned[item.id] = prev + gain;
     if (!everOwned[item.id]) everOwned[item.id] = 1;   /* 한 번 획득한 카드는 흔적으로 영구 기록 */
-    drops.push({ item: item, isNew: prev === 0, lv: prev + gain, starDouble: starDouble });
+    drops.push({ item: item, isNew: prev === 0, lv: prev + gain, starDouble: starDouble, tierUp: tierUp });
   }
 
   saveAll();
@@ -2248,7 +2344,9 @@ function calcEconomy() {
 }
 
 function offlineGain(elapsedMs) {
-  return Math.round((elapsedMs / 1000) * baseGps().gps * permMult() * collectionMult() * prestigeMiningMult() * achMiningMult() * stageMiningMult());
+  const base = Math.round((elapsedMs / 1000) * baseGps().gps * permMult() * collectionMult() * prestigeMiningMult() * achMiningMult() * stageMiningMult());
+  const mult = artifactOfflineMult();   /* 🏵️ '방치 보상 보너스' — 모달 표시·실제 지급이 모두 이 함수를 쓴다 */
+  return mult === 1 ? base : Math.round(base * mult);
 }
 
 function permCost(lv) {
@@ -2305,7 +2403,7 @@ function buyPerm() {
    첫 스핀 전에는 키를 만들지 않는다. */
 const SLOT_KEY = 'ng_slot_v5';
 
-let slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0, lastSpinFree: false };   /* lastSpinFree: 직전 스핀이 🆓 무료 스핀이었는지 (연속 발동 불가 플래그) */
+let slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 };   /* 2026-12-25(4): 구 연속제한 플래그 삭제 — 구 세이브에 남아 있어도 읽지 않는다 */
 let slotBetTier = 'basic';
 let slotSpinning = false;
 let slotPending = null;
@@ -2328,8 +2426,8 @@ let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만
     slotGame.spins = Math.max(0, slotGame.spins);
     slotGame.wins = Math.max(0, slotGame.wins);
     slotGame.jackpots = Math.max(0, slotGame.jackpots);
-    slotGame.lastSpinFree = !!p.lastSpinFree;   /* 🆓 무료 스핀 바로 다음 1회는 무료 스핀 판정을 건너뛴다 */
-  } catch (e) { slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0, lastSpinFree: false }; }
+    /* 구 세이브의 연속제한 플래그는 조건과 함께 삭제됐다 — 있어도 무시한다 */
+  } catch (e) { slotGame = { spins: 0, wins: 0, jackpots: 0, netGems: 0 }; }
 })();
 
 function saveSlot() {
@@ -2338,8 +2436,7 @@ function saveSlot() {
       spins: slotGame.spins,
       wins: slotGame.wins,
       jackpots: slotGame.jackpots,
-      netGems: slotGame.netGems,
-      lastSpinFree: !!slotGame.lastSpinFree
+      netGems: slotGame.netGems
     }));
   } catch (e) {}
 }
@@ -2439,17 +2536,23 @@ function slotWinFlags(reels) {
 }
 
 /* 정산: 배당금·치킨 지급 + 누적 통계 저장
-   🏵️ '슬롯 무료 스핀 확률' 이 있으면 정산할 때마다 해당 확률로 배팅금을 100% 환급한다.
-   · 2026-12-25 연속 발동 불가: 무료 스핀이 터진 바로 다음 1회 스핀은 무료 스핀 판정을 건너뛴다.
-     수동·자동·⚡ 즉시 스핀 모두 이 정산 한 곳을 지나므로 똑같이 적용되고, ng_slot_v5.lastSpinFree 로 저장된다. */
+   🏵️ '슬롯 무료 스핀 확률' — 정산할 때마다 해당 확률로 배팅금을 100% 환급한다 (연속 발동 가능 · 2026-12-25(4) 연속 불가 삭제).
+   🏵️ '슬롯 당첨금 보너스' — 당첨금(잭팟·2개 일치)을 ×(1 + pct/100) 로 높여 지급한다 (수동·자동·⚡ 즉시 공통).
+   수동·자동·⚡ 즉시 스핀 모두 이 정산 한 곳을 지나므로 똑같이 적용된다. */
 function slotSettle(reels, bet) {
   const r = slotOutcome(reels, bet);
+  const payoutMult = artifactSlotPayoutMult();
+  if (r.win > 0 && payoutMult !== 1) {
+    const baseWin = r.win;
+    r.win = Math.round(baseWin * payoutMult);
+    r.payoutBonus = r.win - baseWin;
+  } else {
+    r.payoutBonus = 0;
+  }
   state.gems += r.win;
   if (r.chicken > 0) state.chicken += r.chicken;
   const freeChance = artifactSlotFreeChance();
-  const skipFree = !!slotGame.lastSpinFree;   /* 직전 스핀이 무료였으면 이번 1회는 판정 자체를 건너뛴다 */
-  const free = !skipFree && freeChance > 0 && Math.random() < freeChance;
-  slotGame.lastSpinFree = free;
+  const free = freeChance > 0 && Math.random() < freeChance;
   const refund = free ? r.bet : 0;
   if (refund > 0) state.gems += refund;
   r.free = free;

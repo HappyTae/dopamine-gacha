@@ -1583,6 +1583,19 @@ body.eco-mode *::after {
   border-radius: 5px;
 }
 
+.up-tag {
+  position: absolute;
+  top: -6px;
+  left: -4px;
+  background: #fbbf24;
+  color: #1a1405;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 2px 4px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
 .card-emoji { font-size: 26px; line-height: 1.1; }
 .card-name { font-size: 10.5px; font-weight: 700; line-height: 1.2; }
 .card-sub { font-size: 9.5px; color: var(--green); font-weight: 700; }

@@ -842,11 +842,11 @@ const STAT_GRADES = [
    · 기본 비용 100,000🍗 · 빈 슬롯에 뽑는 즉시 자동 장착 (기본 1슬롯)
    · 🔓 2번째 슬롯: 🍗1,000,000 으로 영구 해금 (환생해도 유지) · 같은 효과는 두 슬롯에 중복 장착 불가
    · 5단계 등급 확률 32 / 26 / 20 / 14 / 8% (합 100) — 2026-12-25 개편
-   · 효과 수치는 등급별 고정 정수표(values[등급-1]) — 무작위 구간 롤 없음 · 소수점 없음 */
+   · 효과 수치는 등급별 고정 정수표(values[등급-1]) — 무작위 구간 롤 없음 · 소수점 없음
+   · 2026-12-25(4) 개편: 삭제 효과 1종 정리 · 신규 5종 추가 → 효과 10종 */
 const ARTIFACT_KEY = 'ng_artifact_v1';
 const ARTIFACT_BASE_COST = 100000;
 const ARTIFACT_SLOT2_COST = 1000000;   /* 2번째 슬롯 영구 해금 비용 */
-const ARTIFACT_PITY_MIN = 10;          /* 천장 단축 하한 — 천장은 아무리 줄어도 10회 밑으로 내려가지 않는다 */
 const ARTIFACT_TIERS = [
   { tier: 1, name: '최하급', rate: 32 },
   { tier: 2, name: '하급',   rate: 26 },
@@ -856,15 +856,19 @@ const ARTIFACT_TIERS = [
 ];
 const ARTIFACT_TIER_MAX = ARTIFACT_TIERS.length;
 
-/* 유일 효과 6종 — 기존 유물·환생 상점·강화·업적과 겹치지 않는 효과만
-   values = [최하급, 하급, 중급, 상급, 최상급] 고정 효과 수치 (2026-12-25) */
+/* 유일 효과 10종 — 기존 유물·환생 상점·강화·업적과 겹치지 않는 효과만
+   values = [최하급, 하급, 중급, 상급, 최상급] 고정 효과 수치 (%) — 소수점 없음 (2026-12-25-4) */
 const ARTIFACT_EFFECTS = [
   { id: 'prestige_coin', icon: '💫', name: '환생 코인 추가',       kind: 'pct', values: [10, 20, 30, 40, 50] },
-  { id: 'pity_cut',      icon: '🎯', name: '뽑기 천장 단축',       kind: 'int', values: [2, 4, 6, 8, 10] },
-  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  kind: 'pct', values: [4, 8, 12, 16, 20] },
-  { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   kind: 'pct', values: [4, 8, 12, 16, 20] },
-  { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  kind: 'pct', values: [4, 8, 12, 16, 20] },
-  { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   kind: 'pct', values: [4, 8, 12, 16, 20] }
+  { id: 'tier_up',       icon: '⬆️', name: '카드 티어 업그레이드', kind: 'pct', values: [1, 2, 3, 4, 5] },
+  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'offline_bonus', icon: '🍔', name: '방치 보상 보너스',     kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'slot_payout',   icon: '🎰', name: '슬롯 당첨금 보너스',   kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'gacha_disc',    icon: '🎟️', name: '카드 뽑기 비용 할인',  kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'dsp_instant',   icon: '⚡', name: '파견 즉시 완료',       kind: 'pct', values: [2, 4, 6, 8, 10] }
 ];
 const ARTIFACT_BY_ID = {};
 for (const e of ARTIFACT_EFFECTS) ARTIFACT_BY_ID[e.id] = e;

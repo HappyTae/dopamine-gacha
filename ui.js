@@ -912,11 +912,15 @@ function artifactHelpHtml() {
   const tierSummary = ARTIFACT_TIERS.map(function (t) { return t.name + ' ' + t.rate + '%'; }).join(' · ');
   const lines = {
     prestige_coin: '환생 1회마다 그 확률로 💫 코인 +1을 더 받아요 (기본 1 + 당첨 1 = 최대 2)',
-    pity_cut: '카드 뽑기 천장이 그만큼 줄어요 (하한 10회)',
+    tier_up: '카드 뽑기 시 그 확률로 +1 티어 카드로 승급해요 (그 뽑기 기계의 최고 티어까지 · 최고 티어면 그대로)',
     dup_star: '중복 카드가 나올 때 그 확률로 ★2배',
     dsp_double: '파견 수령 시 그 확률로 치킨 2배',
     stat_disc: '스탯 강화 비용이 그만큼 할인돼요 (표시·차감 동일)',
-    slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급 · 연속 발동 불가 (무료 스핀 바로 다음 1회는 건너뜀)'
+    slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급 (연속 발동 가능)',
+    offline_bonus: '방치 보상 수령량이 그만큼 늘어요 (최대 24시간 · 모달 표시·실제 지급 동일)',
+    slot_payout: '슬롯 당첨금이 그만큼 늘어요 (수동·자동·⚡ 즉시 공통 · 표시·지급 동일)',
+    gacha_disc: '카드 뽑기 비용이 그만큼 할인돼요 (1회·10연·50연 버튼 금액·실제 차감 동일)',
+    dsp_instant: '파견을 보낼 때 그 확률로 기다림 0초 즉시 완료돼요 (바로 수령 가능 · 🐔 2배 중첩 가능)'
   };
   const effs = ARTIFACT_EFFECTS.map(function (e) {
     const cells = (e.values || []).map(function (v, i) {
@@ -945,8 +949,8 @@ function artifactHelpHtml() {
       '<div class="ah-sec"><b>5단계 등급 (확률 합 100%)</b></div>' +
       '<div class="ah-tiers">' + tiers + '</div>' +
     '</div></details>' +
-    '<details class="h-tog"><summary>💫 등급별 고정 효과 6종 — 등급이 정해지면 고정값 그대로 적용 (30칸 표)</summary><div class="h-tog-body">' +
-      '<div class="ah-sec"><b>등급별 고정 효과 6종</b> — 등급이 정해지면 그 등급의 고정값이 그대로 적용돼요 (무작위 구간·소수점 없음).</div>' +
+    '<details class="h-tog"><summary>💫 등급별 고정 효과 10종 — 등급이 정해지면 고정값 그대로 적용 (50칸 표)</summary><div class="h-tog-body">' +
+      '<div class="ah-sec"><b>등급별 고정 효과 10종</b> — 등급이 정해지면 그 등급의 고정값이 그대로 적용돼요 (무작위 구간·소수점 없음).</div>' +
       effs +
     '</div></details>';
 }
@@ -1917,6 +1921,7 @@ function renderResults(drops) {
     card.className = 'g-card tier-' + d.item.rank;
     card.innerHTML =
       (d.isNew ? '<span class="new-tag">NEW!</span>' : '') +
+      (d.tierUp ? '<span class="up-tag">⬆️ 승급!</span>' : '') +
       '<span class="tier-badge bg-' + d.item.rank + '">' + TIER_NAMES[d.item.rank] + '</span>' +
       '<div class="card-emoji">' + d.item.icon + '</div>' +
       '<div class="card-name">' + d.item.name + '</div>' +
@@ -1986,7 +1991,10 @@ function playPullFx(bestRank, drops, mk, pityTriggered) {
     renderResults(drops);
     isPulling = false;
     renderAll();
-    if (pityTriggered) toast('🎯 천장 발동! ' + MACHINES[mk].pityName + ' 확정');
+    const upCount = drops.filter(function (d) { return d.tierUp; }).length;
+    if (pityTriggered && upCount > 0) toast('🎯 천장 발동! ' + MACHINES[mk].pityName + ' 확정 · ⬆️ 티어 승급 ' + upCount + '장');
+    else if (pityTriggered) toast('🎯 천장 발동! ' + MACHINES[mk].pityName + ' 확정');
+    else if (upCount > 0) toast('⬆️ 아티팩트 티어 승급! ' + upCount + '장이 +1 티어로 올라갔어요');
   }, fxLevel >= 1 ? 160 : 120);
 }
 
@@ -2045,12 +2053,14 @@ function renderGacha() {
   }
 
   document.getElementById('pityLabel').textContent = '🎯 ' + m.pityName + ' 천장';
-  const pityCap = machinePityMax(state.machine);   /* 🏵️ '뽑기 천장 단축' 반영 */
+  const pityCap = machinePityMax(state.machine);
   document.getElementById('pityText').textContent = Math.min(state.pity[state.machine], pityCap) + ' / ' + pityCap;
   document.getElementById('pityBar').style.width = Math.min(100, (state.pity[state.machine] / pityCap) * 100) + '%';
+  const gachaDiscPct = Math.round((1 - artifactGachaCostMult()) * 100);
   document.getElementById('machineNote').textContent =
     m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + pityCap + '회 ' + m.pityName +
     ' · 뽑을수록 +2.5% (50회부터 +1.2%)' +
+    (gachaDiscPct > 0 ? ' · 🏵️ 비용 -' + gachaDiscPct + '%' : '') +
     (unlocked ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
   const gachaHelpMachine = document.getElementById('gachaHelpMachine');
   if (gachaHelpMachine) {
@@ -2932,12 +2942,13 @@ function slotResultText(last) {
     return SLOT_BY_ID[id] ? SLOT_BY_ID[id].icon : '❓';
   }).join(' ');
   const freeTag = r.free ? ' · 🆓 무료 스핀 +🍔 ' + fmt(r.refund) : '';
+  const payoutTag = (r.payoutBonus > 0) ? ' · 🎰 보너스 +🍔 ' + fmt(r.payoutBonus) : '';
   if (r.kind === 'jackpot') {
     return (r.mult >= 30 ? '👑 잭팟! ' : '✨ 3개 일치! ') + icons +
       ' · ×' + r.mult + ' · +🍔 ' + fmt(r.win) +
-      (r.chicken ? ' · 🍗 +' + fmtChicken(r.chicken) : '') + freeTag;
+      (r.chicken ? ' · 🍗 +' + fmtChicken(r.chicken) : '') + payoutTag + freeTag;
   }
-  if (r.kind === 'pair') return '2개 일치 · ×' + SLOT_PAIR_MULT + ' · +🍔 ' + fmt(r.win) + freeTag;
+  if (r.kind === 'pair') return '2개 일치 · ×' + SLOT_PAIR_MULT + ' · +🍔 ' + fmt(r.win) + payoutTag + freeTag;
   if (r.free) return '🆓 무료 스핀! · +🍔 ' + fmt(r.refund) + ' 환급';
   return '다음 기회에! · -🍔 ' + fmt(r.bet);
 }
@@ -2986,6 +2997,15 @@ function renderSlot() {
       ? fmt(slotGame.spins) + '회 · 잭팟 ' + fmt(slotGame.jackpots) +
         ' · ' + (net > 0 ? '+' : net < 0 ? '-' : '') + fmt(Math.abs(net))
       : '';
+  }
+
+  /* 🏵️ '슬롯 당첨금 보너스'가 켜져 있으면 배당 안내 줄에도 같은 %를 표시 */
+  const payoutEl = document.getElementById('slotPayout');
+  if (payoutEl) {
+    if (!payoutEl.dataset.base) payoutEl.dataset.base = payoutEl.textContent;
+    const payoutPct = Math.round((artifactSlotPayoutMult() - 1) * 100);
+    const ptxt = payoutEl.dataset.base + (payoutPct > 0 ? ' · 🎰 보너스 +' + payoutPct + '%' : '');
+    if (payoutEl.textContent !== ptxt) payoutEl.textContent = ptxt;
   }
 
   const res = document.getElementById('slotResult');
@@ -4457,6 +4477,11 @@ function checkOffline() {
   const dur = mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분';
   document.getElementById('offDurText').textContent = dur + ' 동안 방치 수익이 쌓였어요!';
   document.getElementById('offGemText').textContent = '+' + fmt(pendingOff) + ' 🍔';
+  const offMult = artifactOfflineMult();
+  const offBonusEl = document.getElementById('offBonusText');
+  if (offBonusEl) offBonusEl.textContent = offMult > 1
+    ? '🏵️ 🍔 방치 보상 보너스 +' + Math.round((offMult - 1) * 100) + '% 적용'
+    : '';
   openModal('offlineModal');
 }
 
