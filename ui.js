@@ -607,7 +607,8 @@ function renderRelicBar() {
         '</span>' +
       '</button>' +
       (relicCanPromote(rid)
-        ? '<button class="relic-promote" data-relicpromote="' + rid + '">⬆️ 승급 · 🍗' + cost + '</button>'
+        ? '<button class="relic-promote" data-relicpromote="' + rid + '"' +
+            ((state.chicken || 0) < cost ? ' disabled' : '') + '>⬆️ 승급 · 🍗' + cost + '</button>'
         : '<button class="relic-cta" data-relicopen="1" style="cursor:pointer;">🔄 교체</button>') +
     '</div>';
   }
@@ -641,6 +642,21 @@ function renderRelicBar() {
       upgradeRelicGrade(pb.getAttribute('data-relicpromote'));
     });
   });
+}
+
+/* ⬆️ 유물 승급 버튼 — 치킨이 모자라면 못 누르는 버튼(회색)으로 맞칩니다.
+   전투 탭 유물 바 · 유물 목록 · 유물 도감의 승급 버튼을 한 번에 갱신한다.
+   1초 틱과 renderAll 에서 불려 치킨이 모이는 대로 바로 활성화된다. */
+function updateRelicPromoteButtons() {
+  const ch = state.chicken || 0;
+  const nodes = document.querySelectorAll('[data-relicpromote], [data-act="promote"], [data-rcx="promote"]');
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    const rid = el.getAttribute('data-relicpromote') || el.getAttribute('data-id');
+    if (!rid) continue;
+    const c = relicNextGradeCost(rid);
+    el.disabled = (c == null) || ch < c;
+  }
 }
 
 function relicPullRowHtml(p, i) {
@@ -1640,6 +1656,7 @@ function renderRelicList() {
     items.push(relicRowItem(r));
   }
   patchList(list, items);
+  updateRelicPromoteButtons();
 }
 
 /* 정렬 — 기본(승급 우선)은 예전 그대로, 나머지는 고른 기준으로 */
@@ -1699,7 +1716,11 @@ function relicRowItem(r) {
       ? '<button class="btn rc-btn rc-btn-off" data-act="unequip" data-id="' + id + '">해제</button>'
       : '<button class="btn btn-1 rc-btn" data-act="equip" data-id="' + id + '">장착</button>';
     const upBtn = r.promotable
-      ? '<button class="btn rc-btn rc-btn-up" data-act="promote" data-id="' + id + '">⬆️ 🍗' + relicNextGradeCost(id) + '</button>'
+      ? (function () {
+          const upCost = relicNextGradeCost(id);
+          return '<button class="btn rc-btn rc-btn-up" data-act="promote" data-id="' + id + '"' +
+            ((state.chicken || 0) < upCost ? ' disabled' : '') + '>⬆️ 🍗' + upCost + '</button>';
+        })()
       : '';
     /* ⬆️ 승급은 줄의 맨 오른쪽 끝 — 장착/해제 버튼이 있어도 승급이 가장 오른쪽 */
     btns = '<div class="rc-btns">' + eqBtn + upBtn + '</div>';
@@ -3507,6 +3528,7 @@ function renderRelicCodex() {
 
   renderRelicFilters();
   renderRelicGrid();
+  updateRelicPromoteButtons();
 }
 
 /* 🏺 유물 도감 전투 보너스 박스 — 카드 도감 .codex-box 와 같은 규격 */
@@ -3618,9 +3640,11 @@ function renderRelicGrid() {
       btns = '<button class="btn rcx-btn rc-btn-lock" disabled>🔒 뽑기로 획득</button>';
     } else {
       if (promotable) {
-        btns += '<button class="btn rcx-btn rc-btn-up" data-rcx="promote" data-id="' + def.id + '">⬆️ ' +
+        const upCost = relicNextGradeCost(def.id);
+        btns += '<button class="btn rcx-btn rc-btn-up" data-rcx="promote" data-id="' + def.id + '"' +
+          ((state.chicken || 0) < upCost ? ' disabled' : '') + '>⬆️ ' +
           relicGradeDef(relicGradeOf(def.id) + 1).name + ' 승급 · 🍗' +
-          relicNextGradeCost(def.id) + '</button>';
+          upCost + '</button>';
       }
       if (!isOn) {
         btns += '<button class="btn btn-1 rcx-btn" data-rcx="equip" data-id="' + def.id + '">장착하기</button>';
@@ -3860,6 +3884,7 @@ function renderBattle() {
           chip.addEventListener('click', function () {
             if (battle && battle.running) { toast('전투가 끝나면 이동할 수 있어요'); return; }
             if (battleAuto) battleAutoOff('manual');
+            if (pve.stage !== stageNum) battleAutoRetries = 0;   /* 스테이지 변경 시 연패 카운터 리셋 */
             pve.stage = stageNum;
             saveAll();
             renderBattle();
@@ -4027,6 +4052,7 @@ function logLine(txt) {
 /* ♻️ 패배시 재도전 스위치 — 화면 설정이라 저장한다(연속 도전 자체는 저장하지 않음) */
 function toggleRetryOnLose() {
   battleRetryOnLose = !battleRetryOnLose;
+  if (!battleRetryOnLose) battleAutoRetries = 0;   /* 재도전 해제 시 연패 카운터 리셋 */
   try { localStorage.setItem(RETRY_ON_LOSE_KEY, battleRetryOnLose ? '1' : '0'); } catch (e) {}
   updateAutoBattleUI();
   toast(battleRetryOnLose
@@ -4054,8 +4080,8 @@ function updateAutoBattleUI() {
   if (txt) txt.textContent = pending
     ? '⏹ 이번 전투가 끝나면 멈춰요'
     : battleAuto
-      ? (battleAutoRetries > 0
-          ? '🔁 STAGE ' + pve.stage + ' · 재도전 ' + battleAutoRetries + '회째'
+      ? (battleRetryOnLose && battleAutoRetries > 0
+          ? '🔁 STAGE ' + pve.stage + ' · 재도전 ' + battleAutoRetries + '연패'
           : '🔁 STAGE ' + pve.stage + ' 진행 중')
       : '';
   const sk = document.getElementById('autoStreak');
@@ -4103,6 +4129,7 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       nextBtn.addEventListener('click', function () {
         if (pve.stage <= stageNum) {
           pve.stage = stageNum + 1;
+          battleAutoRetries = 0;   /* 스테이지 변경 시 연패 카운터 리셋 */
           saveAll();
         }
         closeModal('resultModal');
@@ -4114,7 +4141,7 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
     box.innerHTML =
       '<div class="res-emoji">💀</div>' +
       '<div class="res-title">패배…</div>' +
-      '<div class="modal-sub">적 전투력이 더 높아요. 카드를 더 모으거나 각성을 올리고, 덱을 바꿔 보세요.</div>' +
+      '<div class="modal-sub">적이 더 강해요. 카드를 더 모으거나 각성을 올리고, 덱을 바꿔 보세요.</div>' +
       (pending ? '<div class="res-reward" style="color: var(--text-muted);">첫 클리어 보상은 아직 남아 있어요</div>' : '') +
       '<div class="res-btns">' +
         '<button class="btn btn-1" id="retryBtn" aria-label="다시 도전">다시 도전</button>' +
@@ -4303,15 +4330,10 @@ function openAutoBuild() {
 }
 
 function renderAutoBuild(plan) {
-  const ratio = plan.powerRatio;
-  const cls = ratio >= 1.05 ? 'high' : (ratio <= 0.95 ? 'low' : 'even');
-  /* 아주 작은 비율은 0.00 으로 보이지 않게 <0.01 로 적는다 */
-  const ratioTxt = ratio >= 10 ? ratio.toFixed(0)
-    : (ratio > 0 && ratio < 0.01 ? '<0.01' : ratio.toFixed(2));
+  /* 20261225-5: 적 전투력(과 대비 배율)은 표시하지 않는다 — 내 덱 전투력만 보여 준다.
+     추천 계산에 쓰는 plan.enemyPower · plan.powerRatio 는 내부용으로 그대로 둔다. */
   document.getElementById('aabSummary').innerHTML =
-    '<span class="aab-sum-l">STAGE ' + plan.stage.stage + ' · 내 덱 <b>' + fmt(plan.myPower) +
-      '</b> vs 적 <b>' + fmt(plan.enemyPower) + '</b></span>' +
-    '<span class="aab-sum-r ' + cls + '">×' + ratioTxt + '</span>';
+    '<span class="aab-sum-l">STAGE ' + plan.stage.stage + ' · 내 덱 <b>' + fmt(plan.myPower) + '</b></span>';
 
   const hint = document.getElementById('aabSlotHint');
   if (plan.slots < 3) {
@@ -4439,6 +4461,7 @@ function renderAll() {
     updatePullButtons();
     updateStatButtons();
     updateSlotButtons();
+    updateRelicPromoteButtons();
   });
   /* 🏵️ 아티팩트 해금 순간 1회 자동 팝업 — 페이지 로드·모든 렌더에서 안전하게 체크 */
   checkArtifactUnlockPopup();
@@ -4473,8 +4496,15 @@ function checkOffline() {
   const cappedMs = Math.min(rawMs, OFFLINE_CAP_SEC * 1000); // 최대 24시간 · 지급률 100%
   pendingOff = offlineGain(cappedMs);
   if (pendingOff <= 0) return;
-  const mins = Math.floor(cappedMs / 60000);
-  const dur = mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분';
+  /* 20261225-5: 1분(60초) 미만은 초 단위로 — 40초 자리 비움 → "40초 동안" */
+  const secs = Math.floor(cappedMs / 1000);
+  let dur;
+  if (secs < 60) {
+    dur = secs + '초';
+  } else {
+    const mins = Math.floor(secs / 60);
+    dur = mins >= 60 ? Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분' : mins + '분';
+  }
   document.getElementById('offDurText').textContent = dur + ' 동안 방치 수익이 쌓였어요!';
   document.getElementById('offGemText').textContent = '+' + fmt(pendingOff) + ' 🍔';
   const offMult = artifactOfflineMult();
@@ -5607,6 +5637,7 @@ setInterval(function () {
   updatePullButtons();
   updateStatButtons();
   updateSlotButtons();
+  updateRelicPromoteButtons();
   if (document.getElementById('boostModal').classList.contains('show')) renderBoost();
   updateFightButtonUI();
   renderArtifactPanel();

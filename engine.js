@@ -3954,7 +3954,7 @@ function finishBattle(win, fast) {
     if (battleRetryOnLose) {
       battleAutoRetries += 1;
       battleAutoStreak = 0;
-      toast('💀 패배 · STAGE ' + stageNum + ' 재도전 (' + battleAutoRetries + '회째)');
+      toast('💀 패배 · STAGE ' + stageNum + ' 재도전 ' + battleAutoRetries + '연패');
       updateAutoBattleUI();
       if (battleAutoTimer) { clearTimeout(battleAutoTimer); battleAutoTimer = null; }
       battleAutoTimer = setTimeout(function () {

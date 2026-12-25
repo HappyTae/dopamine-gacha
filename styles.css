@@ -4616,28 +4616,30 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 
 .relic-pool-note:empty { display: none; }
 
-/* 📉 낮은 등급 우선 — 1회 · 5회 뽑기 버튼 오른쪽의 작은 비율 토글 (2026-12-20) */
+/* 📉 낮은 등급 우선 — 20261225-5: 1회·5회 뽑기 버튼은 50:50 한 줄,
+   체크박스는 바로 아래 별도 한 줄(전체 폭)로 내려 320px에서도 한 줄로 보인다 */
 .rp-btns.rp-btns--with-low,
 .rg-btns.rg-btns--with-low {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 74px;
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 9px;
   align-items: stretch;
 }
 
 .relic-low-toggle {
+  grid-column: 1 / -1;
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 5px 4px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.15;
   text-align: center;
@@ -6977,3 +6979,36 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 #tutSteps .h-list > li { font-size: 11px; line-height: 1.5; }
 #tutSteps .h-tog > summary { font-size: 11px; }
 #tutSteps .tut-sec-title { margin-top: 4px; }
+
+/* ================= 🚫 못 누르는 버튼 = 꺼진 회색 비활성 톤 통일 (20261225-5) =================
+   재화 부족·잠금 등으로 실제로 누를 수 없는 버튼은 10회 뽑기와 같은 회색 톤 하나로 통일한다.
+   대상: 50회 뽑기·5회 강화·치킨 상점 강화·파견 수령·유물 뽑기/승급·아티팩트 뽑기/2번 슬롯 열기·
+   환생 상점·슬롯머신 스핀 등 앱 안의 모든 비활성 버튼. (재화 부족 토스트는 넣지 않는다) */
+button:disabled {
+  background: #33333d !important;
+  border-color: var(--border) !important;
+  color: #b9b9c4 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  cursor: not-allowed !important;
+  animation: none !important;
+}
+button:disabled .pull-sub,
+button:disabled .rg-sub,
+button:disabled .ss-sub,
+button:disabled .am-lock-state,
+button:disabled .am-rr-cost,
+button:disabled .sc-val { color: var(--text-dim) !important; }
+
+/* 슬롯 배팅 칩 — 고를 수는 있지만 지금 햄버거로는 감당 못 하는 금액도 같은 회색 톤으로 */
+.slot-chip.poor {
+  opacity: 1;
+  background: #262633;
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+.slot-chip.poor .sc-val { color: var(--text-dim); }
+.slot-chip.poor.active { border-color: #52525b; background: #2c2c37; color: var(--text-sub); }
+.slot-chip.poor.active .sc-val { color: var(--text-sub); }
