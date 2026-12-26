@@ -10,6 +10,10 @@
 
 const KEYS = { state: 'ng_state_v5', owned: 'ng_owned_v5', pve: 'ng_pve_v5' };
 
+/* 스테이지 저장값 이상치 방어용 상한 — 극단값(1e9 등)이 세이브에 들어와도
+   전투 스테이지 칩·파견 피커가 멈추지 않게 로더와 칩 생성 루프가 함께 쓴다 */
+const STAGE_MAX = 1000;
+
 /* 👻 환생 흔적 — 한 번이라도 획득한 카드 목록. 기존 저장 키와 분리된 ng_ever_owned_v1 에만 저장한다.
    owned·★·도감 보너스·업적·전투 계산에는 쓰지 않고, 도감 표시에만 쓴다. */
 const EVER_OWNED_KEY = 'ng_ever_owned_v1';
@@ -62,31 +66,31 @@ const pve = loadJSON(KEYS.pve, {
 if (!state.pity || typeof state.pity !== 'object') state.pity = clone(PITY_DEFAULT);
 if (!state.pulls || typeof state.pulls !== 'object') state.pulls = clone(PULL_DEFAULT);
 for (const mk of MACHINE_ORDER) {
-  if (typeof state.pity[mk] !== 'number') state.pity[mk] = 0;
-  if (typeof state.pulls[mk] !== 'number') state.pulls[mk] = 0;
+  if (typeof state.pity[mk] !== 'number' || !isFinite(state.pity[mk])) state.pity[mk] = 0;
+  if (typeof state.pulls[mk] !== 'number' || !isFinite(state.pulls[mk])) state.pulls[mk] = 0;
 }
 if (!MACHINES[state.machine]) state.machine = 'rookie';
-if (typeof state.gems !== 'number' || isNaN(state.gems)) state.gems = 500;
-if (typeof state.lastSavedAt !== 'number') state.lastSavedAt = Date.now();
+if (typeof state.gems !== 'number' || !isFinite(state.gems)) state.gems = 500;
+if (typeof state.lastSavedAt !== 'number' || !isFinite(state.lastSavedAt)) state.lastSavedAt = Date.now();
 
-if (typeof state.chicken !== 'number' || isNaN(state.chicken)) state.chicken = 0;
+if (typeof state.chicken !== 'number' || !isFinite(state.chicken)) state.chicken = 0;
 state.chicken = Math.floor(state.chicken);
-if (typeof state.boostLv !== 'number' || isNaN(state.boostLv)) state.boostLv = 0;
+if (typeof state.boostLv !== 'number' || !isFinite(state.boostLv)) state.boostLv = 0;
 state.boostLv = Math.max(0, Math.floor(state.boostLv));
 
 /* 스탯 강화: 기존 저장값에 없어도 0 으로 안전하게 시작 (하위 호환) */
-if (typeof state.statHpPct !== 'number' || isNaN(state.statHpPct)) state.statHpPct = 0;
+if (typeof state.statHpPct !== 'number' || !isFinite(state.statHpPct)) state.statHpPct = 0;
 state.statHpPct = Math.max(0, Math.floor(state.statHpPct));
-if (typeof state.statAtkPct !== 'number' || isNaN(state.statAtkPct)) state.statAtkPct = 0;
+if (typeof state.statAtkPct !== 'number' || !isFinite(state.statAtkPct)) state.statAtkPct = 0;
 state.statAtkPct = Math.max(0, Math.floor(state.statAtkPct));
-if (typeof state.statPulls !== 'number' || isNaN(state.statPulls)) state.statPulls = 0;
+if (typeof state.statPulls !== 'number' || !isFinite(state.statPulls)) state.statPulls = 0;
 state.statPulls = Math.max(0, Math.floor(state.statPulls));
 state.autoDeck = !!state.autoDeck;
 state.autoDispatch = !!state.autoDispatch;
 
 if (!owned || typeof owned !== 'object' || Array.isArray(owned)) owned = {};
 for (const k in owned) {
-  if (typeof owned[k] !== 'number') delete owned[k];
+  if (typeof owned[k] !== 'number' || !isFinite(owned[k])) delete owned[k];
 }
 
 /* 👻 한 번이라도 획득한 카드 흔적 — { 카드id: 1 }.
@@ -135,16 +139,17 @@ function ghostCardCount() {
 mergeOwnedIntoEverOwned();
 
 if (!Array.isArray(pve.cleared)) pve.cleared = [];
-if (typeof pve.maxCleared !== 'number') pve.maxCleared = 0;
+if (typeof pve.maxCleared !== 'number' || !isFinite(pve.maxCleared) || pve.maxCleared < 0) pve.maxCleared = 0;
+pve.maxCleared = Math.min(STAGE_MAX, Math.floor(pve.maxCleared));
 if (!Array.isArray(pve.deck)) pve.deck = [null, null, null];
 while (pve.deck.length < 3) pve.deck.push(null);
 pve.deck = pve.deck.slice(0, 3).map(function (id) {
   return (typeof id === 'string' && owned[id]) ? id : null;
 });
 if (typeof pve.stage !== 'number' || !isFinite(pve.stage) || pve.stage < 1) pve.stage = 1;
-pve.stage = Math.floor(pve.stage);
-if (typeof pve.wins !== 'number') pve.wins = 0;
-if (typeof pve.losses !== 'number') pve.losses = 0;
+pve.stage = Math.min(STAGE_MAX, Math.floor(pve.stage));
+if (typeof pve.wins !== 'number' || !isFinite(pve.wins) || pve.wins < 0) pve.wins = 0;
+if (typeof pve.losses !== 'number' || !isFinite(pve.losses) || pve.losses < 0) pve.losses = 0;
 
 /* =================   · 환생(프레스티지) 상태 ================= */
 
@@ -365,6 +370,9 @@ function saveArtifact() {
      페이지를 열기만 해서는 저장하지 않고, 코인을 쓰거나 환생할 때만 새 키를 만든다.
    · prestige.count 가 syncedCount 보다 크면(다른 기기에서 환생 등) 그 차액만 더해
      어떤 상태에서도 코인이 누락되지 않는다. */
+/* 마지막 syncPShopCoins 지급 내역 — 환생 토스트가 추가 보너스를 안내하는 데 쓴다.
+   loadPShop IIFE 안에서 syncPShopCoins()가 이 값을 쓰므로 반드시 그 위에서 선언한다(TDZ 방지). */
+let lastPShopGrant = { add: 0, bonus: 0 };
 let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatch: 0 }, frac: 0 };
 
 (function loadPShop() {
@@ -403,9 +411,6 @@ function fmtCoin(v) {
   parts[0] = Number(parts[0]).toLocaleString();
   return parts.join('.');
 }
-
-/* 마지막 syncPShopCoins 지급 내역 — 환생 토스트가 추가 보너스를 안내하는 데 쓴다 */
-let lastPShopGrant = { add: 0, bonus: 0 };
 
 /* 환생 횟수와 보유 코인을 맞춘다 (부족한 만큼만 더한다)
    🏵️ 아티팩트 '환생 코인 추가'가 장착되어 있으면 새로 환생한 회차마다 각각 그 확률(pct%)로 💫 +1을 더 받는다.
@@ -602,9 +607,10 @@ try {
   if (rawAch) {
     const parsedAch = JSON.parse(rawAch);
     if (parsedAch && Array.isArray(parsedAch.claimed)) {
-      ach.claimed = parsedAch.claimed.filter(function (id) {
+      /* 같은 업적 id가 중복 저장된 손상·편집 세이브에서도 배율이 두 번 합산되지 않게 중복을 제거한다 */
+      ach.claimed = Array.from(new Set(parsedAch.claimed.filter(function (id) {
         return typeof id === 'string' && !!ACH_BY_ID[id];
-      });
+      })));
     }
   }
 } catch (e) { ach = { claimed: [] }; }
@@ -612,7 +618,7 @@ try {
 /* 🏆 업적 영구 배율 — 별도 저장·마이그레이션 없이 수령한 id 의 %p 를 매번 합산한다 */
 function achMiningPct() {
   let s = 0;
-  for (const id of ach.claimed) {
+  for (const id of new Set(ach.claimed)) {
     const a = ACH_BY_ID[id];
     if (a && a.miningPct) s += a.miningPct;
   }
@@ -621,7 +627,7 @@ function achMiningPct() {
 
 function achStatPct() {
   let s = 0;
-  for (const id of ach.claimed) {
+  for (const id of new Set(ach.claimed)) {
     const a = ACH_BY_ID[id];
     if (a && a.statPct) s += a.statPct;
   }
@@ -1195,11 +1201,6 @@ function toggleArtifactSlotActive(slot) {
   saveArtifact();
   saveAll();
   return artifactSlotEnabled(slot);
-}
-
-/* 장착+활성인 아티팩트가 이 효과일 때만 그 효과 정의를 돌려준다 (1번·2번 슬롯 모두) */
-function artifactActiveEffect(id) {
-  return artifactActiveSlotOf(id) ? (ARTIFACT_BY_ID[id] || null) : null;
 }
 
 /* 🔒 종류 고정 대상 슬롯 — 두 슬롯이 모두 차 있을 때만 2번을 고를 수 있고, 빈 슬롯은 대상이 되지 않는다 */
@@ -2110,7 +2111,8 @@ function executeStatPull(count) {
 
 /* ============ 숫자/계산 ============ */
 function fmt(n) {
-  n = Math.floor(n);
+  n = Math.floor(Number(n));
+  if (!isFinite(n)) return '0';
   if (n < 1000) return n.toLocaleString();
   const units = ['K', 'M', 'B', 'T'];
   let u = -1, v = n;
@@ -2122,7 +2124,8 @@ function fmt(n) {
 }
 
 function fmtChicken(n) {
-  return Math.floor(n).toLocaleString();
+  n = Math.floor(Number(n));
+  return (isFinite(n) ? n : 0).toLocaleString();
 }
 
 /* 치킨 보상 표시용 축약 — 1만 미만은 정확한 숫자, 그 이상은 fmt() 단위(K·M·B·T)와 맞춘다.
@@ -2768,14 +2771,19 @@ function achReadyList() {
   return out;
 }
 
-/* 계열에서 지금 열린 단계 = 가장 앞선 미수령 단계 (모두 수령했으면 null) */
+/* 계열에서 지금 열린 단계 = 아직 미수령이고 조건을 채운(바로 수령 가능한) 단계가 있으면 그중 가장 앞선 단계.
+   없으면 가장 앞선 미수령 단계 (모두 수령했으면 null).
+   (숨겨진 아티팩트 업적처럼 단계 순서와 달성 순서가 다른 계열에서도 카드의 수령 버튼과 배지가 어긋나지 않는다) */
 function achChainOpen(group) {
   const steps = ACH_CHAIN_STEPS[group] || [];
+  let firstOpen = null;
   for (const a of steps) {
     if (achHiddenNow(a)) continue;
-    if (!isAchClaimed(a.id)) return a;
+    if (isAchClaimed(a.id)) continue;
+    if (achValue(a) >= a.target) return a;
+    if (!firstOpen) firstOpen = a;
   }
-  return null;
+  return firstOpen;
 }
 
 function saveAch() {

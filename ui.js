@@ -1052,7 +1052,7 @@ function renderArtifactPanel() {
   if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
 
   const am = document.getElementById('artifactModal');
-  if (am && am.classList.contains('show')) updateArtifactModalPullBtn();
+  if (am && am.classList.contains('show')) updateArtifactModalChicken();
 }
 
 /* 치킨 상점 안 아티팩트 섹션 — 아티팩트 상세 팝업(#artifactModal)과 완전히 같은 슬롯 카드
@@ -1096,19 +1096,6 @@ function updateArtifactModalChicken() {
   if (!ch) return;
   const txt = '🍗 ' + fmtChickenShort(state.chicken || 0);
   if (ch.textContent !== txt) ch.textContent = txt;
-}
-
-function updateArtifactModalPullBtn() {
-  updateArtifactModalChicken();
-  const btn = document.getElementById('artifactModalPullBtn');
-  if (!btn || !artifactUnlocked()) return;
-  const cost = artifactCost();
-  const costEl = document.getElementById('artifactModalCostText');
-  if (costEl) {
-    const txt = '🍗 ' + fmtChicken(cost);
-    if (costEl.textContent !== txt) costEl.textContent = txt;
-  }
-  btn.disabled = !!artifact.pending || state.chicken < cost;
 }
 
 function toggleArtifactPanelHelp() {
@@ -1221,7 +1208,6 @@ function renderArtifactModal() {
   if (body.innerHTML !== html) body.innerHTML = html;
   const help = document.getElementById('artifactHelpBox');
   if (help && !help.innerHTML) help.innerHTML = artifactHelpHtml();
-  updateArtifactModalPullBtn();
 }
 
 function renderArtifactModalIfOpen() {
@@ -2522,6 +2508,7 @@ function executePrestige() {
 
   /* 초기화: 햄버거·뽑기·천장·스탯·카드·전투·파견 */
   state.gems = pshopStartGems();   /* 기본 500 + 🍔 시작 버거 부스트 (상점 특성) */
+  state.machine = 'rookie';        /* 전투 진행도를 0으로 되돌리므로 잠긴 뽑기 기계 대신 기본 해금 기계로 복귀 */
   state.pulls = clone(PULL_DEFAULT);
   state.pity = clone(PITY_DEFAULT);
   state.statHpPct = 0;
@@ -2828,7 +2815,7 @@ function renderDspPicker() {
   const i = dspEditing;
   if (i < 0 || i >= DSP_MAX_SLOTS) return;
   const slot = dispatch.slots[i];
-  const maxOk = Math.max(1, Math.floor(pve.maxCleared || 1));
+  const maxOk = Math.min(STAGE_MAX, Math.max(1, Math.floor(pve.maxCleared || 1)));
   const titleEl = document.getElementById('dspPickerTitle');
   if (titleEl) titleEl.textContent = '🗺️ SLOT ' + (i + 1) + ' 파견 편성';
   const subEl = document.getElementById('dspPickerSub');
@@ -3871,7 +3858,7 @@ function renderBattle() {
   if (strip.__sig !== stripSig) {
     strip.__sig = stripSig;
     strip.innerHTML = '';
-    const lastShown = Math.max(15, pve.maxCleared + 2, pve.stage);
+    const lastShown = Math.min(STAGE_MAX + 2, Math.max(15, pve.maxCleared + 2, pve.stage));
     for (let n = 1; n <= lastShown; n++) {
       const locked = n > pve.maxCleared + 1;
       const cleared = pve.cleared.indexOf(n) >= 0;
@@ -5281,8 +5268,6 @@ function bindEvents() {
   });
   const closeArtifactBtn = document.getElementById('closeArtifactBtn');
   if (closeArtifactBtn) closeArtifactBtn.addEventListener('click', function () { closeModal('artifactModal'); });
-  const artifactModalPullBtn = document.getElementById('artifactModalPullBtn');
-  if (artifactModalPullBtn) artifactModalPullBtn.addEventListener('click', onArtifactPullClick);
   const artifactConfirmCancelBtn = document.getElementById('artifactConfirmCancelBtn');
   if (artifactConfirmCancelBtn) artifactConfirmCancelBtn.addEventListener('click', function () {
     artifactRerollTarget = 0;
