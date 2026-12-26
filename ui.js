@@ -2490,10 +2490,23 @@ function openPrestigeConfirmModal() {
   openModal('prestigeConfirmModal');
 }
 
+/* 환생 실패 롤백용 — 평범한 객체 내용을 통째로 되돌린다 */
+function restorePlainObject(target, src) {
+  for (const k of Object.keys(target)) delete target[k];
+  Object.assign(target, clone(src));
+}
+
 /* 환생 실행 — 초기화 + 영구 배율 누적 */
 function executePrestige() {
   if (!prestigeUnlocked()) { toast('STAGE ' + prestigeUnlockStage() + ' 클리어 시 환생이 해금돼요'); return false; }
   if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return false; }
+
+  /* 20261226-3: 저장 실패 시 되돌릴 메모리 스냅샷 — 카드·스테이지만 초기화되고
+     환생 보너스는 날아가는 부분 저장 상태를 막는다 */
+  const prevSnap = {
+    prestige: clone(prestige), pshop: clone(pshop), lastGrant: clone(lastPShopGrant),
+    state: clone(state), owned: clone(owned), pve: clone(pve), dispatch: clone(dispatch)
+  };
 
   const mc = Math.floor(pve.maxCleared || 0);
   const gain = prestigeGain(mc);
@@ -2531,15 +2544,30 @@ function executePrestige() {
   lastShopResultsHtml = null;
 
   /* 영구 유지: state.chicken · state.boostLv · 유물 · 업적 · 환생 정보 · 🛒 상점 · 🏵️ 아티팩트(ng_artifact_v1 은 건드리지 않는다) */
-  savePrestige();
+  let saved = savePrestige();
   const coinsBefore = pshop.coins;
   lastPShopGrant = { add: 0, bonus: 0 };
   syncPShopCoins();   /* 💫 환생 코인 +1 (+ 🏵️ 아티팩트 '환생 코인 추가'는 확률로 +1) — 환생 횟수와 코인을 맞춘다 */
   const grantBonus = lastPShopGrant.bonus || 0;
-  savePShop();
+  if (saved) saved = savePShop();
   const coinsGained = pshopRoundCoins(pshop.coins - coinsBefore);
-  saveDispatch();
-  saveAll();
+  if (saved) saved = saveDispatch();
+  if (saved) saved = saveAll();
+  if (!saved) {
+    /* 하나라도 기기에 저장하지 못했으면 환생 전 상태로 통째로 되돌린다 (최대한 디스크도 복구) */
+    restorePlainObject(prestige, prevSnap.prestige);
+    restorePlainObject(pshop, prevSnap.pshop);
+    lastPShopGrant = prevSnap.lastGrant;
+    restorePlainObject(state, prevSnap.state);
+    owned = prevSnap.owned;
+    restorePlainObject(pve, prevSnap.pve);
+    restorePlainObject(dispatch, prevSnap.dispatch);
+    savePrestige(); savePShop(); saveDispatch(); saveAll();
+    toast('⚠️ 저장 공간이 부족해 환생을 저장하지 못했어요. 공간을 비우고 다시 시도해 주세요.');
+    renderAll();
+    renderPrestigeModal();
+    return false;
+  }
 
   lastPrestige = {
     count: prestige.count,

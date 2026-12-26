@@ -36,6 +36,9 @@
 
   var AUTO_SAVE_MS = 10000;                  /* 게임 상태 변경 후 자동 저장까지 10초 디바운스 */
   var SAVE_KEY_PREFIX = 'ng_';
+  var REQUEST_TIMEOUT_MS = 10000;            /* Supabase 요청 무응답 타임아웃(20261226-3) — 체인·버튼 고착 방지 */
+  var CHECK_RETRY_MS = 1500;                 /* 클라우드 확인 실패 상태에서 화면 복귀 재확인 간격 */
+  var PREV_BACKUP_FAIL_TEXT = '직전 백업 저장에 실패했어요(저장 공간 부족)';
 
   var BACKUP_APP = 'dopamine-gacha';
   var BACKUP_KIND = 'gacha-save-backup';
@@ -61,8 +64,16 @@
     pendingBackupRestore: null,
     refreshPromise: null,    /* 동시 토큰 갱신 중복 방지 */
     syncChecked: false,      /* 이번 실행에서 클라우드 최신 여부를 확인했는지 */
+    checkFailed: false,      /* 클라우드 확인(열기·로그인)이 실패해 아직 자동 저장이 켜지지 않았는지 */
     checkingRemote: false,   /* 원격 최신 여부 확인 중 */
     lastRemoteCheckAt: 0,    /* 마지막 원격 최신 확인 시각 */
+    saveSeq: 0,              /* 저장 요청 세대 번호 — 늦게 온 옛 응답이 새 상태를 되감지 않게 */
+    metaAppliedSeq: 0,       /* meta 에 반영한 마지막 저장 세대 번호 */
+    writeVersion: 0,         /* 로컬 ng_* 쓰기 횟수 — 저장 중 새 변경이 있었는지 판단 */
+    lastSaveMs: 0,           /* updated_at 단조 증가용 (ms) */
+    hideFlushPending: false, /* 화면 가림 저장이 체인에 대기 중인지 */
+    lastHideFlushAt: 0,      /* visibilitychange + pagehide 중복 keepalive 방지 */
+    saveErrShown: false,     /* 수동 저장 실패 메시지를 띄운 상태 — 다음 저장 성공 시 지운다 */
     holdAutoSave: false,     /* 세이브 선택 대기 중에는 자동 저장을 멈춘다 */
     pendingConflict: null,   /* { cloudValues, cloudUpdatedAt } */
     pendingConflictPick: null, /* 'cloud' | 'local' 최종 확인 대기 */
@@ -243,32 +254,52 @@
     return (lGems > cGems || lTime > cTime);
   }
 
-  /* 이 기기 세이브를 values 로 통째로 바꾸고 새로고침 */
+  /* 이 기기 세이브를 values 로 통째로 바꾸고 새로고침
+     20261226-3: 기존 ng_* 키를 먼저 지우지 않는다. 이전 값을 prev 스냅샷에 떠 두고
+     새 값 쓰기가 모두 성공한 뒤에만 남는 옛 키를 지우며, 쓰다가 실패하면 prev 로 롤백한다. */
   function applySaveValues(values) {
     if (!values) return false;
-    var removeKeys = [];
-    try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (typeof k === 'string' && k.indexOf(SAVE_KEY_PREFIX) === 0) removeKeys.push(k);
-      }
-    } catch (e) {}
+    var prev = collectLocalValues();
 
     cloud.suppress = true;
     cloud.blockWrites = false;   /* 내가 쓰는 값은 통과시킨다 */
     if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+
+    var newVals = {};
+    Object.keys(values).forEach(function (key) {
+      if (key.indexOf(SAVE_KEY_PREFIX) !== 0) return;
+      newVals[key] = String(values[key]);
+    });
+    var newKeys = Object.keys(newVals);
+    var writeFailed = false;
     try {
-      for (var j = 0; j < removeKeys.length; j++) localStorage.removeItem(removeKeys[j]);
-      Object.keys(values).forEach(function (key) {
-        if (key.indexOf(SAVE_KEY_PREFIX) !== 0) return;
-        localStorage.setItem(key, String(values[key]));
-      });
+      for (var i = 0; i < newKeys.length; i++) {
+        localStorage.setItem(newKeys[i], newVals[newKeys[i]]);
+      }
     } catch (e) {
+      writeFailed = true;
+    }
+    if (writeFailed) {
+      /* 최대한 이전 스냅샷으로 롤백 — 바뀐 키는 되돌리고 새로 생긴 키는 지운다 */
+      newKeys.forEach(function (key) {
+        if (prev[key] === newVals[key]) return;
+        try {
+          if (Object.prototype.hasOwnProperty.call(prev, key)) localStorage.setItem(key, prev[key]);
+          else localStorage.removeItem(key);
+        } catch (e2) {}
+      });
       cloud.suppress = false;
       cloud.blockWrites = false;
+      try { localStorage.removeItem(NOTICE_KEY); } catch (e4) {}
       setMsg('cloudMsg', '세이브를 이 기기에 쓰지 못했어요. 브라우저 저장 공간을 확인해 주세요.', 'err');
       return false;
     }
+    /* 새 값이 모두 쓰인 뒤에만 새 세이브에 없는 옛 ng_* 키를 지운다 */
+    try {
+      Object.keys(prev).forEach(function (key) {
+        if (!Object.prototype.hasOwnProperty.call(newVals, key)) localStorage.removeItem(key);
+      });
+    } catch (e3) {}
     cloud.dirty = false;
     /* 새로고침이 실제로 일어나기 전, 옛 메모리 상태를 들고 있는 ui.js 의
        pagehide·visibilitychange saveAll() 이 방금 쓴 값을 덮어쓰지 못하게 막는다. */
@@ -517,7 +548,7 @@
         '<div class="cloud-cmp-row"><span class="cloud-cmp-k">☁️ 서버 백업 · ' + escHtml(reasonLabel(row.reason)) + '</span>' +
         '<span class="cloud-cmp-t">' + escHtml(timeText(Date.parse(row.created_at || ''))) + '</span></div>' +
         '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
-        '<div class="cloud-warn">지금 이 기기의 세이브가 이 시점으로 되돌아갑니다. 지금 세이브는 기기 직전 백업(dg_cloud_backup_v1)에 보관돼요.</div>';
+        '<div class="cloud-warn">지금 이 기기의 세이브가 이 시점으로 되돌아갑니다. 지금 세이브는 기기 직전 백업에 보관한 뒤 되돌려요. 백업 저장에 실패하면 알려 드려요.</div>';
     }
     showConfirm('cloudServerRestoreConfirm');
     setMsg('cloudFileMsg', '', '');
@@ -530,14 +561,14 @@
     hideConfirm('cloudServerRestoreConfirm');
     if (!pending || !pending.values) { renderBackupsUI(); return; }
     var cur = collectLocalValues();
-    savePrevBackup(cur, '서버 백업 복구 직전 세이브');
+    var prevOk = savePrevBackup(cur, '서버 백업 복구 직전 세이브');
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.conflict = false;
     writeMeta(cloud.meta);
     cloud.pendingConflict = null;
     cloud.pendingConflictPick = null;
     cloud.holdAutoSave = false;
-    setNotice('서버 백업 시점으로 복구했어요.');
+    setNotice(prevOk ? '서버 백업 시점으로 복구했어요.' : '⚠️ 서버 백업 시점으로 복구했지만 ' + PREV_BACKUP_FAIL_TEXT + '.');
     applySaveValues(pending.values);
   }
 
@@ -606,6 +637,7 @@
   function onLocalGameWrite() {
     if (cloud.suppress) return;
     cloud.dirty = true;
+    cloud.writeVersion++;
     if (!cloud.session) { renderCloudUI(); return; }
     if (cloud.holdAutoSave || !cloud.syncChecked) { renderCloudUI(); return; }   /* 확인 전·선택 대기 중엔 자동 저장 보류 */
     if (cloud.timer) clearTimeout(cloud.timer);
@@ -626,18 +658,47 @@
     return h;
   }
 
-  function parseJsonSafe(res) {
-    return res.text().then(function (t) {
-      if (!t) return null;
-      try { return JSON.parse(t); } catch (e) { return null; }
-    }, function () { return null; });
+  function parseJsonText(text) {
+    if (!text) return { ok: true, empty: true, data: null };
+    try { return { ok: true, empty: false, data: JSON.parse(text) }; }
+    catch (e) { return { ok: false, empty: false, data: null }; }
+  }
+
+  /* fetch + 본문 읽기 + 타임아웃(20261226-3)
+     응답을 영영 기다리지 않는다 — 타임아웃되면 TimeoutError 로 끝나 요청 체인이 풀린다. */
+  function fetchWithTimeout(url, init) {
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    if (ctrl) init.signal = ctrl.signal;
+    var timer = null;
+    var timeoutP = new Promise(function (_, reject) {
+      timer = setTimeout(function () {
+        try { if (ctrl) ctrl.abort(); } catch (e) {}
+        var err = new Error('request timeout');
+        err.name = 'TimeoutError';
+        reject(err);
+      }, REQUEST_TIMEOUT_MS);
+    });
+    var workP = fetch(url, init).then(function (res) {
+      return res.text().then(function (text) {
+        return { res: res, text: text };
+      }, function () {
+        return { res: res, text: null };
+      });
+    });
+    return Promise.race([workP, timeoutP]).then(function (r) {
+      clearTimeout(timer);
+      return r;
+    }, function (err) {
+      clearTimeout(timer);
+      throw err;
+    });
   }
 
   /* Auth 요청 (signup · token · logout · recover · user) */
   async function authCall(path, body, token, method) {
-    var res;
+    var out;
     try {
-      res = await fetch(SUPABASE_URL + path, {
+      out = await fetchWithTimeout(SUPABASE_URL + path, {
         method: method || 'POST',
         headers: apiHeaders(token, { 'Content-Type': 'application/json' }),
         body: JSON.stringify(body || {})
@@ -645,8 +706,8 @@
     } catch (e) {
       return { ok: false, status: 0, data: null, network: true };
     }
-    var data = await parseJsonSafe(res);
-    return { ok: res.ok, status: res.status, data: data };
+    var pr = parseJsonText(out.text);
+    return { ok: out.res.ok, status: out.res.status, data: pr.data };
   }
 
   function sessionFromAuth(data, fallbackEmail) {
@@ -678,6 +739,8 @@
 
   function cloudErrorText(r) {
     if (r.network) return '인터넷에 연결되지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.';
+    if (r.timeout || r.error === 'timeout') return '클라우드 응답이 없어요. 잠시 뒤 다시 시도해 주세요.';
+    if (r.invalidJson || r.error === 'invalid_json') return '클라우드 응답을 제대로 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.';
     var d = r.data || {};
     var code = d.code || '';
     var msg = d.message || d.msg || '';
@@ -757,7 +820,9 @@
     return null;
   }
 
-  /* REST 요청 — 401 이면 토큰을 한 번 갱신하고 다시 시도 */
+  /* REST 요청 — 401 이면 토큰을 한 번 갱신하고 다시 시도.
+     20261226-3: 무응답 타임아웃과 깨진 JSON 응답(HTTP 200 HTML 등)을 실패(invalid_json)로 돌려
+     '세이브 없음'으로 오인해 서버 세이브를 덮어쓰는 일을 막는다. */
   async function restCall(path, opts) {
     opts = opts || {};
     var s = await ensureFreshSession();
@@ -771,13 +836,17 @@
     }
     if (opts.keepalive) init.keepalive = true;
 
-    var res;
+    var out;
     try {
-      res = await fetch(SUPABASE_URL + path, init);
+      out = await fetchWithTimeout(SUPABASE_URL + path, init);
     } catch (e) {
+      var isTimeout = !!(e && (e.name === 'TimeoutError' || e.name === 'AbortError'));
+      if (isTimeout) return { ok: false, status: 0, data: null, network: false, timeout: true, error: 'timeout' };
       return { ok: false, status: 0, data: null, network: true };
     }
-    var data = await parseJsonSafe(res);
+    var res = out.res;
+    var pr = parseJsonText(out.text);
+    var data = pr.data;
 
     if (res.status === 401 && !opts._retried && cloud.session) {
       var retryOpts = {};
@@ -785,6 +854,9 @@
       retryOpts._retried = true;
       var rr = await refreshSessionOnce(s.refresh_token);
       if (rr.ok && rr.session) return restCall(path, retryOpts);
+    }
+    if (!pr.ok) {
+      return { ok: false, status: res.status, data: null, invalidJson: true, error: 'invalid_json' };
     }
     return { ok: res.ok, status: res.status, data: data };
   }
@@ -798,11 +870,18 @@
     return { ok: true, status: r.status, row: rows[0] || null };
   }
 
-  async function upsertCloudSave(opts) {
+  async function upsertCloudSave(opts, seq) {
     opts = opts || {};
     if (!cloud.session) return { ok: false, noSession: true };
+    if (!seq) seq = ++cloud.saveSeq;
     var payload = buildBackupPayload();
-    var iso = payload.exportedAt;
+    /* updated_at 은 절대 뒤로 가지 않게 단조 증가(ms) — 같은 밀리초·시계 보정에 밀리지 않는다 */
+    var nowMs = Date.now();
+    if (nowMs <= cloud.lastSaveMs) nowMs = cloud.lastSaveMs + 1;
+    cloud.lastSaveMs = nowMs;
+    var iso = new Date(nowMs).toISOString();
+    payload.exportedAt = iso;
+    var writeVerAtStart = cloud.writeVersion;
     /* 앱 종료 직전 keepalive 저장이 서버에 먼저 도착하고 응답 콜백 전에 앱이 꺼져도
        다음 실행에서 같은 기기 저장으로 알아볼 수 있도록 요청 전에 pendingSaveAt 을 기록한다. */
     cloud.meta = cloud.meta || readMeta();
@@ -815,30 +894,47 @@
       keepalive: !!opts.keepalive
     });
     if (r.ok) {
-      cloud.meta = { savedAt: iso, email: cloud.session.email || '', conflict: cloud.holdAutoSave, pendingSaveAt: null };
-      writeMeta(cloud.meta);
-      cloud.dirty = false;
-      renderCloudUI();
-      maybeDailyBackup(payload.values);   /* 하루 1회 첫 클라우드 저장이면 서버 스냅샷 남김 */
+      /* 늦게 도착한 옛 세대 응답이 서버의 최신 세이브나 로컬 meta.savedAt·dirty 를 되감지 않게 한다 */
+      if (seq > cloud.metaAppliedSeq) {
+        cloud.metaAppliedSeq = seq;
+        cloud.meta = { savedAt: iso, email: cloud.session.email || '', conflict: cloud.holdAutoSave, pendingSaveAt: null };
+        writeMeta(cloud.meta);
+        if (cloud.writeVersion === writeVerAtStart) cloud.dirty = false;
+        if (cloud.saveErrShown) { cloud.saveErrShown = false; setMsg('cloudMsg', '', ''); }
+        renderCloudUI();
+        maybeDailyBackup(payload.values);   /* 하루 1회 첫 클라우드 저장이면 서버 스냅샷 남김 */
+      }
     }
     return r;
   }
 
-  /* 저장 요청을 한 줄로 세워 차례대로 보낸다 (겹쳐서 덮어쓰지 않게) */
+  /* 저장 요청을 한 줄로 세워 차례대로 보낸다 (겹쳐서 덮어쓰지 않게)
+     20261226-3: 요청마다 세대 번호(seq)를 붙이고 화면 가림 저장도 같은 체인에 넣는다 */
   function enqueueSave(opts) {
+    opts = opts || {};
+    var seq = ++cloud.saveSeq;
     var run = function () {
       if (!cloud.session) return Promise.resolve({ ok: false, noSession: true });
-      return upsertCloudSave(opts || {}).catch(function () { return { ok: false, status: 0, network: true }; });
+      if (opts.hideFlush) cloud.hideFlushPending = false;
+      return upsertCloudSave(opts, seq).catch(function () { return { ok: false, status: 0, network: true }; });
     };
     cloud.saveChain = cloud.saveChain.then(run, run);
     return cloud.saveChain;
   }
 
-  /* 화면이 가려지거나 페이지를 나갈 때 저장 시도 */
+  /* 화면이 가려지거나 페이지를 나갈 때 저장 시도 — 같은 체인에 넣어 차례를 지키게 하고,
+     모바일에서 visibilitychange + pagehide 가 잇달아 와도 한 번만 보낸다 */
   function flushOnHide() {
     if (!cloud.session || cloud.holdAutoSave || !cloud.syncChecked) return;
     if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
-    try { upsertCloudSave({ keepalive: true }); } catch (e) {}
+    var now = Date.now();
+    if (cloud.hideFlushPending) return;
+    if (now - cloud.lastHideFlushAt < 800) return;
+    cloud.lastHideFlushAt = now;
+    cloud.hideFlushPending = true;
+    try {
+      enqueueSave({ keepalive: true, hideFlush: true });
+    } catch (e) { cloud.hideFlushPending = false; }
   }
 
   /* ================= 로그인 · 가입 · 로그아웃 ================= */
@@ -996,6 +1092,7 @@
     cloud.pendingCloudLoad = null;
     cloud.holdAutoSave = false;
     cloud.syncChecked = false;
+    cloud.checkFailed = false;
     cloud.backups = [];
     cloud.backupsLoading = false;
     cloud.backupsError = false;
@@ -1088,10 +1185,20 @@
   async function afterLogin() {
     setMsg('cloudMsg', '클라우드 세이브를 확인하는 중…', '');
     setPanelBusy(true);
+    cloud.checkFailed = false;
+    renderCloudUI();
     var r = await fetchCloudSave();
     setPanelBusy(false);
     if (!cloud.session) { setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err'); renderCloudUI(); return; }
-    if (!r.ok) { setMsg('cloudMsg', cloudErrorText(r), 'err'); return; }
+    if (!r.ok) {
+      /* 확인 실패 — 자동 저장은 켜지지 않았으므로 상태를 정직하게 표시한다 (20261226-3) */
+      cloud.checkFailed = true;
+      cloud.syncChecked = false;
+      setMsg('cloudMsg', cloudErrorText(r), 'err');
+      renderCloudUI();
+      return;
+    }
+    cloud.checkFailed = false;
 
     var localValues = collectLocalValues();
     var localSum = summarizeSave(localValues);
@@ -1162,7 +1269,9 @@
   async function checkCloudOnResume(force) {
     if (!cloud.session || cloud.recoverySession || cloud.pendingConflict || cloud.checkingRemote) return;
     var now = Date.now();
-    if (!force && now - cloud.lastRemoteCheckAt < 30000) return;
+    /* 확인에 실패한 상태라면 화면 복귀 때 훨씬 짧은 간격으로 다시 확인해 빨리 회복한다 */
+    var throttleMs = cloud.checkFailed ? CHECK_RETRY_MS : 30000;
+    if (!force && now - cloud.lastRemoteCheckAt < throttleMs) return;
     cloud.checkingRemote = true;
     cloud.lastRemoteCheckAt = now;
     try {
@@ -1170,9 +1279,12 @@
       if (!cloud.session) return;
       if (!r.ok) {
         /* 오프라인/일시 오류 — 덮어쓰기 방지를 위해 syncChecked 는 false 유지 */
+        cloud.checkFailed = true;
+        cloud.syncChecked = false;
         renderCloudUI();
         return;
       }
+      cloud.checkFailed = false;
       if (!r.row) {
         cloud.syncChecked = true;
         renderCloudUI();
@@ -1283,21 +1395,24 @@
     setPanelBusy(true);
     setMsg('cloudMsg', '클라우드에 저장하는 중…', '');
     var overwrittenCloudValues = (cloud.holdAutoSave && cloud.pendingConflict && cloud.pendingConflict.cloudValues) ? cloud.pendingConflict.cloudValues : null;
+    var backupFailed = false;
     if (overwrittenCloudValues) {
-      savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
+      backupFailed = !savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
       try { await enqueueBackup(overwrittenCloudValues, 'before_overwrite'); } catch (e) {}
     }
     var r = await enqueueSave({});
     setPanelBusy(false);
     if (r.ok) {
       cloud.syncChecked = true;
+      cloud.checkFailed = false;
       if (cloud.holdAutoSave) clearConflict();   /* '지금 저장'은 로컬을 쓰겠다는 선택 */
-      setMsg('cloudMsg', '☁️ 클라우드에 저장했어요. (' + timeText(Date.now()) + ')', 'ok');
+      setMsg('cloudMsg', '☁️ 클라우드에 저장했어요. (' + timeText(Date.now()) + ')' + (backupFailed ? ' ⚠️ ' + PREV_BACKUP_FAIL_TEXT : ''), backupFailed ? '' : 'ok');
       toastSafe('☁️ 클라우드에 저장했어요');
     } else if (r.noSession) {
       setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err');
     } else {
       setMsg('cloudMsg', cloudErrorText(r), 'err');
+      cloud.saveErrShown = true;
     }
   }
 
@@ -1344,7 +1459,7 @@
 
   function loadCloudNow(values, updatedAt) {
     var prevLocal = collectLocalValues();
-    savePrevBackup(prevLocal, '이전 로컬 세이브');
+    var prevOk = savePrevBackup(prevLocal, '이전 로컬 세이브');
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.savedAt = updatedAt || cloud.meta.savedAt || null;
     cloud.meta.email = (cloud.session && cloud.session.email) || cloud.meta.email || '';
@@ -1353,7 +1468,7 @@
     cloud.pendingConflict = null;
     cloud.pendingCloudLoad = null;
     cloud.holdAutoSave = false;
-    setNotice('클라우드 세이브를 불러왔어요.');
+    setNotice(prevOk ? '클라우드 세이브를 불러왔어요.' : '⚠️ 클라우드 세이브는 불러왔지만 ' + PREV_BACKUP_FAIL_TEXT + '.');
     applySaveValues(values);
   }
 
@@ -1398,8 +1513,9 @@
   async function resolveConflictLocal() {
     if (!cloud.session) return;
     var overwrittenCloudValues = (cloud.pendingConflict && cloud.pendingConflict.cloudValues) ? cloud.pendingConflict.cloudValues : null;
+    var backupFailed = false;
     if (overwrittenCloudValues) {
-      savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
+      backupFailed = !savePrevBackup(overwrittenCloudValues, '이전 클라우드 세이브');
     }
     clearConflict();
     setPanelBusy(true);
@@ -1409,7 +1525,10 @@
     }
     var r = await enqueueSave({});
     setPanelBusy(false);
-    if (r.ok) setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요. (이전 클라우드 세이브는 직전 백업에 보관됨)', 'ok');
+    if (r.ok) {
+      cloud.checkFailed = false;
+      setMsg('cloudMsg', '☁️ 이 기기의 세이브를 클라우드에 저장했어요. ' + (backupFailed ? '⚠️ ' + PREV_BACKUP_FAIL_TEXT : '(이전 클라우드 세이브는 직전 백업에 보관됨)'), backupFailed ? '' : 'ok');
+    }
     else if (r.noSession) setMsg('cloudMsg', '로그인이 만료됐어요. 다시 로그인해 주세요.', 'err');
     else setMsg('cloudMsg', cloudErrorText(r), 'err');
   }
@@ -1474,7 +1593,8 @@
     var vals = cloud.pendingImport.values;
     cloud.pendingImport = null;
     hideConfirm('cloudImportConfirm');
-    savePrevBackup(collectLocalValues(), '이전 로컬 세이브');
+    var prevOk = savePrevBackup(collectLocalValues(), '이전 로컬 세이브');
+    if (!prevOk) setNotice('⚠️ 세이브 파일은 불러왔지만 ' + PREV_BACKUP_FAIL_TEXT + '.');
     applySaveValues(vals);
   }
 
@@ -1493,7 +1613,7 @@
         '<div class="cloud-cmp-row"><span class="cloud-cmp-k">↩️ ' + String(backup.label || '직전 세이브').replace(/[<>&]/g, '') + '</span>' +
         '<span class="cloud-cmp-t">' + (backup.savedAt ? timeText(Date.parse(backup.savedAt)) : '') + '</span></div>' +
         '<div class="cloud-cmp-v cloud-cmp-v-wide">STAGE ' + sum.maxCleared + ' · 💫 ' + sum.prestige + '회 · 🍔 ' + compactNum(sum.gems) + ' · 🃏 ' + sum.cards + '종</div>' +
-        '<div class="cloud-warn">지금 이 기기의 세이브를 이 백업으로 되돌립니다. (현재 세이브는 다시 직전 백업으로 남아요.)</div>';
+        '<div class="cloud-warn">지금 이 기기의 세이브를 이 백업으로 되돌립니다. (현재 세이브는 직전 백업에 보관한 뒤 되돌려요. 백업 저장에 실패하면 알려 드려요.)</div>';
     }
     showConfirm('cloudRestoreConfirm');
     setMsg('cloudFileMsg', '', '');
@@ -1508,14 +1628,14 @@
       return;
     }
     var cur = collectLocalValues();
-    savePrevBackup(cur, '복구 직전 세이브');
+    var prevOk = savePrevBackup(cur, '복구 직전 세이브');
     cloud.meta = cloud.meta || readMeta();
     cloud.meta.conflict = false;
     writeMeta(cloud.meta);
     cloud.pendingConflict = null;
     cloud.pendingConflictPick = null;
     cloud.holdAutoSave = false;
-    setNotice('직전 세이브를 복구했어요.');
+    setNotice(prevOk ? '직전 세이브를 복구했어요.' : '⚠️ 세이브를 복구했지만 ' + PREV_BACKUP_FAIL_TEXT + '.');
     applySaveValues(backup.values);
   }
 
@@ -1542,6 +1662,8 @@
       }
       if (status) {
         status.textContent = cloud.holdAutoSave ? '⚠️ 세이브 선택 대기 중'
+          : (cloud.checkFailed && !cloud.syncChecked) ? '⚠️ 클라우드 확인 실패 — 재시도 대기 중'
+          : !cloud.syncChecked ? '⏳ 클라우드 확인 중'
           : (cloud.dirty ? '⏳ 자동 저장 대기 중' : '☁️ 자동 저장 켜짐');
       }
     } else {
@@ -1673,7 +1795,7 @@
 
     var notice = null;
     try { notice = localStorage.getItem(NOTICE_KEY); localStorage.removeItem(NOTICE_KEY); } catch (e) {}
-    if (notice) setTimeout(function () { toastSafe('☁️ ' + notice); }, 700);
+    if (notice) setTimeout(function () { toastSafe(notice.indexOf('⚠️') === 0 ? notice : '☁️ ' + notice); }, 700);
 
     if (cloud.session && !rec) checkCloudOnResume(true);
     else if (cloud.holdAutoSave) recheckConflict();

@@ -113,8 +113,19 @@ let everOwned = {};
 
 function everOwnedHas(id) { return !!everOwned[id]; }
 
+/* 저장 실패 알림 (20261226-3) — 용량 부족 등으로 기기에 저장하지 못했을 때
+   플레이어에게 알린다. 저장 함수가 자주 불리므로 15초에 한 번만 띄운다. */
+let lastSaveFailNoticeAt = 0;
+function notifySaveFailure() {
+  if (typeof toast !== 'function') return;   /* ui.js 로딩 전(부팅 첫 마이그레이션)에는 조용히 넘어간다 */
+  const now = Date.now();
+  if (now - lastSaveFailNoticeAt < 15000) return;
+  lastSaveFailNoticeAt = now;
+  try { toast('⚠️ 저장 공간이 부족해 진행 내용이 기기에 저장되지 않았어요.'); } catch (e) {}
+}
+
 function saveEverOwned() {
-  try { localStorage.setItem(EVER_OWNED_KEY, JSON.stringify(everOwned)); } catch (e) {}
+  try { localStorage.setItem(EVER_OWNED_KEY, JSON.stringify(everOwned)); return true; } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* 지금 보유 중인 카드를 흔적에 합친다 — 첫 로드 마이그레이션과 환생 직전에 호출한다 */
@@ -187,7 +198,8 @@ function savePrestige() {
       statPct: prestige.statPct,
       bestStage: prestige.bestStage
     }));
-  } catch (e) {}
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* 회차가 오를수록 요구 스테이지가 계단식으로 오른다 (2026-12-23 후반 밸런스 조정)
@@ -359,7 +371,8 @@ function saveArtifact() {
       lockSlot: artifact.lockSlot === 2 ? 2 : 1,
       disabled: [!!artifact.disabled[0], !!artifact.disabled[1]]
     }));
-  } catch (e) {}
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* =================   · 🛒 환생 상점 (영구 특성) ================= */
@@ -438,7 +451,8 @@ function savePShop() {
         dispatch: pshopLv('dispatch')
       }
     }));
-  } catch (e) {}
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
 }
 
 function pshopLv(id) {
@@ -651,7 +665,8 @@ function saveAll() {
     localStorage.setItem(KEYS.owned, JSON.stringify(owned));
     localStorage.setItem(KEYS.pve, JSON.stringify(pve));
     localStorage.setItem(EVER_OWNED_KEY, JSON.stringify(everOwned));
-  } catch (e) {}
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* ================= 🏺 유물 — 비용 · 등급 · 성장 곡선 · 효과 수치 ================= */
@@ -782,7 +797,7 @@ function relicLvShort(id) {
 /* ============ 🏺 유물 관리 ============ */
 function saveRelic() {
   relic.equipped = (relic.equippedList && relic.equippedList[0]) || null;
-  try { localStorage.setItem(RELIC_KEY, JSON.stringify({ levels: relic.levels, grades: relic.grades, equipped: relic.equipped, equippedList: relic.equippedList })); } catch (e) {}
+  try { localStorage.setItem(RELIC_KEY, JSON.stringify({ levels: relic.levels, grades: relic.grades, equipped: relic.equipped, equippedList: relic.equippedList })); return true; } catch (e) { notifySaveFailure(); return false; }
 }
 
 function relicLv(id) {
@@ -1584,7 +1599,7 @@ function dspItem(id) {
 }
 
 function saveDispatch() {
-  try { localStorage.setItem(DSP_KEY, JSON.stringify({ slots: dispatch.slots })); } catch (e) {}
+  try { localStorage.setItem(DSP_KEY, JSON.stringify({ slots: dispatch.slots })); return true; } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* 클리어한 스테이지 수로 열리는 슬롯 수 (1·3·7·12·14) */
@@ -2441,7 +2456,8 @@ function saveSlot() {
       jackpots: slotGame.jackpots,
       netGems: slotGame.netGems
     }));
-  } catch (e) {}
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
 }
 
 function slotBetTiers() {
@@ -2787,7 +2803,7 @@ function achChainOpen(group) {
 }
 
 function saveAch() {
-  try { localStorage.setItem(ACH_KEY, JSON.stringify({ claimed: ach.claimed })); } catch (e) {}
+  try { localStorage.setItem(ACH_KEY, JSON.stringify({ claimed: ach.claimed })); return true; } catch (e) { notifySaveFailure(); return false; }
 }
 
 /* 🏆 업적 보상은 지급형이 아니라 영구 배율 — 수령 기록(ach.claimed)만 쌓고 배율은 그 합으로 매번 계산한다 */
