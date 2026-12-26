@@ -4747,14 +4747,103 @@ const INLINE_HELP_PAIRS = [
 
 let tutorialMode = 'welcome';
 
+/* ---------- 🍔 첫 접속 한 장 순환도 (2026-12-26, 20261226-1) ----------
+   welcome 모드에서는 긴 탭 목록·용어 사전 대신 블랙+골드 순환도 카드 하나만 보여 준다.
+   5단계(버거 → 뽑기·강화 → 전투 → 치킨·유물·파견 → 환생)를 아래 화살표로 잇고,
+   오른쪽 홈의 얇은 골드 점선(5 → 1)으로 계속 도는 순환 루프를 그린다.
+   guide 모드(⚙️ → 쉬운 용어 · 탭 안내)는 기존 탭 목록·접이식 용어 사전 그대로다. */
+const WELCOME_LOOP_STEPS = [
+  { num: 1, ico: '🍔', name: '버거 모으기', desc: '가만히 있어도 쌓여요' },
+  { num: 2, ico: '🎰', name: '뽑기 · 강화', desc: '카드 뽑고 더 세게' },
+  { num: 3, ico: '⚔️', name: '전투', desc: '스테이지 돌파' },
+  { num: 4, ico: '🍗', name: '치킨 · 유물 · 파견', desc: '영구 성장 챙기기' },
+  { num: 5, ico: '💫', name: '환생', desc: '영구 배율로 다시 빠르게' }
+];
+const WELCOME_DOWN_ARROW = '<svg class="fl-arrow-svg" width="14" height="13" viewBox="0 0 14 13" aria-hidden="true">' +
+  '<path d="M7 1 V10 M3.2 6.6 L7 11 L10.8 6.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function welcomeLoopHtml() {
+  let html = '<div class="fl-wrap"><div class="fl-track">';
+  for (let i = 0; i < WELCOME_LOOP_STEPS.length; i++) {
+    const s = WELCOME_LOOP_STEPS[i];
+    if (i > 0) html += '<div class="fl-arrow" aria-hidden="true">' + WELCOME_DOWN_ARROW + '</div>';
+    html += '<div class="fl-node">' +
+      '<span class="fl-num">' + s.num + '</span>' +
+      '<span class="fl-ico">' + s.ico + '</span>' +
+      '<span class="fl-body"><b class="fl-title">' + s.name + '</b><span class="fl-desc">' + s.desc + '</span></span>' +
+    '</div>';
+  }
+  html += '</div><svg class="fl-loop-svg" aria-hidden="true"></svg></div>' +
+    '<div class="fl-note">자세한 설명은 <b>⚙️ → 쉬운 용어 · 탭 안내</b>에서 볼 수 있어요.</div>';
+  return html;
+}
+
+/* 루프 화살표는 5번째 카드 오른쪽 → 오른쪽 홈 → 위 → 1번째 카드 오른쪽(왼쪽을 가리키는 화살촉).
+   높이는 카드 줄 수에 따라 달라지므로 열린 뒤 실제 배치(offset*)를 재서 그린다 — PC 배율(zoom)에도 안 흔들림. */
+function drawWelcomeLoop() {
+  const wrap = document.querySelector('#tutSteps .fl-wrap');
+  if (!wrap) return;
+  const svg = wrap.querySelector('.fl-loop-svg');
+  const nodes = wrap.querySelectorAll('.fl-node');
+  if (!svg || nodes.length < 2) return;
+  const W = wrap.offsetWidth, H = wrap.offsetHeight;
+  if (!W || !H) return;
+  const first = nodes[0], last = nodes[nodes.length - 1];
+  const yTop = first.offsetTop + first.offsetHeight / 2;
+  const yBot = last.offsetTop + last.offsetHeight / 2;
+  const xEnd = first.offsetLeft + first.offsetWidth;
+  const x0 = xEnd + 5;
+  const gx = W - 9;
+  const r = 8;
+  const d = 'M ' + x0 + ' ' + yBot +
+    ' H ' + (gx - r) + ' Q ' + gx + ' ' + yBot + ' ' + gx + ' ' + (yBot - r) +
+    ' V ' + (yTop + r) + ' Q ' + gx + ' ' + yTop + ' ' + (gx - r) + ' ' + yTop +
+    ' H ' + (x0 + 2);
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.innerHTML =
+    '<path d="' + d + '" fill="none" stroke="rgba(251,191,36,0.62)" stroke-width="1.4" stroke-dasharray="3 3.2" stroke-linecap="round"/>' +
+    '<path d="M ' + x0 + ' ' + yTop + ' L ' + (x0 + 6.5) + ' ' + (yTop - 4) + ' L ' + (x0 + 6.5) + ' ' + (yTop + 4) + ' Z" fill="rgba(251,191,36,0.92)"/>';
+  let badge = wrap.querySelector('.fl-loop-badge');
+  if (!badge) {
+    badge = document.createElement('span');
+    badge.className = 'fl-loop-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = '↻';
+    wrap.appendChild(badge);
+  }
+  badge.style.top = ((yTop + yBot) / 2) + 'px';
+}
+
+function drawWelcomeLoopSoon() {
+  drawWelcomeLoop();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(drawWelcomeLoop);
+  setTimeout(drawWelcomeLoop, 60);
+}
+
 function renderTutorialGuide(mode) {
   const steps = document.getElementById('tutSteps');
   if (!steps) return;
   const isGuide = (mode === 'guide');
   const title = document.getElementById('tutModalTitle');
   const sub = document.getElementById('tutModalSub');
-  if (title) title.textContent = isGuide ? '📖 쉬운 용어 · 탭 안내' : '🍔 도파민 가챠 한눈에 보기';
-  if (sub) sub.textContent = isGuide ? '어려운 말 없이 탭과 용어를 풀어 놨어요.' : '처음 시작하셨군요! 탭과 용어를 한눈에 정리했어요.';
+  const box = steps.closest ? steps.closest('.modal-box') : null;
+  if (box) box.classList.toggle('tut-welcome', !isGuide);
+  const startBtn = document.getElementById('tutStartBtn');
+  const skipBtn = document.getElementById('tutSkipBtn');
+  if (!isGuide) {
+    if (title) title.textContent = '🍔 도파민 가챠';
+    if (sub) sub.textContent = '이 흐름만 알면 끝이에요!';
+    steps.innerHTML = welcomeLoopHtml();
+    if (startBtn) startBtn.textContent = '시작하기';
+    /* 20261226-1: welcome에서도 '팁 모두 끄기'는 숨긴다 — DOM·리스너는 그대로 둔다 */
+    if (skipBtn) skipBtn.hidden = true;
+    drawWelcomeLoopSoon();
+    return;
+  }
+  if (title) title.textContent = '📖 쉬운 용어 · 탭 안내';
+  if (sub) sub.textContent = '어려운 말 없이 탭과 용어를 풀어 놨어요.';
   const tabs = guideTabList();
   const gloss = guideGlossary();
   /* 2026-12-25(3): 두괄식 요약 + • 불릿 탭 목록 + 구분선 + 접이식 용어 사전 (문구는 원문 그대로) */
@@ -4772,10 +4861,8 @@ function renderTutorialGuide(mode) {
   }
   html += '</ul></div></details>';
   steps.innerHTML = html;
-  const startBtn = document.getElementById('tutStartBtn');
-  const skipBtn = document.getElementById('tutSkipBtn');
-  if (startBtn) startBtn.textContent = isGuide ? '닫기' : '시작하기';
-  if (skipBtn) skipBtn.hidden = isGuide;
+  if (startBtn) startBtn.textContent = '닫기';
+  if (skipBtn) skipBtn.hidden = true;
 }
 
 /* 쉬운 용어 · 탭 안내 모달은 어떤 경로로 열든 제목줄 포함 맨 위부터 보여 준다.
@@ -4804,6 +4891,7 @@ function openTutorialModal() {
   renderTutorialGuide('welcome');
   openModal('tutorialModal');
   resetTutorialScroll();
+  drawWelcomeLoop();
 }
 
 function openEasyGuide() {
@@ -4845,6 +4933,10 @@ function initTutorial() {
       openEasyGuide();
     });
   }
+  /* 창 크기가 바뀌면(가로/세로 회전 포함) 순환도 루프 화살표를 새 배치로 다시 그린다 */
+  window.addEventListener('resize', function () {
+    if (tutorialMode === 'welcome') drawWelcomeLoop();
+  });
   /* 각 메뉴의 ? — 자기 자리에 있는 접이식 도움말 박스만 여닫는다 (전체 안내 모달 아님) */
   for (const pair of INLINE_HELP_PAIRS) {
     const b = document.getElementById(pair[0]);
