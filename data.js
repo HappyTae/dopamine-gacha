@@ -330,17 +330,22 @@ const RELIC_IDS = ['lightning', 'shield', 'berserk', 'grail', 'hourglass',
                    /* 2026-12-13 신규 10종 — 확률 발동형 7 · 확정 발동형 3 */
                    'cloak', 'twinsword', 'scythe', 'chainring', 'lantern',
                    'chaos', 'eyeguard', 'banner', 'torch', 'heirloom'];
-const SHIELD_TRIGGER = 0.40;   /* 아군 카드 HP가 40% 이하로 처음 내려갈 때 */
+const SHIELD_TRIGGER = 0.40;   /* 🛡️ 강철 방패 — 이번 공격으로 아군 카드 HP가 40% 이하가 되거나 0이 될 때, 맞기 전에 1회 */
 const HOURGLASS_EVERY = 3;     /* 3턴마다 */
 const GALE_EVERY = 3;          /* 3턴마다 연속 공격 */
 const VENOM_MAX = 5;           /* 독 중첩 상한 */
 const METEOR_EVERY = 4;        /* ☄️ 유성 조각 — 4턴마다 적 전체 */
 const HORN_MAX = 5;            /* 🔔 황금 진군종 — ATK 상승 최대 5중첩 */
-const CLOCKWORK_EVERY = 2;     /* ⚙️ 가속 톱니바퀴 — 2턴마다 선봉 추가 공격 */
+const CLOCKWORK_EVERY = 2;     /* ⚙️ 가속 톱니바퀴 — 2턴마다 덱 총 ATK 기준 추가 공격 */
 const EXECUTION_HP = 0.50;     /* 🪓 처형자 도끼 — 적 HP 50% 이하일 때 */
 const TWINSWORD_HIT = 1.10;    /* ⚔️ 연격 쌍검 — 추가 타격은 그 공격 피해의 110% (2026-12-13 80% → 110%) */
-const TORCH_FROM_TURN = 5;     /* 🔥 꺼지지 않는 불꽃 — 5턴부터 발동 */
+const TORCH_FROM_TURN = 3;     /* 🔥 꺼지지 않는 불꽃 — 3턴부터 발동 (2026-12-27 5턴 → 3턴) */
 const HEIRLOOM_MAX = 3;        /* 💠 영혼 계승석 — 아군 1명당 ATK 증가 최대 3중첩 */
+const BANNER_INHERIT = 0.5;    /* 🏹 돌격 화살 — 선봉이 쓰러지면 증가분의 절반을 다음 아군이 계승 (계승할 때마다 절반) */
+const BANNER_INHERIT_MAX = 2;  /*   계승은 최대 2번(카드 3장 기준) · 카드마다 1번만 받는다 */
+const SCYTHE_ATK_MULT = 3;     /* 💀 절명 해골 — 추가 피해 상한: 공격력×3 … */
+const SCYTHE_MAXHP_CAP = 0.12; /*   … 또는 적 최대 HP의 12% 중 큰 값 (2026-12-27 상한 재설계) */
+const LANTERN_CD = 1;          /* 🕯️ 희망 촛불 — 발동 후 1턴 쿨타임 (2 → 1, 다친 아군 있을 때만 발동) */
 /* 🍗 뽑기 비용은 보유 유물의 누적 레벨(totalCumLv)에 비례해 오른다 — 2026-12-10 장기 인플레이션 억제.
    relicPullCostAt(cumLv) = 25 + floor(cumLv × 0.5)  (0레벨 25 · 70레벨 60 · 200레벨 125 · 490레벨 270)
    누적 레벨 = 보유 유물마다 (등급-1)×10 + 레벨 의 합 — 승급해도 줄지 않는다. */
@@ -412,7 +417,7 @@ const RELIC_CURVE = {
   executioner: { pct: [0.40, 0.60] },                         /* 처형 추가 피해 40% · 60% → 202% */
   aegis:     { pct: [0.13, 0.22] },                           /* 수호막 13% · 22% → 84.5% (전투 시작) */
   ember:     { pct: [0.08, 0.13] },                           /* 폭발 8% · 13% → 47.9% (쓰러질 때 자기 최대 HP 기준) */
-  clockwork: { pow: [0.65, 1.00] },                           /* 톱니바퀴 65% · 100% → 347% (2턴마다 선봉 1회 추가 공격) */
+  clockwork: { pow: [0.302, 0.4647] },                        /* 톱니바퀴 18.7% · 28.8% → 100% (2턴마다 덱 총 ATK 기준 추가 공격 · 2026-12-27 선봉 ATK → 덱 총 ATK) */
   /* ===== 2026-12-13 신규 10종 =====
      확률 발동형 7종(cloak · twinsword · scythe · chainring · lantern · chaos · eyeguard)은
      아래 RELIC_ANCHORS 로 옮겼다 — 여기 남은 3종은 확정 발동형이다. */
@@ -471,7 +476,7 @@ const RELIC_CAP = {
   hammer:    { chance: 0.50 },/* 기절 확률 50% 까지 (게임이 망가지지 않는 천장) */
   aegis:     { pct: 2.0 },    /* 수호막 = 최대 HP 의 200% 까지 */
   ember:     { pct: 1.0 },    /* 폭발 = 최대 HP 의 100% 까지 */
-  clockwork: { pow: 6.0 },    /* 선봉 추가 공격 위력 6배 까지 */
+  clockwork: { pow: 2.0 },    /* 덱 총 ATK 대비 추가 공격 위력 200% 까지 */
   /* ===== 2026-12-13 신규 10종 ===== */
   cloak:     { chance: 0.60 },                        /* 회피 확률 60% 까지 */
   twinsword: { chance: 0.60 },                        /* 추가 타격 확률 60% 까지 */
@@ -509,8 +514,8 @@ const RELICS = [
     id: 'shield', icon: '🛡️', name: '강철 방패', accent: '#7dd3fc',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 카드 HP가 40% 이하로 처음 떨어질 때 최대 HP의 ' + this.vals(lv, g) + ' 보호막 (카드당 1회)'; },
-    brief: function (lv, g) { return 'HP 40% 이하 1회 · 최대 HP ' + this.vals(lv, g) + ' 보호막'; }
+    desc: function (lv, g) { return '이번 공격으로 아군 카드 HP가 40% 이하가 되거나 쓰러질 때, 맞기 전에 최대 HP의 ' + this.vals(lv, g) + ' 보호막 (카드당 1회)'; },
+    brief: function (lv, g) { return 'HP 40% 이하·0이 될 공격 전에 최대 HP ' + this.vals(lv, g) + ' 보호막 (1회)'; }
   },
   {
     id: 'berserk', icon: '💥', name: '광폭 일격', accent: '#fb7185',
@@ -539,15 +544,15 @@ const RELICS = [
     id: 'mirror', icon: '💎', name: '거울빛 보석', accent: '#d4d4d8',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군이 피격될 때마다 입은 피해의 ' + this.vals(lv, g) + '를 공격한 적에게 반사'; },
-    brief: function (lv, g) { return '피격 피해 ' + this.vals(lv, g) + ' 반사'; }
+    desc: function (lv, g) { return '아군이 피격될 때마다 보호막을 뚫고 HP에 들어간 피해의 ' + this.vals(lv, g) + '를 공격한 적에게 반사'; },
+    brief: function (lv, g) { return '보호막 뺀 HP 피해 ' + this.vals(lv, g) + ' 반사'; }
   },
   {
     id: 'venom', icon: '🐍', name: '맹독 살무사', accent: '#7fb79a',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 공격 시 적에게 독 1중첩(최대 5중첩) · 매 턴 시작마다 적이 아군 덱 총 ATK의 ' + this.vals(lv, g) + ' × 중첩 만큼 지속 피해'; },
-    brief: function (lv, g) { return '독 최대 5중첩 · 턴마다 덱 ATK ' + this.vals(lv, g) + '×중첩'; }
+    desc: function (lv, g) { return '아군 공격 시 지금 공격 중인 적에게 독 1중첩(최대 5중첩 · 그 적이 쓰러지면 초기화) · 매 턴 시작마다 적이 아군 덱 총 ATK의 ' + this.vals(lv, g) + ' × 중첩 만큼 지속 피해'; },
+    brief: function (lv, g) { return '적 하나에 독 최대 5중첩(쓰러지면 초기화) · 턴마다 덱 ATK ' + this.vals(lv, g) + '×중첩'; }
   },
   {
     id: 'gale', icon: '🌪️', name: '몰아치는 돌풍', accent: '#7dd3fc',
@@ -584,8 +589,8 @@ const RELICS = [
     id: 'regen', icon: '🌿', name: '푸른 치유초', accent: '#86efac',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 종료 시 살아 있는 아군 전원이 최대 HP의 ' + this.vals(lv, g) + ' 회복'; },
-    brief: function (lv, g) { return '매 턴 아군 전원 최대 HP ' + this.vals(lv, g) + ' 회복'; }
+    desc: function (lv, g) { return '매 턴 종료 시 선봉이 최대 HP의 ' + this.vals(lv, g) + ' 회복'; },
+    brief: function (lv, g) { return '매 턴 선봉 최대 HP ' + this.vals(lv, g) + ' 회복'; }
   },
   {
     id: 'sniper', icon: '🎯', name: '백발백중 과녁', accent: '#e4e4e7',
@@ -599,8 +604,8 @@ const RELICS = [
     id: 'horn', icon: '🔔', name: '황금 진군종', accent: '#fcd34d',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 아군 전원의 ATK가 ' + this.vals(lv, g) + '씩 누적 상승 (최대 5중첩 · 합계 +' + pctText(this.pct(lv, g) * HORN_MAX) + ')'; },
-    brief: function (lv, g) { return '매 턴 ATK +' + this.vals(lv, g) + ' (최대 5중첩)'; }
+    desc: function (lv, g) { return '매 턴 아군 전원의 ATK가 ' + this.vals(lv, g) + '씩 누적 상승 (최대 5중첩 · 합계 +' + pctText(this.pct(lv, g) * HORN_MAX) + ') · 기본 공격은 선봉 1명(돌풍 공격은 전원 반영)'; },
+    brief: function (lv, g) { return '매 턴 ATK +' + this.vals(lv, g) + ' (최대 5중첩 · 공격은 선봉)'; }
   },
   {
     id: 'fortress', icon: '🧱', name: '난공불락 성벽', accent: '#a1a1aa',
@@ -627,8 +632,8 @@ const RELICS = [
     id: 'aegis', icon: '🔰', name: '수호 엠블럼', accent: '#7dd3fc',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '전투 시작 시 아군 전원에게 최대 HP의 ' + this.vals(lv, g) + ' 보호막 부여'; },
-    brief: function (lv, g) { return '전투 시작 아군 보호막 ' + this.vals(lv, g); }
+    desc: function (lv, g) { return '전투 시작 시 아군 전원에게 최대 HP의 ' + this.vals(lv, g) + ' 보호막 부여 (뒷카드 보호막은 그 카드가 나설 때 사용)'; },
+    brief: function (lv, g) { return '전투 시작 아군 보호막 ' + this.vals(lv, g) + ' (뒷카드는 나설 때)'; }
   },
   {
     id: 'ember', icon: '💣', name: '시한 자폭탄', accent: '#f97316',
@@ -641,8 +646,8 @@ const RELICS = [
     id: 'clockwork', icon: '⚙️', name: '가속 톱니바퀴', accent: '#d4d4d8',
     pow: function (lv, g) { return relicEffVal(this.id, 'pow', lv, g); },
     vals: function (lv, g) { return pctText(this.pow(lv, g)); },
-    desc: function (lv, g) { return '매 2턴마다 아군 선봉이 위력 ' + this.vals(lv, g) + ' 의 추가 공격 1회'; },
-    brief: function (lv, g) { return '2턴마다 선봉 추가 공격 ' + this.vals(lv, g) + ' 위력'; }
+    desc: function (lv, g) { return '매 2턴마다 적 선봉에게 덱 총 ATK의 ' + this.vals(lv, g) + ' 만큼 추가 공격 1회'; },
+    brief: function (lv, g) { return '2턴마다 덱 총 ATK ' + this.vals(lv, g) + ' 추가 공격'; }
   },
 
   /* ===== 2026-12-13 신규 10종 — 확률 발동형 7 · 확정 발동형 3 ===== */
@@ -665,32 +670,32 @@ const RELICS = [
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 적 현재 HP의 ' + pctText(this.pct(lv, g)) + ' 만큼 추가 피해 (최대 공격력×3)'; },
-    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 적 현재 HP ' + pctText(this.pct(lv, g)) + ' 피해 · 최대 공격력×3'; }
+    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 적 현재 HP의 ' + pctText(this.pct(lv, g)) + ' 만큼 추가 피해 (최대 공격력×' + SCYTHE_ATK_MULT + ' 또는 적 최대 HP의 ' + Math.round(SCYTHE_MAXHP_CAP * 100) + '% 중 큰 값)'; },
+    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 적 현재 HP ' + pctText(this.pct(lv, g)) + ' 피해 (최대 공격력×' + SCYTHE_ATK_MULT + '·적 HP ' + Math.round(SCYTHE_MAXHP_CAP * 100) + '%)'; }
   },
   {
     id: 'chainring', icon: '✨', name: '도약 섬광', accent: '#fbbf24',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 다른 적 1체에 그 피해의 ' + pctText(this.pct(lv, g)) + ' 전이'; },
-    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 다른 적에 ' + pctText(this.pct(lv, g)) + ' 전이'; }
+    desc: function (lv, g) { return '아군 공격 시 ' + pctText(this.chance(lv, g)) + ' 확률로 다른 적 1체에 그 피해의 ' + pctText(this.pct(lv, g)) + ' 전이 (다른 적이 있을 때만)'; },
+    brief: function (lv, g) { return pctText(this.chance(lv, g)) + ' 확률 다른 적에 ' + pctText(this.pct(lv, g)) + ' 전이 (다른 적 있을 때만)'; }
   },
   {
     id: 'lantern', icon: '🕯️', name: '희망 촛불', accent: '#fcd34d',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 종료 시 ' + pctText(this.chance(lv, g)) + ' 확률로 살아 있는 아군 전원이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복 (발동 후 2턴 쿨타임)'; },
-    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 전원 ' + pctText(this.pct(lv, g)) + ' 회복 (2턴 쿨)'; }
+    desc: function (lv, g) { return '매 턴 종료 시 다친 아군이 있을 때만 ' + pctText(this.chance(lv, g)) + ' 확률로 선봉이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복 (발동 후 ' + LANTERN_CD + '턴 쿨타임)'; },
+    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 선봉 ' + pctText(this.pct(lv, g)) + ' 회복 (다친 아군 있을 때 · ' + LANTERN_CD + '턴 쿨)'; }
   },
   {
     id: 'chaos', icon: '🧪', name: '혼돈 시약', accent: '#86efac',
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 시작 시 ' + pctText(this.chance(lv, g)) + ' 확률로 그 턴 아군 전원의 ATK ' + pctText(this.pct(lv, g)) + ' 증폭 (발동 후 2턴 쿨타임)'; },
-    brief: function (lv, g) { return '턴 시작 ' + pctText(this.chance(lv, g)) + ' ATK +' + pctText(this.pct(lv, g)) + ' (2턴 쿨)'; }
+    desc: function (lv, g) { return '매 턴 시작 시 ' + pctText(this.chance(lv, g)) + ' 확률로 그 턴 아군 전원의 ATK ' + pctText(this.pct(lv, g)) + ' 증폭 (발동 후 2턴 쿨타임 · 기본 공격은 선봉 1명, 돌풍 공격은 전원 반영)'; },
+    brief: function (lv, g) { return '턴 시작 ' + pctText(this.chance(lv, g)) + ' ATK +' + pctText(this.pct(lv, g)) + ' (2턴 쿨 · 공격은 선봉)'; }
   },
   {
     id: 'eyeguard', icon: '🧿', name: '푸른 수호안', accent: '#7dd3fc',
@@ -698,15 +703,15 @@ const RELICS = [
     red: function (lv, g) { return relicEffVal(this.id, 'red', lv, g); },
     shield: function (lv, g) { return relicEffVal(this.id, 'shield', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.red(lv, g)); },
-    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + pctText(this.chance(lv, g)) + ' 확률로 피해 ' + pctText(this.red(lv, g)) + ' 경감 + 아군 전원 최대 HP의 ' + pctText(this.shield(lv, g)) + ' 보호막 (발동 후 다음 피격 2회 불가)'; },
-    brief: function (lv, g) { return '피격 ' + pctText(this.chance(lv, g)) + ' 피해 -' + pctText(this.red(lv, g)) + '·보호막 (2회 쿨)'; }
+    desc: function (lv, g) { return '아군 카드가 공격받을 때 ' + pctText(this.chance(lv, g)) + ' 확률로 피해 ' + pctText(this.red(lv, g)) + ' 경감 + 아군 전원 최대 HP의 ' + pctText(this.shield(lv, g)) + ' 보호막 (발동 후 다음 피격 2회 불가 · 보호막은 각 카드가 나설 때 사용)'; },
+    brief: function (lv, g) { return '피격 ' + pctText(this.chance(lv, g)) + ' 피해 -' + pctText(this.red(lv, g)) + '·보호막 (2회 쿨 · 뒷카드는 나설 때)'; }
   },
   {
     id: 'banner', icon: '🏹', name: '돌격 화살', accent: '#fb7185',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '전투 시작 시 1번(선봉) 카드의 HP·ATK ' + this.vals(lv, g) + ' 집중 증가 (확정)'; },
-    brief: function (lv, g) { return '전투 시작 선봉 HP·ATK +' + this.vals(lv, g); }
+    desc: function (lv, g) { return '전투 시작 시 선봉(1번) 카드의 HP·ATK ' + this.vals(lv, g) + ' 증가. 선봉이 쓰러지면 그 증가분의 절반(' + Math.round(BANNER_INHERIT * 100) + '%)을 다음 아군이 이어받고, 다음 카드가 쓰러지면 다시 그 절반을 이어받음 (카드마다 1번 · 최대 ' + BANNER_INHERIT_MAX + '번)'; },
+    brief: function (lv, g) { return '전투 시작 선봉 HP·ATK +' + this.vals(lv, g) + ' · 쓰러지면 절반을 다음 아군이 계승'; }
   },
   {
     id: 'torch', icon: '🔥', name: '꺼지지 않는 불꽃', accent: '#f97316',
@@ -719,8 +724,8 @@ const RELICS = [
     id: 'heirloom', icon: '💠', name: '영혼 계승석', accent: '#7dd3fc',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '아군 카드가 쓰러질 때마다 살아 있는 아군 전원의 ATK ' + this.vals(lv, g) + ' 증가 (최대 ' + HEIRLOOM_MAX + '중첩 · 확정)'; },
-    brief: function (lv, g) { return '쓰러질 때 아군 ATK +' + this.vals(lv, g) + ' (최대 ' + HEIRLOOM_MAX + '중첩)'; }
+    desc: function (lv, g) { return '아군 카드가 쓰러질 때마다(부활로 다시 일어났다가 또 쓰러질 때도) 남은 아군 전원의 ATK ' + this.vals(lv, g) + ' 증가 (최대 ' + HEIRLOOM_MAX + '중첩 · 확정)'; },
+    brief: function (lv, g) { return '쓰러질 때 남은 아군 ATK +' + this.vals(lv, g) + ' (부활 후도 · 최대 ' + HEIRLOOM_MAX + '중첩)'; }
   }
 ];
 
@@ -736,7 +741,7 @@ var RELIC_SHORT = {
   hourglass: function (d, lv, g) { return '냉기 ' + pctText(d.pct(lv, g)); },
   mirror:    function (d, lv, g) { return '반사 ' + d.vals(lv, g); },
   venom:     function (d, lv, g) { return '독 ' + d.vals(lv, g); },
-  gale:      function (d, lv, g) { return '연격 ' + d.vals(lv, g); },
+  gale:      function (d, lv, g) { return '돌풍 ' + d.vals(lv, g); },
   crown:     function (d, lv, g) { return 'HP·ATK ' + d.vals(lv, g); },
   phoenix:   function (d, lv, g) { return '부활 ' + pctText(d.pct(lv, g)); },
   meteor:    function (d, lv, g) { return '유성 ' + d.vals(lv, g); },
@@ -748,7 +753,7 @@ var RELIC_SHORT = {
   hammer:    function (d, lv, g) { return '기절 ' + pctText(d.chance(lv, g)); },
   aegis:     function (d, lv, g) { return '보호막 ' + d.vals(lv, g); },
   ember:     function (d, lv, g) { return '폭발 ' + d.vals(lv, g); },
-  clockwork: function (d, lv, g) { return '연격 ' + d.vals(lv, g); },
+  clockwork: function (d, lv, g) { return '톱니 ' + d.vals(lv, g); },
   /* 2026-12-13 신규 10종 — 목록 한 줄용 */
   cloak:     function (d, lv, g) { return '회피 ' + d.vals(lv, g); },
   twinsword: function (d, lv, g) { return '추가타 ' + d.vals(lv, g); },
@@ -758,7 +763,7 @@ var RELIC_SHORT = {
   chaos:     function (d, lv, g) { return 'ATK+' + pctText(d.pct(lv, g)); },
   eyeguard:  function (d, lv, g) { return '경감 ' + pctText(d.red(lv, g)); },
   banner:    function (d, lv, g) { return '선봉 +' + d.vals(lv, g); },
-  torch:     function (d, lv, g) { return '5턴+ ' + d.vals(lv, g); },
+  torch:     function (d, lv, g) { return TORCH_FROM_TURN + '턴+' + d.vals(lv, g); },
   heirloom:  function (d, lv, g) { return '계승 +' + d.vals(lv, g); }
 };
 /* ===== 🏺 유물 유형 · 발동 방식 (2026-12-15 유물 목록 개편) =====
@@ -802,7 +807,7 @@ const RELIC_CLASS = {
   hammer:      ['special', 'chance'],   /* 확률 기절 */
   aegis:       ['guard',   'sure'],     /* 전투 시작 보호막 */
   ember:       ['attack',  'cond'],     /* 쓰러질 때 폭발 */
-  clockwork:   ['attack',  'sure'],     /* 2턴마다 선봉 추가 공격 */
+  clockwork:   ['attack',  'sure'],     /* 2턴마다 덱 총 ATK 기준 추가 공격 */
   cloak:       ['guard',   'chance'],   /* 확률 회피 */
   twinsword:   ['attack',  'chance'],   /* 확률 추가 타격 */
   scythe:      ['attack',  'chance'],   /* 확률 현재 HP 비례 피해 */
@@ -810,8 +815,8 @@ const RELIC_CLASS = {
   lantern:     ['guard',   'chance'],   /* 확률 회복 */
   chaos:       ['boost',   'chance'],   /* 확률 ATK 증폭 */
   eyeguard:    ['guard',   'chance'],   /* 확률 경감 + 보호막 */
-  banner:      ['boost',   'sure'],     /* 전투 시작 선봉 집중 강화 */
-  torch:       ['boost',   'sure'],     /* 5턴부터 피해 증가 */
+  banner:      ['boost',   'sure'],     /* 전투 시작 선봉 집중 강화 · 쓰러지면 절반 계승 */
+  torch:       ['boost',   'sure'],     /* 3턴부터 피해 증가 */
   heirloom:    ['boost',   'cond']      /* 쓰러질 때마다 아군 ATK */
 };
 

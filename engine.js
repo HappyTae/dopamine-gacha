@@ -3040,6 +3040,10 @@ function startBattle() {
     chaosCd: 0      /* 🧪 혼돈 시약 — 전투마다 0으로 리셋 */
   };
 
+  /* 첫 카드부터 유물 배율 전 원래 능력치를 기억한다 — 🏹 돌격 화살 계승분이 👑 황제 왕관 배율과
+     곱해져 과도하게 커지지 않게, 계승은 이 원래 능력치 기준으로 더한다 */
+  for (const f of battle.my) { f.origMaxHp = f.maxHp; f.origAtk = f.atk; }
+
   /* 👑 황제 왕관 : 전투 시작 시 아군 덱 전체 HP·ATK 증가 */
   if (bHasRelic('crown')) relicCrown();
 
@@ -3149,6 +3153,10 @@ function stepBattle() {
 function markDead(f, bySide, freq) {
   if (!f || f.hp > 0 || !f.alive) return false;
 
+  /* 💠 영혼 계승석 : 쓰러질 때마다 남은 아군 전원 ATK 증가
+     — 부활(소생하는 별)로 다시 일어났다가 또 쓰러질 때도 1중첩으로 세고, 쓰러지는 카드 본인은 제외한다 */
+  if (f.side === 'mine' && battle && bHasRelic('heirloom')) relicHeirloom(f);
+
   /* 🌟 소생하는 별 : 아군 카드가 쓰러질 때마다 등급별 최대 횟수까지 (일반·고급 1 · 희귀·영웅 2 · 전설 3회) */
   if (f.side === 'mine' && battle && bHasRelic('phoenix')) {
     const maxRev = RELIC_BY_ID.phoenix.revives(bRelicLv('phoenix'), bRelicGrade('phoenix'));
@@ -3180,8 +3188,8 @@ function markDead(f, bySide, freq) {
 
   /* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP의 N% 폭발 */
   if (f.side === 'mine' && battle && bHasRelic('ember')) relicEmber(f);
-  /* 💠 영혼 계승석 : 쓰러진 카드 대신 남은 아군 전원 ATK 증가 */
-  if (f.side === 'mine' && battle && bHasRelic('heirloom')) relicHeirloom(f);
+  /* 🏹 돌격 화살 : 쓰러진 선봉·계승자의 증가분 절반을 다음 아군이 계승 */
+  if (f.side === 'mine' && battle && bHasRelic('banner')) relicBannerInherit(f);
   return true;
 }
 
@@ -3248,8 +3256,39 @@ function relicBanner() {
   van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
   van.hp = van.maxHp;
   van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+  van.bannerCarrier = true;   /* 이 카드가 지금 돌격 화살 증가분을 들고 있다 */
+  van.bannerDepth = 0;        /* 0 = 선봉(원래 증가분), 1·2 = 계승 */
   syncFighterDom(van);
   spawnFloat(van, '🏹 HP·ATK +' + pctText(pct), 'relic');
+  return pct;
+}
+
+/* 🏹 돌격 화살 계승 : 선봉(또는 계승자)이 쓰러지면 그 증가분의 절반을 다음 아군이 이어받는다.
+   · 계승분은 원래 능력치(왕관 전) 기준으로 더한다 — 👑 황제 왕관과 같이 써도 곱해지지 않음
+   · 카드마다 계승은 1번만(부활 후 다시 쓰러져도 또 받지 않음) · 계승 깊이 최대 2(카드 3장) */
+function relicBannerInherit(dead) {
+  if (!battle || !dead || !dead.bannerCarrier) return 0;
+  dead.bannerCarrier = false;
+  const depth = dead.bannerDepth || 0;
+  if (depth >= BANNER_INHERIT_MAX) return 0;
+  const next = battle.my.find(function (f) { return f.alive && f !== dead && !f.bannerReceived; });
+  if (!next) return 0;
+  const basePct = RELIC_BY_ID.banner.pct(bRelicLv('banner'), bRelicGrade('banner'));
+  const pct = basePct * Math.pow(BANNER_INHERIT, depth + 1);
+  const addHp = Math.max(1, Math.round((next.origMaxHp || next.maxHp) * pct));
+  const addAtk = Math.max(1, Math.round((next.origAtk || next.atk) * pct));
+  next.maxHp += addHp;
+  next.hp += addHp;
+  next.baseAtk = Math.max(1, (next.baseAtk != null ? next.baseAtk : next.atk) + addAtk);
+  next.bannerReceived = true;
+  next.bannerCarrier = true;
+  next.bannerDepth = depth + 1;
+  recalcAllyAtk(next);
+  syncFighterDom(next);
+  spawnFloat(next, '🏹 HP·ATK +' + pctText(pct), 'relic');
+  goldPulse(next);
+  relicPulse('banner', next.name + ' 계승 HP·ATK +' + pctText(pct));
+  logLine('🏹 돌격 화살 → ' + next.name + ' 계승! HP·ATK +' + pctText(pct) + ' (' + dead.name + '의 증가분 절반)');
   return pct;
 }
 
@@ -3354,15 +3393,18 @@ function relicEmber(f) {
   return dmg;
 }
 
-/* 🕯️ 희망 촛불 : 매 턴 종료 시 확률로 살아 있는 아군 전원 회복.
-   발동하면 lanternCd = 2 — 다음 2번의 턴 종료 시점은 판정 없이 1씩 줄고(2→1→0),
-   3번째 턴 종료 시점부터 다시 발동할 수 있다. */
+/* 🕯️ 희망 촛불 : 매 턴 종료 시 다친 아군(현재 HP < 최대 HP)이 있을 때만 확률로 선봉 회복.
+   · 다친 아군이 없으면 판정 자체를 하지 않는다 — 풀피일 때 헛발동으로 쿨타임을 쓰지 않음
+   · 발동하면 lanternCd = LANTERN_CD(1) — 다음 1번의 턴 종료 시점은 판정 없이 1씩 줄고(1→0),
+     그 다음 턴 종료 시점부터 다시 발동할 수 있다. */
 function relicLanternTick() {
   if (!battle) return 0;
   if ((battle.lanternCd || 0) > 0) { battle.lanternCd -= 1; return 0; }
+  const hurt = battle.my.some(function (f) { return f.alive && f.hp < f.maxHp; });
+  if (!hurt) return 0;
   const chance = RELIC_BY_ID.lantern.chance(bRelicLv('lantern'), bRelicGrade('lantern'));
   if (Math.random() >= chance) return 0;
-  battle.lanternCd = 2;
+  battle.lanternCd = LANTERN_CD;
   const pct = RELIC_BY_ID.lantern.pct(bRelicLv('lantern'), bRelicGrade('lantern'));
   let healed = 0;
   let hit = 0;
@@ -3376,9 +3418,9 @@ function relicLanternTick() {
     syncFighterDom(f);
     spawnFloat(f, '🕯️ +' + fmt(amt), 'heal');
   }
-  relicPulse('lantern', '아군 +' + fmt(healed) + ' · 이후 2턴 쿨타임');
+  relicPulse('lantern', '선봉 +' + fmt(healed) + ' · 이후 ' + LANTERN_CD + '턴 쿨타임');
   if (hit > 0) {
-    logLine('🕯️ 희망 촛불 → 아군 ' + hit + '명 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 2턴 쿨타임)');
+    logLine('🕯️ 희망 촛불 → 선봉 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 ' + LANTERN_CD + '턴 쿨타임)');
   }
   bTone(760, 0.09, 'sine', 0.04);
   return healed;
@@ -3416,14 +3458,14 @@ function relicChaosClear() {
   }
 }
 
-/* 💠 영혼 계승석 : 아군 카드가 쓰러질 때 살아 있는 아군 전원 ATK 증가 */
+/* 💠 영혼 계승석 : 아군 카드가 쓰러질 때 살아 있는 아군 전원 ATK 증가 (쓰러지는 카드 본인은 제외) */
 function relicHeirloom(dead) {
   if (!battle) return 0;
   const pct = RELIC_BY_ID.heirloom.pct(bRelicLv('heirloom'), bRelicGrade('heirloom'));
   let n = 0;
   let capped = false;
   for (const f of battle.my) {
-    if (!f.alive) continue;
+    if (!f.alive || f === dead) continue;
     const cur = f.heirloomStacks || 0;
     if (cur >= HEIRLOOM_MAX) { capped = true; continue; }
     f.heirloomStacks = cur + 1;
@@ -3441,21 +3483,22 @@ function relicHeirloom(dead) {
   return n;
 }
 
-/* ⚙️ 가속 톱니바퀴 : 매 2턴마다 아군 선봉이 위력 N% 추가 공격 1회 */
+/* ⚙️ 가속 톱니바퀴 : 매 2턴마다 덱 총 ATK의 N% 만큼 적 선봉에게 추가 공격 1회
+   (2026-12-27: 선봉 1장 ATK 기준 → 덱 총 ATK 기준 — 서리 눈꽃·유성과 같은 기준으로 통일) */
 function relicClockwork() {
   if (!battle) return 0;
-  const vanguard = battle.my.find(function (f) { return f.alive; });
   const target = battle.en.find(function (f) { return f.alive; });
-  if (!vanguard || !target) return 0;
+  if (!target) return 0;
+  const totalAtk = battle.my.reduce(function (s, f) { return s + f.atk; }, 0);
   const pow = RELIC_BY_ID.clockwork.pow(bRelicLv('clockwork'), bRelicGrade('clockwork'));
-  const dmg = Math.max(1, Math.round(vanguard.atk * pow * (0.9 + Math.random() * 0.2) * allyDmgMult()));
+  const dmg = Math.max(1, Math.round(totalAtk * pow * (0.9 + Math.random() * 0.2) * allyDmgMult()));
   const absorbed = Math.min(target.shield || 0, dmg);
   relicDeal(target, dmg);
   syncFighterDom(target);
   spawnFloat(target, '⚙️ -' + fmt(dmg), 'relic');
   relicPulse('clockwork', fmt(dmg) + ' 추가 공격');
   goldPulse(target);
-  logLine('⚙️ 가속 톱니바퀴 → ' + vanguard.name + ' 추가 공격! ' + target.name + ' -' + fmt(dmg) +
+  logLine('⚙️ 가속 톱니바퀴 → 덱 총 ATK ' + pctText(pow) + ' 추가 공격! ' + target.name + ' -' + fmt(dmg) +
     (absorbed ? ' 🛡' + fmt(absorbed) + ' 흡수' : ''));
   bTone(900, 0.08, 'square', 0.05);
   markDead(target, 'mine', 900);
@@ -3598,6 +3641,24 @@ function attackOnce(side) {
     }
   }
 
+  /* 🛡️ 강철 방패 : 이번 공격으로 HP가 40% 이하가 되거나 0이 될 상황이면, 맞기 전에 보호막을 1회 펼친다 (카드당 1회)
+     — 피해를 받기 전에 확인하므로 큰 한 방에 HP 40% 선을 건너뛰어 쓰러지는 경우에도 발동하고, 이 보호막이 그 공격을 받아 낸다 */
+  if (!isMine && bHasRelic('shield') && defender.alive && !defender.shieldUsed) {
+    const preAbsorb = Math.min(defender.shield || 0, dmg);
+    const hpAfter = defender.hp - (dmg - preAbsorb);
+    if (hpAfter <= defender.maxHp * SHIELD_TRIGGER) {
+      const amt = Math.max(1, Math.round(defender.maxHp * RELIC_BY_ID.shield.pct(bRelicLv('shield'), bRelicGrade('shield'))));
+      defender.shield = (defender.shield || 0) + amt;
+      defender.shieldUsed = true;
+      syncFighterDom(defender);
+      spawnFloat(defender, '🛡 +' + fmt(amt), 'shield');
+      relicPulse('shield', '+' + fmt(amt));
+      goldPulse(defender);
+      logLine('🛡️ 강철 방패 → ' + defender.name + ' 보호막 ' + fmt(amt));
+      bTone(640, 0.1, 'sine', 0.05);
+    }
+  }
+
   /* 🛡 보호막이 피해를 먼저 흡수 */
   let absorbed = 0;
   if ((defender.shield || 0) > 0) {
@@ -3662,20 +3723,6 @@ function attackOnce(side) {
     markDead(attacker, 'mine', 900);
   }
 
-  /* 🛡 강철 방패 : 아군 카드 HP가 40% 이하로 처음 떨어질 때 (카드당 1회) */
-  if (!isMine && bHasRelic('shield') && defender.alive && defender.hp > 0 &&
-      !defender.shieldUsed && defender.hp <= defender.maxHp * SHIELD_TRIGGER) {
-    const amt = Math.max(1, Math.round(defender.maxHp * RELIC_BY_ID.shield.pct(bRelicLv('shield'), bRelicGrade('shield'))));
-    defender.shield = (defender.shield || 0) + amt;
-    defender.shieldUsed = true;
-    syncFighterDom(defender);
-    spawnFloat(defender, '🛡 +' + fmt(amt), 'shield');
-    relicPulse('shield', '+' + fmt(amt));
-    goldPulse(defender);
-    logLine('🛡️ 강철 방패 → ' + defender.name + ' 보호막 ' + fmt(amt));
-    bTone(640, 0.1, 'sine', 0.05);
-  }
-
   /* 🩸 선혈 방울 : 아군이 가한 피해의 N% 만큼 자기 HP 회복 */
   if (isMine && bHasRelic('grail') && attacker.alive) {
     const healPct = RELIC_BY_ID.grail.pct(bRelicLv('grail'), bRelicGrade('grail'));
@@ -3710,12 +3757,13 @@ function attackOnce(side) {
     bTone(720, 0.08, 'square', 0.04);
   }
 
-  /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해 — 추가 피해는 공격자 ATK × 3 상한 */
+  /* 💀 절명 해골 : 낮은 확률로 적 현재 HP의 N% 추가 피해
+     — 상한은 '공격자 ATK×3' 또는 '적 최대 HP의 12%' 중 큰 값 (2026-12-27: 후반에도 현재 HP 비례가 살아나게) */
   if (isMine && bHasRelic('scythe') && defender.alive &&
       Math.random() < RELIC_BY_ID.scythe.chance(bRelicLv('scythe'), bRelicGrade('scythe'))) {
     const cutPct = RELIC_BY_ID.scythe.pct(bRelicLv('scythe'), bRelicGrade('scythe'));
     const raw = Math.max(1, Math.round(defender.hp * cutPct));
-    const cap = Math.max(1, Math.round(attacker.atk * 3));
+    const cap = Math.max(1, Math.round(Math.max(attacker.atk * SCYTHE_ATK_MULT, defender.maxHp * SCYTHE_MAXHP_CAP)));
     const cut = Math.min(raw, cap);
     const capped = raw > cap;
     relicDeal(defender, cut);
@@ -3724,7 +3772,7 @@ function attackOnce(side) {
     relicPulse('scythe', '현재 HP ' + pctText(cutPct) + ' · ' + fmt(cut) + (capped ? ' (상한)' : ''));
     goldPulse(defender);
     logLine('💀 절명 해골 → ' + defender.name + ' 현재 HP ' + pctText(cutPct) + ' 추가 피해 -' + fmt(cut) +
-      (capped ? ' (ATK×3 상한)' : ''));
+      (capped ? ' (상한 적용)' : ''));
     bTone(240, 0.14, 'sawtooth', 0.06);
     markDead(defender, 'mine', 860);
   }
@@ -4170,6 +4218,12 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
   let round = 1;
   let hornStacks = 0;
   let baseAtk = my.map(function (f) { return f.atk; });
+  /* 2026-12-27 — 🏹 돌격 화살 계승용: 유물 배율 전 원래 능력치와 계승 상태 */
+  const origMaxHp = my.map(function (f) { return f.maxHp; });
+  const origAtk = my.map(function (f) { return f.atk; });
+  const bannerCarrier = my.map(function () { return false; });
+  const bannerReceived = my.map(function () { return false; });
+  const bannerDepth = my.map(function () { return 0; });
   /* 2026-12-13 신규 유물 — 혼돈(이번 턴 ATK 증폭) · 계승석(쓰러질 때마다 중첩) */
   const chaosMult = my.map(function () { return 1; });
   const heirStacks = my.map(function () { return 0; });
@@ -4212,8 +4266,39 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
     for (const f of en) { hp += Math.max(0, f.hp); max += f.maxHp; }
     return max > 0 ? 1 - hp / max : 1;
   }
+  /* 🏹 돌격 화살 계승 : 선봉(계승자)이 쓰러지면 증가분의 절반을 다음 아군이 이어받는다 (원래 능력치 기준 · 카드마다 1번) */
+  function bannerInherit(f) {
+    const di = my.indexOf(f);
+    if (di < 0 || !bannerCarrier[di]) return;
+    bannerCarrier[di] = false;
+    const depth = bannerDepth[di] || 0;
+    if (depth >= BANNER_INHERIT_MAX) return;
+    let ni = -1;
+    for (let i = 0; i < my.length; i++) {
+      if (my[i].alive && my[i] !== f && !bannerReceived[i]) { ni = i; break; }
+    }
+    if (ni < 0) return;
+    const p = def.pct(lv) * Math.pow(BANNER_INHERIT, depth + 1);
+    const addHp = Math.max(1, Math.round(origMaxHp[ni] * p));
+    my[ni].maxHp += addHp;
+    my[ni].hp += addHp;
+    baseAtk[ni] = Math.max(1, baseAtk[ni] + Math.max(1, Math.round(origAtk[ni] * p)));
+    bannerReceived[ni] = true;
+    bannerCarrier[ni] = true;
+    bannerDepth[ni] = depth + 1;
+    recalcAtk();
+  }
   function kill(f) {
     if (!f || f.hp > 0 || !f.alive) return false;
+    /* 💠 영혼 계승석 : 쓰러질 때마다 남은 아군 ATK 증가 (부활 후 다시 쓰러질 때도 인정 · 본인 제외 · 최대 3중첩) */
+    if (f.side === 'mine' && rid === 'heirloom') {
+      for (let i = 0; i < my.length; i++) {
+        if (!my[i].alive || my[i] === f) continue;
+        if (heirStacks[i] >= HEIRLOOM_MAX) continue;
+        heirStacks[i] += 1;
+      }
+      recalcAtk();
+    }
     if (f.side === 'mine' && rid === 'phoenix') {
       const maxRev = def.revives(lv);
       if ((f.reviveUsed || 0) < maxRev) {
@@ -4224,15 +4309,6 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
       }
     }
     f.alive = false;
-    /* 💠 영혼 계승석 : 쓰러진 카드 대신 남은 아군 ATK 증가 (최대 3중첩) */
-    if (f.side === 'mine' && rid === 'heirloom') {
-      for (let i = 0; i < my.length; i++) {
-        if (!my[i].alive) continue;
-        if (heirStacks[i] >= HEIRLOOM_MAX) continue;
-        heirStacks[i] += 1;
-      }
-      recalcAtk();
-    }
     /* 💣 시한 자폭탄 : 아군 카드가 쓰러질 때 적 전체에 그 카드 최대 HP 의 N% 폭발 */
     if (f.side === 'mine' && rid === 'ember') {
       const boom = Math.max(1, Math.round(f.maxHp * def.pct(lv)));
@@ -4242,6 +4318,7 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         kill(g);
       }
     }
+    if (f.side === 'mine' && rid === 'banner') bannerInherit(f);
     return true;
   }
   function deal(target, amount) {
@@ -4270,6 +4347,9 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
       van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
       van.hp = van.maxHp;
       van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+      const vi = my.indexOf(van);
+      bannerCarrier[vi] = true;
+      bannerDepth[vi] = 0;
     }
   }
   /* 기준 ATK 는 전투 시작 증가(왕관·화살)가 끝난 뒤 값 */
@@ -4391,19 +4471,18 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         defender.stun = 1;
         defender.stunCd = 3;
       }
-      /* ⚙️ 가속 톱니바퀴 : 매 2턴마다 선봉 추가 공격 */
+      /* ⚙️ 가속 톱니바퀴 : 매 2턴마다 덱 총 ATK 기준 추가 공격 */
       if (rid === 'clockwork' && round % CLOCKWORK_EVERY === 0) {
-        const van = firstAlive(my);
         const tgt = firstAlive(en);
-        if (van && tgt) {
-          deal(tgt, Math.max(1, Math.round(van.atk * def.pow(lv) * (0.9 + rnd() * 0.2))));
+        if (tgt) {
+          deal(tgt, Math.max(1, Math.round(totalAtk() * def.pow(lv) * (0.9 + rnd() * 0.2))));
           kill(tgt);
         }
       }
-      /* 💀 절명 해골 : 확률로 적 현재 HP 의 N% 추가 피해 — 최대 공격자 ATK × 3 */
+      /* 💀 절명 해골 : 확률로 적 현재 HP 의 N% 추가 피해 — 상한은 공격자 ATK×3 또는 적 최대 HP의 12% 중 큰 값 */
       if (rid === 'scythe' && defender.alive && rnd() < def.chance(lv)) {
         const raw = Math.max(1, Math.round(defender.hp * def.pct(lv)));
-        const cap = Math.max(1, Math.round(attacker.atk * 3));
+        const cap = Math.max(1, Math.round(Math.max(attacker.atk * SCYTHE_ATK_MULT, defender.maxHp * SCYTHE_MAXHP_CAP)));
         deal(defender, Math.min(raw, cap));
         kill(defender);
       }
@@ -4472,18 +4551,21 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
           }
         }
       }
+      /* 🛡 강철 방패 : 이번 공격으로 HP가 40% 이하가 되거나 0이 될 상황이면 맞기 전에 보호막 1회 (카드당 1회) */
+      if (rid === 'shield' && mine.alive && !mine.shieldUsed) {
+        const preAbsorb = Math.min(mine.shield || 0, dmg);
+        const hpAfter = mine.hp - (dmg - preAbsorb);
+        if (hpAfter <= mine.maxHp * SHIELD_TRIGGER) {
+          mine.shield = (mine.shield || 0) + Math.max(1, Math.round(mine.maxHp * def.pct(lv)));
+          mine.shieldUsed = true;
+        }
+      }
       const hpDmg = deal(mine, dmg);
 
       /* 💎 거울빛 보석 : 피격 피해의 N% 반사 */
       if (rid === 'mirror' && hpDmg > 0 && foe.alive) {
         deal(foe, Math.max(1, Math.round(hpDmg * def.pct(lv))));
         kill(foe);
-      }
-      /* 🛡 강철 방패 : HP 40% 이하 첫 순간 보호막 */
-      if (rid === 'shield' && mine.alive && mine.hp > 0 && !mine.shieldUsed &&
-          mine.hp <= mine.maxHp * SHIELD_TRIGGER) {
-        mine.shield = (mine.shield || 0) + Math.max(1, Math.round(mine.maxHp * def.pct(lv)));
-        mine.shieldUsed = true;
       }
       kill(mine);
       }
@@ -4496,15 +4578,19 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * def.pct(lv))));
       }
     }
-    /* 🕯️ 희망 촛불 : 턴 종료 시 확률로 아군 전원 회복 — 발동 후 2턴 쿨타임(lanternCd) */
+    /* 🕯️ 희망 촛불 : 다친 아군이 있을 때만 턴 종료 시 확률로 선봉 회복 — 발동 후 1턴 쿨타임(lanternCd) */
     if (rid === 'lantern') {
       if (lanternCd > 0) lanternCd -= 1;
-      else if (rnd() < def.chance(lv)) {
-        lanternCd = 2;
-        const lPct = def.pct(lv);
-        for (const f of my) {
-          if (!f.alive) continue;
-          f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * lPct)));
+      else {
+        let hurt = false;
+        for (const f of my) { if (f.alive && f.hp < f.maxHp) { hurt = true; break; } }
+        if (hurt && rnd() < def.chance(lv)) {
+          lanternCd = LANTERN_CD;
+          const lPct = def.pct(lv);
+          for (const f of my) {
+            if (!f.alive || f.hp >= f.maxHp) continue;
+            f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * lPct)));
+          }
         }
       }
     }
@@ -4585,8 +4671,15 @@ const AUTO_BUILD_CAND = 12;          /* 조합 탐색에 올릴 1차 평가 상�
 const AUTO_BUILD_SINGLE_SIMS = 10;   /* 유물 1종 1차 평가 판 수 */
 const AUTO_BUILD_COMBO_SIMS = 20;    /* 조합 1개 평가 판 수 */
 const AUTO_BUILD_MAX_ROUNDS = 400;   /* 무한 전투 방지 상한 */
-const AUTO_BUILD_WEAK_WIN = 0.75;    /* 확정 안정형 승률이 이보다 낮으면 '확률 역전' 쪽 */
-const AUTO_BUILD_WEAK_POWER = 0.75;  /* 적 전투력 대비 이보다 밀리면 한 번 더 본다 */
+
+/* ⭐ 추천 이유 문구 — 5개 후보 중 시뮬 승률이 가장 높은 구성을 추천한다 (2026-12-27) */
+const AUTO_BUILD_REASONS = {
+  mixed:    '지금 스테이지에서 시뮬 승률이 가장 높은 3종이에요',
+  safe:     '확정 발동 유물 중 지금 스테이지에서 가장 잘 이기는 3종이에요',
+  chance:   '확률 발동 유물 중 지금 스테이지에서 가장 잘 이기는 3종이에요',
+  survival: '보호막·회복·부활로 버티며 이기는 판이 가장 많아요',
+  burst:    '빠르게 끝내 이기는 판이 가장 많아요'
+};
 
 /* 확률 발동형 10종 — 나머지 20종은 100% 확정 발동 */
 const AUTO_CHANCE_RELICS = ['berserk', 'sniper', 'hammer', 'cloak', 'twinsword',
@@ -4656,13 +4749,19 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
   let frozenPct = 0;
   let hornStacks = 0;
   let baseAtk = my.map(function (f) { return f.atk; });
+  /* 2026-12-27 — 🏹 돌격 화살 계승용: 유물 배율 전 원래 능력치와 계승 상태 */
+  const origMaxHp = my.map(function (f) { return f.maxHp; });
+  const origAtk = my.map(function (f) { return f.atk; });
+  const bannerCarrier = my.map(function () { return false; });
+  const bannerReceived = my.map(function () { return false; });
+  const bannerDepth = my.map(function () { return 0; });
   const chaosMult = my.map(function () { return 1; });
   const heirStacks = my.map(function () { return 0; });
   /* 2026-12-23 — 혼돈 시약·희망 촛불 쿨타임 (전투마다 0으로 시작) */
   let lanternCd = 0;
   let chaosCd = 0;
 
-  /* 🔥 꺼지지 않는 불꽃 — 5턴부터 아군이 가하는 모든 피해 배율 */
+  /* 🔥 꺼지지 않는 불꽃 — TORCH_FROM_TURN(3)턴부터 아군이 가하는 모든 피해 배율 */
   function allyMult() {
     return (has('torch') && round >= TORCH_FROM_TURN) ? 1 + val('torch', 'pct') : 1;
   }
@@ -4708,8 +4807,38 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
     target.hp = Math.max(0, target.hp - hpDmg);
     return hpDmg;
   }
+  /* 🏹 돌격 화살 계승 : 선봉(계승자)이 쓰러지면 증가분의 절반을 다음 아군이 이어받는다 (원래 능력치 기준 · 카드마다 1번) */
+  function bannerInherit(f) {
+    const di = my.indexOf(f);
+    if (di < 0 || !bannerCarrier[di]) return;
+    bannerCarrier[di] = false;
+    const depth = bannerDepth[di] || 0;
+    if (depth >= BANNER_INHERIT_MAX) return;
+    let ni = -1;
+    for (let i = 0; i < my.length; i++) {
+      if (my[i].alive && my[i] !== f && !bannerReceived[i]) { ni = i; break; }
+    }
+    if (ni < 0) return;
+    const p = val('banner', 'pct') * Math.pow(BANNER_INHERIT, depth + 1);
+    const addHp = Math.max(1, Math.round(origMaxHp[ni] * p));
+    my[ni].maxHp += addHp;
+    my[ni].hp += addHp;
+    baseAtk[ni] = Math.max(1, baseAtk[ni] + Math.max(1, Math.round(origAtk[ni] * p)));
+    bannerReceived[ni] = true;
+    bannerCarrier[ni] = true;
+    bannerDepth[ni] = depth + 1;
+    recalcAtk();
+  }
   function kill(f) {
     if (!f || f.hp > 0 || !f.alive) return false;
+    /* 💠 영혼 계승석 — 쓰러질 때마다 남은 아군 ATK 증가 (부활 후 다시 쓰러질 때도 인정 · 본인 제외 · 최대 3중첩) */
+    if (f.side === 'mine' && has('heirloom')) {
+      for (let i = 0; i < my.length; i++) {
+        if (!my[i].alive || my[i] === f || heirStacks[i] >= HEIRLOOM_MAX) continue;
+        heirStacks[i] += 1;
+      }
+      recalcAtk();
+    }
     /* 🌟 소생하는 별 */
     if (f.side === 'mine' && has('phoenix')) {
       const maxRev = RELIC_BY_ID.phoenix.revives(relicLv('phoenix'), relicGradeOf('phoenix'));
@@ -4730,14 +4859,7 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
         kill(g);
       }
     }
-    /* 💠 영혼 계승석 — 남은 아군 ATK 증가 (최대 3중첩) */
-    if (f.side === 'mine' && has('heirloom')) {
-      for (let i = 0; i < my.length; i++) {
-        if (!my[i].alive || heirStacks[i] >= HEIRLOOM_MAX) continue;
-        heirStacks[i] += 1;
-      }
-      recalcAtk();
-    }
+    if (f.side === 'mine' && has('banner')) bannerInherit(f);
     return true;
   }
 
@@ -4757,6 +4879,9 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
       van.maxHp = Math.max(1, Math.round(van.maxHp * (1 + pct)));
       van.hp = van.maxHp;
       van.atk = Math.max(1, Math.round(van.atk * (1 + pct)));
+      const vi = my.indexOf(van);
+      bannerCarrier[vi] = true;
+      bannerDepth[vi] = 0;
     }
   }
   baseAtk = my.map(function (f) { return f.atk; });
@@ -4840,18 +4965,21 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
         }
       }
     }
+    /* 🛡 강철 방패 — 이번 공격으로 HP 40% 이하가 되거나 0이 될 상황이면 맞기 전에 보호막 1회 (카드당 1회) */
+    if (!isMine && has('shield') && defender.alive && !defender.shieldUsed) {
+      const preAbsorb = Math.min(defender.shield || 0, dmg);
+      const hpAfter = defender.hp - (dmg - preAbsorb);
+      if (hpAfter <= defender.maxHp * SHIELD_TRIGGER) {
+        defender.shield = (defender.shield || 0) + Math.max(1, Math.round(defender.maxHp * val('shield', 'pct')));
+        defender.shieldUsed = true;
+      }
+    }
     const hpDmg = deal(defender, dmg);
 
     /* 💎 거울빛 보석 */
     if (!isMine && has('mirror') && hpDmg > 0 && attacker.alive) {
       deal(attacker, Math.max(1, Math.round(hpDmg * val('mirror', 'pct'))));
       kill(attacker);
-    }
-    /* 🛡 강철 방패 — HP 40% 이하 첫 순간 보호막 */
-    if (!isMine && has('shield') && defender.alive && defender.hp > 0 &&
-        !defender.shieldUsed && defender.hp <= defender.maxHp * SHIELD_TRIGGER) {
-      defender.shield = (defender.shield || 0) + Math.max(1, Math.round(defender.maxHp * val('shield', 'pct')));
-      defender.shieldUsed = true;
     }
     /* 🩸 선혈 방울 */
     if (isMine && has('grail') && attacker.alive) {
@@ -4868,10 +4996,10 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
       defender.stun = 1;
       defender.stunCd = 3;
     }
-    /* 💀 절명 해골 — 추가 피해는 공격자 ATK × 3 상한 */
+    /* 💀 절명 해골 — 상한은 공격자 ATK×3 또는 적 최대 HP의 12% 중 큰 값 */
     if (isMine && has('scythe') && defender.alive && rnd() < val('scythe', 'chance')) {
       const raw = Math.max(1, Math.round(defender.hp * val('scythe', 'pct')));
-      const cap = Math.max(1, Math.round(attacker.atk * 3));
+      const cap = Math.max(1, Math.round(Math.max(attacker.atk * SCYTHE_ATK_MULT, defender.maxHp * SCYTHE_MAXHP_CAP)));
       deal(defender, Math.min(raw, cap));
       kill(defender);
     }
@@ -4903,12 +5031,11 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
         kill(t);
       }
     }
-    /* ⚙️ 가속 톱니바퀴 — 2턴마다 선봉 추가 공격 */
+    /* ⚙️ 가속 톱니바퀴 — 2턴마다 덱 총 ATK 기준 추가 공격 */
     if (isMine && has('clockwork') && round % CLOCKWORK_EVERY === 0) {
-      const van = firstAlive(my);
       const t = firstAlive(en);
-      if (van && t) {
-        deal(t, Math.max(1, Math.round(van.atk * val('clockwork', 'pow') * (0.9 + rnd() * 0.2) * allyMult())));
+      if (t) {
+        deal(t, Math.max(1, Math.round(totalAtk() * val('clockwork', 'pow') * (0.9 + rnd() * 0.2) * allyMult())));
         kill(t);
       }
     }
@@ -4965,6 +5092,8 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
     attackOnce('mine');
     if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
     attackOnce('foe');
+    /* 실제 전투(checkBattleEnd)와 같은 순서 — 적 공격 뒤에 아군·적이 함께 전멸했으면(💣 시한 자폭탄) 적 전멸을 먼저 본다 */
+    if (allDead(en)) return { win: true, hp: hpRatio(), crush: 1, rounds: round };
     if (allDead(my)) return { win: false, hp: 0, crush: crushRatio(), rounds: round };
 
     /* 🌿 푸른 치유초 */
@@ -4975,15 +5104,19 @@ function autoBuildSimBattle(rids, cards, stageDef, rnd) {
         f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
       }
     }
-    /* 🕯️ 희망 촛불 — 확률 회복 · 발동 후 2턴 쿨타임(lanternCd) */
+    /* 🕯️ 희망 촛불 — 다친 아군이 있을 때만 확률 회복 · 발동 후 1턴 쿨타임(lanternCd) */
     if (has('lantern')) {
       if (lanternCd > 0) lanternCd -= 1;
-      else if (rnd() < val('lantern', 'chance')) {
-        lanternCd = 2;
-        const pct = val('lantern', 'pct');
-        for (const f of my) {
-          if (!f.alive) continue;
-          f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+      else {
+        let hurt = false;
+        for (const f of my) { if (f.alive && f.hp < f.maxHp) { hurt = true; break; } }
+        if (hurt && rnd() < val('lantern', 'chance')) {
+          lanternCd = LANTERN_CD;
+          const pct = val('lantern', 'pct');
+          for (const f of my) {
+            if (!f.alive || f.hp >= f.maxHp) continue;
+            f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * pct)));
+          }
         }
       }
     }
@@ -5049,29 +5182,46 @@ function autoBuildEnemyPower(stageDef) {
 }
 
 /* 한 칸씩 최적 유물을 더해 가며 조합을 만든다.
-   테마 풀 후보를 먼저 다 쓰고, 3칸이 안 차면 다른 보유 유물 후보로 빈 칸을 채운다. */
+   테마 풀 후보를 먼저 다 쓰고, 3칸이 안 차면 다른 보유 유물 후보로 빈 칸을 채운다.
+   2026-12-27: 1등 하나만 남기던 탐욕 탐색 → 단계마다 상위 AUTO_BUILD_BEAM(2)개를 남기는 빔 탐색.
+   1등만 따라가면 첫 선택(예: 번개 오브)에 갇혀 100%로 이기는 '거울빛+소생' 조합을 놓쳤다. */
+const AUTO_BUILD_BEAM = 2;           /* 각 단계에서 살려 두는 조합 수 */
 function autoBuildBestCombo(poolCand, fillCand, cards, stageDef, slots, cache) {
-  const chosen = [];
-  let stats = null;
   cache = cache || {};
   function score(list) {
     const key = list.join('|');
     if (!cache[key]) cache[key] = autoBuildComboStats(list, cards, stageDef);
     return cache[key];
   }
-  while (chosen.length < slots) {
-    const list = (chosen.length < poolCand.length) ? poolCand : fillCand;
-    let bestRid = null, bestStats = null;
-    for (const rid of list) {
-      if (chosen.indexOf(rid) >= 0) continue;
-      const s = score(chosen.concat([rid]));
-      if (!bestStats || autoBuildBetter(s, bestStats)) { bestRid = rid; bestStats = s; }
+  let frontier = [{ relics: [], stats: null }];
+  for (let depth = 0; depth < slots; depth++) {
+    const next = [];
+    for (const node of frontier) {
+      const list = (node.relics.length < poolCand.length) ? poolCand : fillCand;
+      for (const rid of list) {
+        if (node.relics.indexOf(rid) >= 0) continue;
+        const cand = node.relics.concat([rid]);
+        next.push({ relics: cand, stats: score(cand) });
+      }
     }
-    if (!bestRid) break;
-    chosen.push(bestRid);
-    stats = bestStats;
+    if (!next.length) break;   /* 더 못 채우면 직전 단계 조합을 그대로 쓴다 (보유 유물이 슬롯보다 적을 때) */
+    next.sort(function (a, b) {
+      if (autoBuildBetter(a.stats, b.stats)) return -1;
+      if (autoBuildBetter(b.stats, a.stats)) return 1;
+      return 0;
+    });
+    const seen = {};
+    frontier = [];
+    for (const n of next) {
+      const k = n.relics.slice().sort().join('|');
+      if (seen[k]) continue;
+      seen[k] = 1;
+      frontier.push(n);
+      if (frontier.length >= AUTO_BUILD_BEAM) break;
+    }
   }
-  return { relics: chosen, stats: stats };
+  const best = frontier[0] || { relics: [], stats: null };
+  return { relics: best.relics, stats: best.stats };
 }
 
 /* 5가지 구성 후보 + 추천 배지 + 덱/적 전투력 — 선택 창이 쓰는 한 묶음 */
@@ -5097,46 +5247,58 @@ function autoBuildPlan() {
     return 0;
   });
 
-  /* ② 구성별 조합 — 1차 상위 후보 안에서 한 칸씩 더한다 (구성이 겹치는 조합은 한 번만 계산) */
+  /* ② 구성별 조합 — 1차 상위 후보 안에서 한 칸씩 더한다 (구성이 겹치는 조합은 한 번만 계산)
+        + 1차 단독 평가 상위 종을 그대로 묶은 조합도 후보로 견줘 본다 — 한 칸씩 더하는 탐색이 첫 선택에 갇히는 것 보완 */
   const comboCache = {};
   const options = [];
+  function scoreCombo(list) {
+    const key = list.join('|');
+    if (!comboCache[key]) comboCache[key] = autoBuildComboStats(list, cards, st);
+    return comboCache[key];
+  }
   for (const style of AUTO_BUILD_STYLES) {
     const pool = autoBuildStylePool(style.id);
     const inPool = rank.filter(function (rid) { return pool.indexOf(rid) >= 0; });
     const others = rank.filter(function (rid) { return pool.indexOf(rid) < 0; });
     const combo = autoBuildBestCombo(inPool.slice(0, AUTO_BUILD_CAND),
                                      others.slice(0, AUTO_BUILD_CAND), cards, st, slots, comboCache);
+    let relics = combo.relics;
+    let stats = combo.stats;
+    /* 단독 상위 종 3종 묶음 후보 */
+    const seed = inPool.slice(0, slots);
+    for (const rid of others) {
+      if (seed.length >= slots) break;
+      seed.push(rid);
+    }
+    if (seed.length === slots && seed.length > 1) {
+      const seedStats = scoreCombo(seed);
+      if (autoBuildBetter(seedStats, stats)) { relics = seed.slice(); stats = seedStats; }
+    }
     options.push({
       id: style.id,
       icon: style.icon,
       name: style.name,
       desc: style.desc,
-      relics: combo.relics,
-      stats: combo.stats,
+      relics: relics,
+      stats: stats,
       poolOwned: inPool.length
     });
   }
 
-  /* ③ 추천 배지 — 확정 안정형으로 버틸 수 있으면 확정, 못 버티면 확률 역전 */
-  const safeOpt = options[1];
-  const chanceOpt = options[2];
-  const safeWin = safeOpt && safeOpt.stats ? safeOpt.stats.winRate : 0;
-  const chanceWin = chanceOpt && chanceOpt.stats ? chanceOpt.stats.winRate : 0;
+  /* ③ 추천 배지 — 5개 후보 전체 중 시뮬 승률이 가장 높은 구성 (동률이면 잔여 HP → 격파도 → 라운드 순,
+        그것도 같으면 화면 순서(혼합 최강형) 우선). 예전엔 '확정 안정형 vs 확률 돌파형' 둘만 비교해
+        생존·장기전형이 100%로 이기는 판에서도 0~1%짜리 확률 구성을 추천하는 일이 있었다. */
   const powerRatio = enemyPower > 0 ? (myPower / enemyPower) : 2;
-  const weak = (safeWin < AUTO_BUILD_WEAK_WIN) ||
-               (powerRatio < AUTO_BUILD_WEAK_POWER && safeWin < 0.90);
-  const canChance = !!(chanceOpt && chanceOpt.poolOwned >= 1 && chanceOpt.relics.length);
-  /* 확률 구성이 시뮬에서 더 나쁘면 추천하지 않는다 — 배지와 실제 승률이 어긋나면 고를 수가 없다 */
-  const chanceWorth = chanceWin >= safeWin - (1.5 / AUTO_BUILD_COMBO_SIMS);
-  let recommend = 'safe';
-  let reason = '안정적인 확정 유물로 무난하게 이길 수 있어요';
-  if (weak && canChance && chanceWorth) {
-    recommend = 'chance';
-    reason = '적이 강해 확률 역전을 노리는 구성을 추천해요';
-  } else if (weak) {
-    reason = canChance
-      ? '적이 강하지만 확정 유물 쪽 승률이 더 높아요'
-      : '적이 강하지만 확률 유물이 없어 확정 유물로 버텨요';
+  let recommend = options[0].id;
+  let reason = AUTO_BUILD_REASONS[recommend];
+  let bestStats = options[0].stats;
+  for (const opt of options) {
+    if (!opt.stats || !opt.relics.length) continue;
+    if (!bestStats || autoBuildBetter(opt.stats, bestStats)) {
+      recommend = opt.id;
+      reason = AUTO_BUILD_REASONS[opt.id];
+      bestStats = opt.stats;
+    }
   }
 
   return {
