@@ -515,7 +515,7 @@ function renderStatSummary() {
     '<div class="spec-section">' +
       '<div class="spec-sec-head"><span>🍔 채굴 배율 상세</span><span class="spec-badge">총 ×' + fmtMult2(totalMineMult) + '</span></div>' +
       '<div class="spec-row"><span>대표 채굴 카드</span><b><span class="spec-sub">' + minerText + '</span>' + fmt(g.base) + '/초</b></div>' +
-      '<div class="spec-row"><span>📚 카드 도감 (' + cs.kinds + '종 · ' + cs.stars + '★)</span><b><span class="spec-sub">' + fmtPct(cs.bonus) + '</span>×' + fmtMult2(g.col) + '</b></div>' +
+      '<div class="spec-row"><span>🃏 카드 도감 (' + cs.kinds + '종 · ' + cs.stars + '★)</span><b><span class="spec-sub">' + fmtPct(cs.bonus) + '</span>×' + fmtMult2(g.col) + '</b></div>' +
       '<div class="spec-row"><span>🍗 치킨 상점 부스트 (Lv.' + state.boostLv + ')</span><b><span class="spec-sub">+' + Math.round((g.perm - 1) * 100) + '%</span>×' + fmtMult2(g.perm) + '</b></div>' +
       '<div class="spec-row"><span>🏆 업적 영구 채굴 (' + ach.claimed.length + '개)</span><b><span class="spec-sub">' + fmtPctHalf(amp / 100) + '</span>×' + fmtMult2(g.ach) + '</b></div>' +
       '<div class="spec-row"><span>💫 환생 영구 채굴 (' + prestige.count + '회차)</span><b><span class="spec-sub">+' + prestige.miningPct + '%</span>×' + fmtMult2(g.prest) + '</b></div>' +
@@ -2114,7 +2114,7 @@ function renderGacha() {
   const codexEl = document.getElementById('codexLine');
   if (codexEl) {
     codexEl.innerHTML =
-      '<span class="cx-main">📚 도감 채굴 보너스 <b>×' + (1 + cs.bonus).toFixed(2) + ' (' + fmtPct(cs.bonus) + ')</b></span>' +
+      '<span class="cx-main">🃏 도감 채굴 보너스 <b>×' + (1 + cs.bonus).toFixed(2) + ' (' + fmtPct(cs.bonus) + ')</b></span>' +
       '<span class="cx-sub">' + cs.kinds + '종 ' + fmtPct(cs.kindBonus) + ' · ' + cs.stars + '★ ' + fmtPct(cs.starBonus) + '</span>';
   }
 
@@ -2255,7 +2255,7 @@ function renderBoost() {
   const codexNote = document.getElementById('permCodexNote');
   if (codexNote) {
     codexNote.innerHTML =
-      '<span>📚 도감 채굴 보너스</span>' +
+      '<span>🃏 도감 채굴 보너스</span>' +
       '<b>×' + col.toFixed(2) + ' (' + fmtPct(cs.bonus) + ')</b>';
   }
 
@@ -3362,9 +3362,9 @@ function openCardDetail(item) {
         '<div><span>💥 전투력 (기본)</span><strong>' + fmt(powerOf({ hp: baseHp, atk: baseAtk })) + '</strong></div>' +
         '<div><span>🍔 채굴 (기본)</span><strong>+' + fmt(Math.round(item.gps)) + '/s</strong></div>' +
         '<div><span>📦 현재 보유</span><strong>0장 (흔적)</strong></div>' +
-        '<div><span>📚 도감 반영</span><strong>미반영</strong></div>' +
+        '<div><span>🃏 도감 반영</span><strong>미반영</strong></div>' +
       '</div>' +
-      '<div class="modal-sub">📚 다시 보유하면 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '% 가 반영돼요.</div>' +
+      '<div class="modal-sub">🃏 다시 보유하면 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '% 가 반영돼요.</div>' +
       '<button class="btn btn-1" id="closeCardBtn" style="padding:10px;">닫기</button>';
     document.getElementById('closeCardBtn').addEventListener('click', function () { closeModal('cardModal'); });
     openModal('cardModal');
@@ -3401,7 +3401,7 @@ function openCardDetail(item) {
       '<div><span>✨ 각성</span><strong>' + (awk.cur ? awk.cur.tier + '차 ' + awk.cur.name : '없음') + '</strong></div>' +
       '<div><span>🌱 다음 각성</span><strong>' + (awk.next ? '★' + awk.next.min + '까지 ' + awk.nextNeed + '장' : '완료') + '</strong></div>' +
     '</div>' +
-    '<div class="modal-sub">📚 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스: 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '%' +
+    '<div class="modal-sub">🃏 ' + TIER_NAMES[item.rank] + ' 등급 도감 보너스: 1종 +' + fmtRatePct(w.kind) + '%, ★1당 +' + fmtRatePct(w.star) + '%' +
       ' → 이 카드 기여 <b style="color:#d9cfe6;">+' + (myContribution * 100).toFixed(2) + '%</b> (' + starCnt + '★ 반영)</div>' +
     '<div class="modal-sub">✨ 각성: 보유 장수가 ★5 / ★10 / ★20 / ★30 에 닿으면 💙 1차(×1.15) → 💜 2차(×1.35) → 💛 3차(×1.65) → 💖 4차(×2.05) 각성이 자동으로 붙고, 채굴·HP·ATK에 함께 곱해집니다.</div>' +
     '<div class="modal-sub">중복 1장마다 채굴·HP·ATK가 +12% 강해집니다. 채굴은 보유 카드 중 최고 1장에 자동 적용되고, 치킨 채굴 보너스·도감 채굴 보너스·🏆 업적 배율·환생 배율이 곱해집니다.</div>' +
@@ -3575,7 +3575,7 @@ function renderCollection() {
         '</div>';
     }
     box.innerHTML =
-      '<div class="cb-top"><span>📚 도감 채굴 보너스</span><strong>채굴 ×' + econ.col.toFixed(2) + '</strong></div>' +
+      '<div class="cb-top"><span>🃏 도감 채굴 보너스</span><strong>채굴 ×' + econ.col.toFixed(2) + '</strong></div>' +
       '<div class="cb-formula">' +
         '보유 <span class="k">' + cs.kinds + '종</span> (' + fmtPct(cs.kindBonus) + ')' +
         ' + 총 <span class="k">' + cs.stars + '★</span> (' + fmtPct(cs.starBonus) + ')' +
@@ -5024,7 +5024,7 @@ function guideGlossary() {
     { ico: '🎯', term: '천장', text: '정해진 횟수(보통 50회)만큼 뽑으면 높은 등급이 확정으로 나오는 안전장치예요.' },
     { ico: '✖️', term: '배율', text: '내 힘에 곱해지는 숫자예요. ×1.50이면 1.5배라는 뜻이에요.' },
     { ico: '⭐', term: '★ 강화 · 각성', text: '같은 카드를 또 뽑으면 ★이 오르고 세져요. ★5·10·20·30을 채우면 각성이 자동으로 붙어요.' },
-    { ico: '📚', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
+    { ico: '🃏', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
     { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. STAGE 5 클리어 후 열리고 3칸까지 장착하며, 많이 모을수록 도감 보너스가 붙어요.' },
     { ico: '🗺️', term: '파견', text: '카드를 보내 두고 시간이 지나면 🍗 치킨을 버는 것이에요.' },
     { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. 첫 환생은 STAGE 15, 회차가 오를수록 기준이 올라가요(20회차까지 +2, 그다음 +1, STAGE 70 상한). 한 번 모은 카드는 도감에 어두운 흔적으로 남아요.' },
