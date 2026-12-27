@@ -943,7 +943,7 @@ function artifactHelpHtml() {
     stat_disc: '스탯 강화 비용이 그만큼 줄어요 (표시·차감 동일)',
     slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급 (연속 발동 가능)',
     offline_bonus: '방치 보상 수령량이 그만큼 늘어요 (최대 24시간 · 모달 표시·실제 지급 동일)',
-    slot_payout: '슬롯 당첨금이 그만큼 늘어요 (수동·자동·⚡ 즉시 공통 · 표시·지급 동일)',
+    slot_payout: '슬롯 당첨금이 그만큼 늘어요 (수동·자동 공통 · 표시·지급 동일)',
     gacha_disc: '카드 뽑기 비용이 그만큼 줄어요 (1회·10연·50연 버튼 금액·실제 차감 동일)',
     dsp_instant: '파견 수령 시 그 확률로 1주기를 기다림 없이 바로 더 받아요 (1회분 치킨 추가 · 🐔 2배와 함께 적용)'
   };
@@ -2133,6 +2133,17 @@ function renderGacha() {
   renderArtifactPanel();
 }
 
+/* 2026-12-28(4): 뽑기 대기 시간 문구 — 60초 미만은 초, 그 이상은 분·시간으로 짧게 */
+function pullWaitTimeText(sec) {
+  sec = Math.max(1, Math.ceil(sec));
+  if (sec < 60) return sec + '초';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return (sec % 60) ? (m + '분 ' + (sec % 60) + '초') : (m + '분');
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return mm ? (h + '시간 ' + mm + '분') : (h + '시간');
+}
+
 function updatePullButtons() {
   const c1 = getMachineCost(state.machine, 1);
   const c10 = getMachineCost(state.machine, 10);
@@ -2142,6 +2153,23 @@ function updatePullButtons() {
   document.getElementById('pull10Btn').disabled = isPulling || locked || state.gems < c10;
   const b50 = document.getElementById('pull50Btn');
   if (b50) b50.disabled = isPulling || locked || state.gems < c50;
+  /* 2026-12-28(4): 다음 뽑기까지 남은 대기 시간 한 줄 — 버거가 부족한 가장 앞 뽑기 기준 */
+  const waitEl = document.getElementById('pullWaitNote');
+  if (waitEl) {
+    let next = null;
+    if (state.gems < c1) next = { n: 1, cost: c1 };
+    else if (state.gems < c10) next = { n: 10, cost: c10 };
+    else if (state.gems < c50) next = { n: 50, cost: c50 };
+    const gps = calcEconomy().gps;
+    if (!locked && !isPulling && next && gps > 0) {
+      const txt = '⏳ ' + next.n + '회 뽑기까지 ' + pullWaitTimeText((next.cost - state.gems) / gps) + ' 뒤 가능';
+      if (waitEl.textContent !== txt) waitEl.textContent = txt;
+      waitEl.classList.add('show');
+    } else if (waitEl.classList.contains('show')) {
+      waitEl.textContent = '';
+      waitEl.classList.remove('show');
+    }
+  }
 }
 
 function renderTop() {
@@ -2480,6 +2508,7 @@ function renderPrestigeModal() {
     '<li>🍗 치킨 <b>' + fmtChicken(state.chicken) + '</b> · 채굴 강화 <b>Lv.' + state.boostLv + '</b></li>' +
     '<li>🏺 유물 <b>' + prestigeRelicKinds() + '종</b> (레벨·장착 유지)</li>' +
     '<li>🏆 업적 수령 기록 (영구 배율)</li>' +
+    '<li>🏆 업적 누적 기록 (🎰 총 뽑기 · ⚔️ 누적 스탯 · 📖 역대 수집 · 🍔 역대 최고 채굴 속도)</li>' +
     '<li>⚔️ 전투 승리·패배 기록, 🎰 슬롯 스핀·3개 일치 기록</li>' +
     '<li>💫 환생 누적 배율</li>' +
     '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtCoin(syncPShopCoins()) + '</b></li>' +
@@ -2686,15 +2715,24 @@ function buildStatRates() {
 }
 
 function renderStat() {
+  const statOpen = (typeof statUnlocked === 'function') ? statUnlocked() : true;   /* 2026-12-28(4): 환생 1회+ 해금 */
+  const stPanel = document.getElementById('statPanel');
+  if (stPanel) stPanel.classList.toggle('locked', !statOpen);
+  const stLock = document.getElementById('statLockNote');
+  if (stLock) stLock.classList.toggle('show', !statOpen);
   const sb = statBonus();
   const bonusEl = document.getElementById('statBonusText');
   if (bonusEl) bonusEl.textContent = '❤ +' + sb.hp + '% · ⚔ +' + sb.atk + '%';
   const subEl = document.getElementById('statSub');
   if (subEl) {
-    const disc = artifactStatCostMult();
-    const discEq = artifactActiveSlotOf('stat_disc');
-    subEl.textContent = '보유 카드 전체 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
-      (disc < 1 ? ' · 💸 할인 -' + artifactPctText(discEq ? discEq.entry.val : 0) + '%' : '');
+    if (!statOpen) {
+      subEl.textContent = '🔒 첫 환생 후 열려요';
+    } else {
+      const disc = artifactStatCostMult();
+      const discEq = artifactActiveSlotOf('stat_disc');
+      subEl.textContent = '보유 카드 전체 영구 적용 · 이번 회차 ' + (state.statPulls || 0) + '회' +
+        (disc < 1 ? ' · 💸 할인 -' + artifactPctText(discEq ? discEq.entry.val : 0) + '%' : '');
+    }
   }
   const c1 = document.getElementById('statCost1');
   const c5 = document.getElementById('statCost5');
@@ -2709,9 +2747,10 @@ function updateStatButtons() {
   const b1 = document.getElementById('statPull1Btn');
   const b5 = document.getElementById('statPull5Btn');
   const b10 = document.getElementById('statPull10Btn');
-  if (b1) b1.disabled = isStatPulling || state.gems < statCost(1);
-  if (b5) b5.disabled = isStatPulling || state.gems < statCost(5);
-  if (b10) b10.disabled = isStatPulling || state.gems < statCost(10);
+  const open = (typeof statUnlocked === 'function') ? statUnlocked() : true;   /* 2026-12-28(4): 환생 1회+ 해금 */
+  if (b1) b1.disabled = !open || isStatPulling || state.gems < statCost(1);
+  if (b5) b5.disabled = !open || isStatPulling || state.gems < statCost(5);
+  if (b10) b10.disabled = !open || isStatPulling || state.gems < statCost(10);
 }
 
 /* ================= 🗺️ 파견 화면 ================= */
@@ -2725,7 +2764,7 @@ function updateClaimAllBtn(now) {
   const btn = document.getElementById('dspClaimAllBtn');
   if (!btn) return;
   const total = dspTotalReady(now);
-  btn.disabled = !(total > 0);
+  btn.disabled = !(total > 0) || firstPullLocked();   /* 2026-12-28(4): 첫 카드 뽑기 전 잠금 */
   const short = fmtChickenShort(total);
   const fullLbl = btn.querySelector('.dsp-lbl-full');
   const shortLbl = btn.querySelector('.dsp-lbl-short');
@@ -2737,12 +2776,40 @@ function updateClaimAllBtn(now) {
   btn.setAttribute('aria-label', label);
 }
 
+/* 2026-12-28(4): 파견 탭 신규 뱃지 — 새 슬롯이 열렸는데 아직 파견 탭을 안 열었을 때 표시.
+   마지막으로 확인한 해금 슬롯 수(ng_dsp_seen_v1)를 저장하고, 탭을 열면 현재 수로 갱신해 해제한다. */
+const DSP_SEEN_KEY = 'ng_dsp_seen_v1';
+function dspSeenSlots() {
+  try {
+    const raw = localStorage.getItem(DSP_SEEN_KEY);
+    if (raw == null) return null;
+    const n = Number(raw);
+    return isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  } catch (e) { return null; }
+}
+function dspNewSlotCount() {
+  const cur = dspUnlocked();
+  const seen = dspSeenSlots();
+  if (seen == null) {
+    try { localStorage.setItem(DSP_SEEN_KEY, String(cur)); } catch (e) {}
+    return 0;
+  }
+  return Math.max(0, cur - seen);
+}
+function dspMarkSeen() {
+  try { localStorage.setItem(DSP_SEEN_KEY, String(dspUnlocked())); } catch (e) {}
+  updateDispatchBadge();
+}
+
 function updateDispatchBadge() {
   const badge = document.getElementById('dispatchBadge');
-  if (!badge) return;
-  const n = dspReadyCount();
-  badge.textContent = n > 9 ? '9+' : String(n);
-  badge.classList.toggle('show', n > 0);
+  if (badge) {
+    const n = dspReadyCount();
+    badge.textContent = n > 9 ? '9+' : String(n);
+    badge.classList.toggle('show', n > 0);
+  }
+  const nb = document.getElementById('dispatchNewBadge');
+  if (nb) nb.hidden = !(dspNewSlotCount() > 0);
 }
 
 function renderDispatch() {
@@ -2760,6 +2827,11 @@ function renderDispatch() {
     autoDspBtn.dataset.autoState = state.autoDispatch ? 'on' : 'off';
     autoDspBtn.title = state.autoDispatch ? '파견 자동 배치 ON — 누르면 끔' : '파견 자동 배치 OFF — 켜면 즉시 최강 배치';
   }
+  const firstLock = (typeof firstPullLocked === 'function') && firstPullLocked();   /* 2026-12-28(4) */
+  const dspFirstNote = document.getElementById('dspFirstPullNote');
+  if (dspFirstNote) dspFirstNote.classList.toggle('show', !!firstLock);
+  if (autoDspBtn) autoDspBtn.disabled = !!firstLock;
+
   const view = document.getElementById('viewDispatch');
   if (!view || view.classList.contains('hidden')) return;
 
@@ -2970,20 +3042,24 @@ function renderDspPicker() {
 
 /* ============ 렌더링 ============ */
 function updateFightButtonUI() {
+  const firstLock = (typeof firstPullLocked === 'function') && firstPullLocked();   /* 2026-12-28(4): 첫 카드 뽑기 전 잠금 */
   const fb = document.getElementById('fightBtn');
   if (fb) {
     const running = !!(battle && battle.running);
-    fb.disabled = running;
+    fb.disabled = running || firstLock;
     fb.textContent = running
       ? '⚔️ 전투 중…'
       : '⚔️ STAGE ' + pve.stage + ' 도전';
+    fb.title = firstLock ? '먼저 카드를 뽑아 보세요!' : '';
   }
+  const firstNote = document.getElementById('battleFirstPullNote');
+  if (firstNote) firstNote.classList.toggle('show', !!firstLock);
   /* ⏭️ 전투 스킵 — 최악의 난수에서도 100% 이기는 판에서만 활성
      조건 설명은 ? 도움말(#battleHelpBox) 안에만 있어서 버튼 밖에는 따로 적지 않는다 */
   const sb = document.getElementById('battleSkipBtn');
   if (sb) {
     const hasDeck = deckItems().length > 0;
-    const ok = hasDeck && (typeof battleSkipAvailable === 'function') && battleSkipAvailable();
+    const ok = hasDeck && !firstLock && (typeof battleSkipAvailable === 'function') && battleSkipAvailable();
     sb.disabled = !ok;
     sb.classList.toggle('ready', !!ok);
     sb.title = ok ? '100% 승리 확정 — 바로 클리어' : '전투 스킵';
@@ -3059,20 +3135,23 @@ function updateSlotButtons() {
   const tiers = slotBetTiers();
   let bet = tiers.length > 1 ? tiers[1].amount : 0;
   for (const t of tiers) { if (t.key === slotBetTier) bet = t.amount; }
+  const unlocked = (typeof slotUnlocked === 'function') ? slotUnlocked() : true;   /* 2026-12-28(4): 환생 3회+ 해금 */
   const afford = state.gems >= bet;
-  const locked = slotSpinning || slotAuto;
+  const locked = slotSpinning || slotAuto || !unlocked;
   const btn = document.getElementById('slotSpinBtn');
   if (btn) {
-    btn.disabled = slotSpinning || !afford;
+    btn.disabled = slotSpinning || !afford || !unlocked;
     btn.classList.toggle('spinning', slotSpinning);
   }
   const sub = document.getElementById('slotSpinSub');
-  if (sub) sub.textContent = afford ? '🍔 ' + fmt(bet) : '잔액 부족';
+  if (sub) sub.textContent = !unlocked ? '🔒 잠김' : (afford ? '🍔 ' + fmt(bet) : '잔액 부족');
   const autoBtn = document.getElementById('slotAutoBtn');
-  if (autoBtn) autoBtn.classList.toggle('on', slotAuto);
+  if (autoBtn) { autoBtn.classList.toggle('on', slotAuto); autoBtn.disabled = !unlocked; }
   const autoLabel = document.getElementById('slotAutoLabel');
   if (autoLabel) autoLabel.textContent = slotAuto ? '⏹ 자동 정지' : '🔁 자동 스핀';
-  /* 회전 중·자동 스핀 중에는 배팅을 바꾸지 못하게 잠근다 */
+  const spdBtn = document.getElementById('slotSpeedBtn');
+  if (spdBtn) spdBtn.disabled = !unlocked;
+  /* 회전 중·자동 스핀 중·미해금에는 배팅을 바꾸지 못하게 잠근다 */
   for (const t of tiers) {
     const chip = document.getElementById(SLOT_BET_IDS[t.key]);
     if (chip) chip.disabled = locked;
@@ -3080,6 +3159,12 @@ function updateSlotButtons() {
 }
 
 function renderSlot() {
+  const unlocked = (typeof slotUnlocked === 'function') ? slotUnlocked() : true;   /* 2026-12-28(4): 환생 3회+ 해금 */
+  const spPanel = document.getElementById('slotPanel');
+  if (spPanel) spPanel.classList.toggle('locked', !unlocked);
+  const spLock = document.getElementById('slotLockNote');
+  if (spLock) spLock.classList.toggle('show', !unlocked);
+  if (!unlocked) { updateSlotButtons(); return; }
   const tiers = slotBetTiers();
   for (const t of tiers) {
     const btn = document.getElementById(SLOT_BET_IDS[t.key]);
@@ -3145,6 +3230,7 @@ function slotClearLandTimers() {
 /* 3개 릴이 0.35 / 0.65 / 0.95초(x1 기준)에 왼쪽부터 차례로 멈춘다 — 배속으로 나눈 시간 */
 function slotSpin() {
   if (slotSpinning) return;
+  if (!slotUnlocked()) { toast('🔒 환생 3회 후 열려요'); return; }   /* 2026-12-28(4): 환생 3회+ 해금 */
   const bet = slotBetAmount(slotBetTier);
   if (state.gems < bet) {
     if (slotAuto) slotAutoOff('shortage');
@@ -3159,12 +3245,6 @@ function slotSpin() {
   state.gems -= bet;
   slotSpinning = true;
   slotPending = { reels: reels, bet: bet };
-
-  /* ⚡ 즉시 모드: 회전 연출·대기 시간 없이 0초로 결과 바로 반영 (릴은 가려져 있으므로 심볼 DOM 갱신 생략) */
-  if (slotSpeed === 4) {
-    slotFinish();
-    return;
-  }
 
   for (let i = 0; i < 3; i++) {
     const el = getSlotReel(i);
@@ -3238,7 +3318,7 @@ function slotFinish() {
         requestAnimationFrame(function () { panel.classList.add('shake'); });
       }
     }
-    if (!(slotAuto && slotSpeed === 4)) playTone(988, 0.32, 'sine', 0.16);
+    playTone(988, 0.32, 'sine', 0.16);
   } else if (r.kind === 'pair') {
     if (!slotAuto && slotSpeed === 1) {
       spawnParticles(['#d4d4d8', '#fbbf24'], 12);
@@ -3289,7 +3369,7 @@ function openCardDetail(item) {
       '<div><span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span> <span style="font-size:10px;color:var(--text-muted);font-weight:700;">도감 ' + fmtRatePct(w.kind) + '%/' + fmtRatePct(w.star) + '%</span></div>' +
       '<div class="modal-title">' + item.name + '</div>' +
       '<div class="modal-sub ghost-banner">👻 과거 획득 기록 · 현재 미보유</div>' +
-      '<div class="modal-sub">환생으로 보유 카드가 초기화되면서 지금은 가지고 있지 않아요. 다시 뽑으면 ★1부터 새로 쌓이고, 어두운 흔적만으로는 도감 보너스·전투·채굴·업적에 반영되지 않아요.</div>' +
+      '<div class="modal-sub">환생으로 보유 카드가 초기화되면서 지금은 가지고 있지 않아요. 다시 뽑으면 ★1부터 새로 쌓이고, 어두운 흔적만으로는 도감 보너스·전투·채굴에는 반영되지 않지만 📖 도감 수집 업적은 역대 수집 기준이라 함께 반영돼요.</div>' +
       '<div class="detail-grid">' +
         '<div><span>❤ HP (기본)</span><strong>' + fmt(baseHp) + '</strong></div>' +
         '<div><span>⚔ ATK (기본)</span><strong>' + fmt(baseAtk) + '</strong></div>' +
@@ -3998,7 +4078,7 @@ function renderBattle() {
 
   const fb = document.getElementById('fightBtn');
   const running = !!(battle && battle.running);
-  fb.disabled = running;
+  fb.disabled = running || firstPullLocked();
   fb.textContent = running
     ? '⚔️ 전투 중…'
     : '⚔️ STAGE ' + st.stage + ' 도전';
@@ -4149,6 +4229,7 @@ function updateAutoBattleUI() {
   if (btn) {
     btn.classList.toggle('on', active);
     btn.textContent = active ? (pending ? '⏹ 정지 중' : '⏹ 정지') : '🔁 연속 도전 & 3배속';
+    btn.disabled = (typeof firstPullLocked === 'function') && firstPullLocked();
   }
   const rbtn = document.getElementById('retryOnLoseBtn');
   if (rbtn) {
@@ -4170,6 +4251,21 @@ function updateAutoBattleUI() {
   updateEnemyRerollBtn();
 }
 
+/* 2026-12-28(4): 첫 클리어로 새로 열리는 것 — 뽑기 기계(ST3·7·12·14) · 파견 슬롯(ST1·3·7·12·14) · 환생(ST15+) */
+function stageUnlockNotes(stageNum) {
+  const notes = [];
+  for (const k of MACHINE_ORDER) {
+    if (machineUnlockStage(k) === stageNum) {
+      const m = MACHINES[k];
+      notes.push('🔓 ' + m.icon + ' ' + m.name + ' 해금');
+    }
+  }
+  const di = DSP_UNLOCK.indexOf(stageNum);
+  if (di >= 0) notes.push('🗺️ 파견 슬롯 ' + (di + 1) + ' 열림');
+  if (prestigeUnlockStageAt(prestige.count || 0) === stageNum) notes.push('💫 환생 해금');
+  return notes;
+}
+
 function showResult(win, reward, firstClear, stageNum, relicFill) {
   const st = getStage(stageNum);
   const box = document.getElementById('resultBox');
@@ -4179,6 +4275,11 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
     ? '<div class="modal-sub" style="color:var(--gold);font-size:12.5px;font-weight:800;">🏺 유물 ' +
       relicUnlockedSlots() + '번째 칸 자동 장착 · ' +
       relicFill.map(function (rid) { return RELIC_BY_ID[rid].name; }).join(' · ') + '</div>'
+    : '';
+  /* 2026-12-28(4): 해금 알림 — 결과 모달 한 줄 안내 */
+  const unlockNotes = (win && firstClear) ? stageUnlockNotes(stageNum) : [];
+  const unlockNote = unlockNotes.length
+    ? '<div class="modal-sub" style="color:var(--gold);font-size:12.5px;font-weight:800;">' + unlockNotes.join(' · ') + '</div>'
     : '';
 
   if (win) {
@@ -4191,6 +4292,7 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
         ? '<div class="res-reward">+' + fmtChickenShort(reward) + ' 🍗</div>'
         : '<div class="res-reward" style="font-size:15px;color:var(--text-muted);">보상 지급 완료 (첫 클리어 1회 한정)</div>') +
       relicNote +
+      unlockNote +
       '<div class="modal-sub">보유 치킨 🍗 ' + fmtChickenShort(state.chicken) + '</div>' +
       '<div class="res-btns res-btns-2">' +
         '<button class="btn" id="boostFromResultBtn">🍗 치킨 상점</button>' +
@@ -4778,7 +4880,7 @@ function switchTab(tab) {
   document.getElementById('viewCollection').classList.toggle('hidden', tab !== 'collection');
   document.getElementById('viewAchievements').classList.toggle('hidden', tab !== 'achievements');
   if (tab === 'battle') renderBattle();
-  if (tab === 'dispatch') renderDispatch();
+  if (tab === 'dispatch') { dspMarkSeen(); renderDispatch(); }   /* 2026-12-28(4): 파견 탭을 열면 신규 슬롯 뱃지 해제 */
   if (tab === 'collection') renderCollection();
   if (tab === 'achievements') renderAchievements();
   if (tab === 'gacha') { renderGacha(); syncGachaSub(); }
@@ -4884,7 +4986,7 @@ function maybeShowTabTip(tab) {
    · 아티팩트는 해금 전에는 용어 사전에도 넣지 않는다. */
 function guideTabList() {
   return [
-    { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑고, ⚔️로 스탯을 강화해요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
+    { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑아 키워요. ⚔️ 스탯 강화는 첫 환생 후, 🎰 슬롯은 환생 3회 후에 열려요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
     { key: 'battle', ico: '⚔️', name: '전투', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
     { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 기본 30분(카드·상점으로 더 짧게)마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
     { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요. 환생해도 한 번 모은 카드는 어두운 흔적으로 남아요.' },

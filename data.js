@@ -248,6 +248,14 @@ const INF_BOSS_EVERY = 5;                 // 20, 25, 30... 보스
 const INF_SCALE_EARLY_MAX = 50;
 const INF_SCALE_EARLY = 1.18;
 const INF_SCALE_LATE = 1.10;
+/* 2026-12-28(4) 후반 보스 완화 — ST 1~77 밸런스는 그대로 두고 ST 78+ 보스만:
+   · ST 78부터 마지막 보스 적 배율 1.2 → 1.10
+   · ST 85부터 스테이지 배율 ×0.95 (ST 84→85 계단 ×1.10 → ×1.045) — ST 85 보스 급벽 완화 */
+const INF_BOSS_MUL = 1.2;
+const INF_BOSS_LATE_FROM = 78;
+const INF_BOSS_LATE_MUL = 1.10;
+const INF_SCALE_SMOOTH_FROM = 85;
+const INF_SCALE_SMOOTH_FACTOR = 0.95;
 
 function getStage(n) {
   n = Math.max(1, Math.floor(n || 1));
@@ -255,9 +263,10 @@ function getStage(n) {
   const base = STAGE_TABLE[INF_BASE - 1].scale;
   /* ST 50에서 한 번 끊고, 그 화면 값(소수 둘째 자리)을 기준으로 51부터 ×1.10 */
   const earlyMaxScale = +(base * Math.pow(INF_SCALE_EARLY, INF_SCALE_EARLY_MAX - INF_BASE)).toFixed(2);
-  const scale = n <= INF_SCALE_EARLY_MAX
+  let scale = n <= INF_SCALE_EARLY_MAX
     ? base * Math.pow(INF_SCALE_EARLY, n - INF_BASE)
     : earlyMaxScale * Math.pow(INF_SCALE_LATE, n - INF_SCALE_EARLY_MAX);
+  if (n >= INF_SCALE_SMOOTH_FROM) scale *= INF_SCALE_SMOOTH_FACTOR;
   return {
     stage: n,
     tier: INF_TIER,
@@ -923,7 +932,7 @@ const CODEX_RANK_STEP = {
   10: { kind: 0.220,  star: 0.0880 }    // 챌린저   종류 +22%   / ★ +8.8%
 };
 
-/* ================= 🏆 업적 — 계열 · 표시 145종 + 숨겨진 아티팩트 4종 ================= */
+/* ================= 🏆 업적 — 계열 · 표시 147종 + 숨겨진 아티팩트 4종 = 151종 ================= */
 
 /* 계열(chain)별 단계 업적: 한 계열은 카드 1장으로만 보이고,
    앞 단계를 수령하면 다음 단계가 열린다. id 는 기존 저장값(ng_ach_v5)과 100% 호환되도록 그대로 유지. */
@@ -954,38 +963,38 @@ const ACH_CHAINS = {
    단계가 오를수록 커지고(0.5 ~ 9.5), 수령한 업적의 %p 합이 그대로 영구 배율이 된다.
    저장값(ng_ach_v5.claimed)에는 id 만 있으므로 이미 받은 업적도 소급 적용되고 환생해도 유지된다. */
 const ACHIEVEMENTS = [
-  /* ===== 🎰 뽑기 (9단계) ===== */
-  { id: 'pull_100',    group: 'pull', title: '뽑기의 맛',    cond: '총 뽑기 100회',       metric: 'pulls',     target: 100, miningPct: 0.5 },
-  { id: 'pull_500',    group: 'pull', title: '뽑기 중독',    cond: '총 뽑기 500회',       metric: 'pulls',     target: 500, miningPct: 0.5 },
-  { id: 'pull_1500',   group: 'pull', title: '뽑기 장인',    cond: '총 뽑기 1,500회',     metric: 'pulls',     target: 1500, miningPct: 1 },
-  { id: 'pull_3000',   group: 'pull', title: '뽑기 신화',    cond: '총 뽑기 3,000회',     metric: 'pulls',     target: 3000, miningPct: 1 },
-  { id: 'pull_5000',   group: 'pull', title: '뽑기 초월자',  cond: '총 뽑기 5,000회',     metric: 'pulls',     target: 5000, miningPct: 1.5 },
-  { id: 'pull_10000',  group: 'pull', title: '뽑기의 신',    cond: '총 뽑기 10,000회',    metric: 'pulls',     target: 10000, miningPct: 1.5 },
-  { id: 'pull_25000',  group: 'pull', title: '뽑기 광신도',  cond: '총 뽑기 25,000회',    metric: 'pulls',     target: 25000, miningPct: 2 },
-  { id: 'pull_50000',  group: 'pull', title: '뽑기의 화신',  cond: '총 뽑기 50,000회',    metric: 'pulls',     target: 50000, miningPct: 2.5 },
-  { id: 'pull_100000', group: 'pull', title: '뽑기 종결자',  cond: '총 뽑기 100,000회',   metric: 'pulls',     target: 100000, miningPct: 3, statPct: 1 },
+  /* ===== 🎰 뽑기 (9단계 · 2026-12-28(4): 환생 넘어 누적 everPulls 기준 · 상단 목표 완화) ===== */
+  { id: 'pull_100',    group: 'pull', title: '뽑기의 맛',    cond: '총 뽑기 100회',       metric: 'everPulls', target: 100, miningPct: 0.5 },
+  { id: 'pull_500',    group: 'pull', title: '뽑기 중독',    cond: '총 뽑기 500회',       metric: 'everPulls', target: 500, miningPct: 0.5 },
+  { id: 'pull_1500',   group: 'pull', title: '뽑기 장인',    cond: '총 뽑기 1,500회',     metric: 'everPulls', target: 1500, miningPct: 1 },
+  { id: 'pull_3000',   group: 'pull', title: '뽑기 신화',    cond: '총 뽑기 3,000회',     metric: 'everPulls', target: 3000, miningPct: 1 },
+  { id: 'pull_5000',   group: 'pull', title: '뽑기 초월자',  cond: '총 뽑기 5,000회',     metric: 'everPulls', target: 5000, miningPct: 1.5 },
+  { id: 'pull_10000',  group: 'pull', title: '뽑기의 신',    cond: '총 뽑기 10,000회',    metric: 'everPulls', target: 10000, miningPct: 1.5 },
+  { id: 'pull_25000',  group: 'pull', title: '뽑기 광신도',  cond: '총 뽑기 20,000회',    metric: 'everPulls', target: 20000, miningPct: 2 },
+  { id: 'pull_50000',  group: 'pull', title: '뽑기의 화신',  cond: '총 뽑기 35,000회',    metric: 'everPulls', target: 35000, miningPct: 2.5 },
+  { id: 'pull_100000', group: 'pull', title: '뽑기 종결자',  cond: '총 뽑기 50,000회',    metric: 'everPulls', target: 50000, miningPct: 3, statPct: 1 },
 
-  /* ===== ⚔️ 스탯 강화 (9단계) ===== */
-  { id: 'stat_100',    group: 'stat', title: '단련의 시작',  cond: '스탯 강화 100회',     metric: 'statPulls', target: 100, statPct: 0.5 },
-  { id: 'stat_300',    group: 'stat', title: '강화 습관',    cond: '스탯 강화 300회',     metric: 'statPulls', target: 300, statPct: 0.5 },
-  { id: 'stat_600',    group: 'stat', title: '단련의 정점',  cond: '스탯 강화 600회',     metric: 'statPulls', target: 600, statPct: 1 },
-  { id: 'stat_1200',   group: 'stat', title: '초인',         cond: '스탯 강화 1,200회',   metric: 'statPulls', target: 1200, statPct: 1 },
-  { id: 'stat_2000',   group: 'stat', title: '단련의 화신',  cond: '스탯 강화 2,000회',   metric: 'statPulls', target: 2000, statPct: 1.5 },
-  { id: 'stat_3500',   group: 'stat', title: '한계 돌파',    cond: '스탯 강화 3,500회',   metric: 'statPulls', target: 3500, statPct: 1.5 },
-  { id: 'stat_6000',   group: 'stat', title: '강화의 경지',  cond: '스탯 강화 6,000회',   metric: 'statPulls', target: 6000, statPct: 2 },
-  { id: 'stat_10000',  group: 'stat', title: '불굴의 의지',  cond: '스탯 강화 10,000회',  metric: 'statPulls', target: 10000, statPct: 2.5 },
-  { id: 'stat_20000',  group: 'stat', title: '무한 단련',    cond: '스탯 강화 20,000회',  metric: 'statPulls', target: 20000, statPct: 3, miningPct: 1 },
+  /* ===== ⚔️ 스탯 강화 (9단계 · 2026-12-28(4): 환생 넘어 누적 totalStatPulls 기준 · 상단 목표 완화) ===== */
+  { id: 'stat_100',    group: 'stat', title: '단련의 시작',  cond: '누적 스탯 강화 100회',   metric: 'totalStatPulls', target: 100, statPct: 0.5 },
+  { id: 'stat_300',    group: 'stat', title: '강화 습관',    cond: '누적 스탯 강화 300회',   metric: 'totalStatPulls', target: 300, statPct: 0.5 },
+  { id: 'stat_600',    group: 'stat', title: '단련의 정점',  cond: '누적 스탯 강화 600회',   metric: 'totalStatPulls', target: 600, statPct: 1 },
+  { id: 'stat_1200',   group: 'stat', title: '초인',         cond: '누적 스탯 강화 1,200회', metric: 'totalStatPulls', target: 1200, statPct: 1 },
+  { id: 'stat_2000',   group: 'stat', title: '단련의 화신',  cond: '누적 스탯 강화 2,000회', metric: 'totalStatPulls', target: 2000, statPct: 1.5 },
+  { id: 'stat_3500',   group: 'stat', title: '한계 돌파',    cond: '누적 스탯 강화 3,000회', metric: 'totalStatPulls', target: 3000, statPct: 1.5 },
+  { id: 'stat_6000',   group: 'stat', title: '강화의 경지',  cond: '누적 스탯 강화 5,000회', metric: 'totalStatPulls', target: 5000, statPct: 2 },
+  { id: 'stat_10000',  group: 'stat', title: '불굴의 의지',  cond: '누적 스탯 강화 7,000회', metric: 'totalStatPulls', target: 7000, statPct: 2.5 },
+  { id: 'stat_20000',  group: 'stat', title: '무한 단련',    cond: '누적 스탯 강화 10,000회', metric: 'totalStatPulls', target: 10000, statPct: 3, miningPct: 1 },
 
-  /* ===== 📖 도감 수집 (9단계) ===== */
-  { id: 'dex_15',      group: 'dex',  title: '수집가 입문',  cond: '보유 카드 15종',      metric: 'kinds',     target: 15, miningPct: 0.5 },
-  { id: 'dex_30',      group: 'dex',  title: '컬렉터',       cond: '보유 카드 30종',      metric: 'kinds',     target: 30, miningPct: 1 },
-  { id: 'dex_50',      group: 'dex',  title: '도감 절반',    cond: '보유 카드 50종',      metric: 'kinds',     target: 50, miningPct: 1 },
-  { id: 'dex_70',      group: 'dex',  title: '백과사전',     cond: '보유 카드 70종',      metric: 'kinds',     target: 70, miningPct: 1.5 },
-  { id: 'dex_90',      group: 'dex',  title: '완전 수집',    cond: '보유 카드 90종',      metric: 'kinds',     target: 90, miningPct: 1.5 },
-  { id: 'dex_120',     group: 'dex',  title: '수집의 달인',  cond: '보유 카드 120종',     metric: 'kinds',     target: 120, miningPct: 2 },
-  { id: 'dex_150',     group: 'dex',  title: '컬렉션 마스터', cond: '보유 카드 150종',    metric: 'kinds',     target: 150, miningPct: 2.5 },
-  { id: 'dex_180',     group: 'dex',  title: '전설의 수집가', cond: '보유 카드 180종',    metric: 'kinds',     target: 180, miningPct: 3 },
-  { id: 'dex_200',     group: 'dex',  title: '도감 완전 정복', cond: '보유 카드 200종',   metric: 'kinds',     target: 200, miningPct: 3.5, statPct: 1 },
+  /* ===== 📖 도감 수집 (9단계 · 2026-12-28(4): 보유 대신 역대 수집 everOwned 기준 — 환생 후 흔적 포함) ===== */
+  { id: 'dex_15',      group: 'dex',  title: '수집가 입문',  cond: '역대 수집 15종',      metric: 'everKinds', target: 15, miningPct: 0.5 },
+  { id: 'dex_30',      group: 'dex',  title: '컬렉터',       cond: '역대 수집 30종',      metric: 'everKinds', target: 30, miningPct: 1 },
+  { id: 'dex_50',      group: 'dex',  title: '도감 절반',    cond: '역대 수집 50종',      metric: 'everKinds', target: 50, miningPct: 1 },
+  { id: 'dex_70',      group: 'dex',  title: '백과사전',     cond: '역대 수집 70종',      metric: 'everKinds', target: 70, miningPct: 1.5 },
+  { id: 'dex_90',      group: 'dex',  title: '완전 수집',    cond: '역대 수집 90종',      metric: 'everKinds', target: 90, miningPct: 1.5 },
+  { id: 'dex_120',     group: 'dex',  title: '수집의 달인',  cond: '역대 수집 120종',     metric: 'everKinds', target: 120, miningPct: 2 },
+  { id: 'dex_150',     group: 'dex',  title: '컬렉션 마스터', cond: '역대 수집 150종',    metric: 'everKinds', target: 150, miningPct: 2.5 },
+  { id: 'dex_180',     group: 'dex',  title: '전설의 수집가', cond: '역대 수집 180종',    metric: 'everKinds', target: 180, miningPct: 3 },
+  { id: 'dex_200',     group: 'dex',  title: '도감 완전 정복', cond: '역대 수집 200종',   metric: 'everKinds', target: 200, miningPct: 3.5, statPct: 1 },
 
   /* ===== 💙 ★5 카드 (5단계) — 1차 프리즘 각성선 ===== */
   { id: 'star5_10',    group: 'star5', title: '별의 발아',   cond: '★5 카드 10종',       metric: 'star5',     target: 10, miningPct: 0.5 },
@@ -1025,7 +1034,9 @@ const ACHIEVEMENTS = [
   { id: 'stage_50',    group: 'stage', title: '끝없는 정복', cond: 'STAGE 50 클리어',    metric: 'stages',    target: 50, statPct: 2.5 },
   { id: 'stage_60',    group: 'stage', title: '종말의 문턱', cond: 'STAGE 60 클리어',    metric: 'stages',    target: 60, statPct: 3 },
   { id: 'stage_75',    group: 'stage', title: '심판자',      cond: 'STAGE 75 클리어',     metric: 'stages',    target: 75, statPct: 3.5 },
-  { id: 'stage_100',   group: 'stage', title: '최종 지배자', cond: 'STAGE 100 클리어',   metric: 'stages',    target: 100, miningPct: 1, statPct: 4 },
+  { id: 'stage_85',    group: 'stage', title: '차원의 개척자', cond: 'STAGE 85 클리어',   metric: 'stages',    target: 85, miningPct: 0.5, statPct: 4 },
+  { id: 'stage_90',    group: 'stage', title: '세계의 지배자', cond: 'STAGE 90 클리어',   metric: 'stages',    target: 90, miningPct: 0.5, statPct: 4.5 },
+  { id: 'stage_100',   group: 'stage', title: '최종 지배자', cond: 'STAGE 100 클리어',   metric: 'stages',    target: 100, miningPct: 5, statPct: 5 },
 
   /* ===== 💎 최고 티어 (4단계) ===== */
   { id: 'tier_7',      group: 'tier',  title: '다이아몬드 손', cond: '7티어 카드 획득',  metric: 'tier',      target: 7, statPct: 0.5 },
@@ -1083,7 +1094,7 @@ const ACHIEVEMENTS = [
   { id: 'rlvsum_5',    group: 'relic_lv_sum', title: '유물 육성',  cond: '유물 레벨 합 5',   metric: 'relicLvSum', target: 5, statPct: 0.5 },
   { id: 'rlvsum_15',   group: 'relic_lv_sum', title: '유물 성장',  cond: '유물 레벨 합 15',  metric: 'relicLvSum', target: 15, statPct: 1 },
   { id: 'rlvsum_30',   group: 'relic_lv_sum', title: '유물 단련',  cond: '유물 레벨 합 30',  metric: 'relicLvSum', target: 30, statPct: 1.5 },
-  { id: 'rlvsum_50',   group: 'relic_lv_sum', title: '유물 대가',  cond: '유물 레벨 합 50',  metric: 'relicLvSum', target: 50, statPct: 2 },
+  { id: 'rlvsum_50',   group: 'relic_lv_sum', title: '유물 레벨 대가', cond: '유물 레벨 합 50',  metric: 'relicLvSum', target: 50, statPct: 2 },
   { id: 'rlvsum_80',   group: 'relic_lv_sum', title: '유물의 정점', cond: '유물 레벨 합 80', metric: 'relicLvSum', target: 80, statPct: 2.5 },
   { id: 'rlvsum_120',  group: 'relic_lv_sum', title: '유물 초월',  cond: '유물 레벨 합 120', metric: 'relicLvSum', target: 120, statPct: 3 },
   { id: 'rlvsum_180',  group: 'relic_lv_sum', title: '유물 성좌',  cond: '유물 레벨 합 180', metric: 'relicLvSum', target: 180, statPct: 3.5 },
@@ -1125,17 +1136,17 @@ const ACHIEVEMENTS = [
   { id: 'stars_2500',  group: 'total_stars', title: '별의 은하수', cond: '보유 ★ 총합 2,500', metric: 'totalStars', target: 2500, miningPct: 2.5 },
   { id: 'stars_5000',  group: 'total_stars', title: '별의 우주',   cond: '보유 ★ 총합 5,000', metric: 'totalStars', target: 5000, miningPct: 3, statPct: 1 },
 
-  /* ===== 🍔 초당 채굴량 (10단계 · 2026-12-16 +5단계) ===== */
-  { id: 'gps_500',     group: 'gps', title: '채굴 입문',   cond: '초당 🍔 500',       metric: 'gps',       target: 500, miningPct: 1 },
-  { id: 'gps_2500',    group: 'gps', title: '채굴 기계',   cond: '초당 🍔 2,500',     metric: 'gps',       target: 2500, miningPct: 1.5 },
-  { id: 'gps_10000',   group: 'gps', title: '채굴 공장',   cond: '초당 🍔 10,000',    metric: 'gps',       target: 10000, miningPct: 2.5 },
-  { id: 'gps_50000',   group: 'gps', title: '채굴 제국',   cond: '초당 🍔 50,000',    metric: 'gps',       target: 50000, miningPct: 3.5 },
-  { id: 'gps_250000',  group: 'gps', title: '채굴 행성',   cond: '초당 🍔 250,000',   metric: 'gps',       target: 250000, miningPct: 4.5 },
-  { id: 'gps_1000000',   group: 'gps', title: '채굴 성계', cond: '초당 🍔 1,000,000',   metric: 'gps', target: 1000000,   miningPct: 5.5 },
-  { id: 'gps_5000000',   group: 'gps', title: '채굴 성단', cond: '초당 🍔 5,000,000',   metric: 'gps', target: 5000000,   miningPct: 6.5 },
-  { id: 'gps_25000000',  group: 'gps', title: '채굴 은하', cond: '초당 🍔 25,000,000',  metric: 'gps', target: 25000000,  miningPct: 7.5 },
-  { id: 'gps_100000000', group: 'gps', title: '채굴 우주', cond: '초당 🍔 100,000,000', metric: 'gps', target: 100000000, miningPct: 8.5 },
-  { id: 'gps_500000000', group: 'gps', title: '채굴 차원', cond: '초당 🍔 500,000,000', metric: 'gps', target: 500000000, miningPct: 9.5, statPct: 1 },
+  /* ===== 🍔 초당 채굴량 (10단계 · 2026-12-16 +5단계 · 2026-12-28(4): 역대 최고 기록 peakGps 기준 — 환생 후에도 진행도 유지) ===== */
+  { id: 'gps_500',     group: 'gps', title: '채굴 입문',   cond: '초당 🍔 500',       metric: 'peakGps',       target: 500, miningPct: 1 },
+  { id: 'gps_2500',    group: 'gps', title: '채굴 기계',   cond: '초당 🍔 2,500',     metric: 'peakGps',       target: 2500, miningPct: 1.5 },
+  { id: 'gps_10000',   group: 'gps', title: '채굴 공장',   cond: '초당 🍔 10,000',    metric: 'peakGps',       target: 10000, miningPct: 2.5 },
+  { id: 'gps_50000',   group: 'gps', title: '채굴 제국',   cond: '초당 🍔 50,000',    metric: 'peakGps',       target: 50000, miningPct: 3.5 },
+  { id: 'gps_250000',  group: 'gps', title: '채굴 행성',   cond: '초당 🍔 250,000',   metric: 'peakGps',       target: 250000, miningPct: 4.5 },
+  { id: 'gps_1000000',   group: 'gps', title: '채굴 성계', cond: '초당 🍔 1,000,000',   metric: 'peakGps', target: 1000000,   miningPct: 5.5 },
+  { id: 'gps_5000000',   group: 'gps', title: '채굴 성단', cond: '초당 🍔 5,000,000',   metric: 'peakGps', target: 5000000,   miningPct: 6.5 },
+  { id: 'gps_25000000',  group: 'gps', title: '채굴 은하', cond: '초당 🍔 25,000,000',  metric: 'peakGps', target: 25000000,  miningPct: 7.5 },
+  { id: 'gps_100000000', group: 'gps', title: '채굴 우주', cond: '초당 🍔 100,000,000', metric: 'peakGps', target: 100000000, miningPct: 8.5 },
+  { id: 'gps_500000000', group: 'gps', title: '채굴 차원', cond: '초당 🍔 500,000,000', metric: 'peakGps', target: 500000000, miningPct: 9.5, statPct: 1 },
 
   /* ===== 🏵️ 아티팩트 (4단계 · 숨겨진 업적 — 아티팩트 해금 전에는 목록·합계·보상 계산에 나타나지 않음) ===== */
   { id: 'art_pull_1',   group: 'artifact', title: '고대의 문',     cond: '아티팩트 1회 뽑기',     metric: 'artifactPulls',    target: 1, miningPct: 0.5, statPct: 0.5, hidden: true },
@@ -1215,10 +1226,12 @@ const SLOT_SYMBOLS = [
 const SLOT_BY_ID = {};
 for (const s of SLOT_SYMBOLS) SLOT_BY_ID[s.id] = s;
 
-/* 3개 일치 배당(×배팅금) · 치킨 보너스 — 2개 일치 ×1.3 포함 기대 환수율 103.08% */
-const SLOT_TRIPLE = { seven: 40, gem: 20, chick: 12, burger: 9, fry: 5, drink: 3 };
+/* 3개 일치 배당(×배팅금) · 치킨 보너스 — 2026-12-28(4) 조정:
+   상점 잭팟률 Lv.0 · 아티팩트 없음 기준 이론 환수율(RTP) 100.16%
+   (3개 일치 33.49% + 2개 일치 ×1.25 = 66.67%) · Lv.10(+0.5%p)이면 약 101.97% — 투자할수록 100%를 넘는다 */
+const SLOT_TRIPLE = { seven: 40, gem: 20, chick: 12, burger: 8, fry: 5, drink: 3 };
 const SLOT_TRIPLE_CHICKEN = { seven: 3, chick: 1 };
-const SLOT_PAIR_MULT = 1.3;
+const SLOT_PAIR_MULT = 1.25;
 
 /* 배팅 3단계 — 초당 채굴량(gps)에 맞춰 자동 스케일링
    2026-12-22 조정: 소액 gps×5 (5초분, 최소 100) / 기본 gps×15 (15초분, 최소 500) / 하이롤 gps×60 (60초분, 최소 2,000) */

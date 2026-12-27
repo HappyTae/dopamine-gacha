@@ -85,6 +85,20 @@ if (typeof state.statAtkPct !== 'number' || !isFinite(state.statAtkPct)) state.s
 state.statAtkPct = Math.max(0, Math.floor(state.statAtkPct));
 if (typeof state.statPulls !== 'number' || !isFinite(state.statPulls)) state.statPulls = 0;
 state.statPulls = Math.max(0, Math.floor(state.statPulls));
+/* 2026-12-28(4): 업적용 누적 기록 3종 — 기존 세이브에는 이번 회차 기록으로 소급 초기화한다.
+   · everPulls      : 환생 넘어 누적 뽑기 수 (이전 회차 기록은 저장돼 있지 않아 이번 회차 합계로 시작)
+   · totalStatPulls : 환생 넘어 누적 스탯 강화 수 (위와 같음)
+   · peakGps        : 역대 최고 초당 채굴량 (아래 achievementGpsValue 가 처음 읽을 때 계산) */
+if (typeof state.everPulls !== 'number' || !isFinite(state.everPulls) || state.everPulls < 0) {
+  let _everP = 0;
+  for (const _mk of MACHINE_ORDER) _everP += state.pulls[_mk] || 0;
+  state.everPulls = _everP;
+}
+state.everPulls = Math.max(0, Math.floor(state.everPulls));
+if (typeof state.totalStatPulls !== 'number' || !isFinite(state.totalStatPulls) || state.totalStatPulls < 0) {
+  state.totalStatPulls = state.statPulls || 0;
+}
+state.totalStatPulls = Math.max(0, Math.floor(state.totalStatPulls));
 state.autoDeck = !!state.autoDeck;
 state.autoDispatch = !!state.autoDispatch;
 
@@ -2038,6 +2052,7 @@ function executePull(count) {
   isPulling = true;
   state.gems -= cost;
   state.pulls[mk] += count;
+  state.everPulls = (state.everPulls || 0) + count;   /* 업적 '총 뽑기' — 환생 넘어 누적 */
 
   const drops = [];
   let bestRank = 1;
@@ -2117,6 +2132,7 @@ function rollStatGrade() {
 
 function executeStatPull(count) {
   if (isStatPulling) return;
+  if (!statUnlocked()) { toast('🔒 첫 환생 후 열려요'); return; }   /* 2026-12-28(4): 환생 1회 이상 해금 */
 
   const cost = statCost(count);
   if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
@@ -2124,6 +2140,7 @@ function executeStatPull(count) {
   isStatPulling = true;
   state.gems -= cost;
   state.statPulls = (state.statPulls || 0) + count;
+  state.totalStatPulls = (state.totalStatPulls || 0) + count;   /* 업적 '스탯 강화' — 환생 넘어 누적 */
 
   const drops = [];
   let best = -1;
@@ -2474,7 +2491,7 @@ let slotSpinning = false;
 let slotPending = null;
 let slotLast = null;
 let slotTickTimer = null;
-let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x/즉시(4) — 전투 탭과 같이 저장하지 않는다 */
+let slotSpeed = 1;                  /* 🎰 슬롯 배속 1x/2x/3x — 전투 탭과 같이 저장하지 않는다 (2026-12-28(4): 즉시 모드 제거) */
 let slotAuto = false;               /* 자동 스핀 켜짐 */
 let slotAutoTimer = null;           /* 다음 스핀 예약 — 항상 하나만 */
 
@@ -2603,8 +2620,8 @@ function slotWinFlags(reels) {
 
 /* 정산: 배당금·치킨 지급 + 누적 통계 저장
    🏵️ '슬롯 무료 스핀 확률' — 정산할 때마다 해당 확률로 배팅금을 100% 환급한다 (연속 발동 가능 · 2026-12-25(4) 연속 불가 삭제).
-   🏵️ '슬롯 당첨금 보너스' — 당첨금(잭팟·2개 일치)을 ×(1 + pct/100) 로 높여 지급한다 (수동·자동·⚡ 즉시 공통).
-   수동·자동·⚡ 즉시 스핀 모두 이 정산 한 곳을 지나므로 똑같이 적용된다. */
+   🏵️ '슬롯 당첨금 보너스' — 당첨금(잭팟·2개 일치)을 ×(1 + pct/100) 로 높여 지급한다 (수동·자동 공통).
+   수동·자동 스핀 모두 이 정산 한 곳을 지나므로 똑같이 적용된다. */
 function slotSettle(reels, bet) {
   const r = slotOutcome(reels, bet);
   const payoutMult = artifactSlotPayoutMult();
@@ -2664,7 +2681,7 @@ function slotAutoSync(delay) {
   if (state.gems < slotBetAmount(slotBetTier)) { slotAutoOff('shortage'); return; }
   const gap = (typeof delay === 'number')
     ? Math.max(0, delay)
-    : (slotSpeed === 4 ? 100 : Math.round(SLOT_AUTO_GAP / slotSpeed));
+    : Math.round(SLOT_AUTO_GAP / slotSpeed);
   slotAutoTimer = setTimeout(function () {
     slotAutoTimer = null;
     if (!slotAuto || slotSpinning || !slotAutoAble()) return;
@@ -2673,23 +2690,22 @@ function slotAutoSync(delay) {
   }, gap);
 }
 
-/* 🎰 배속: 1 → 2 → 3 → 즉시(4) → 1 순환. 회전 중에 눌러도 예약된 릴 정지는 그대로 두고,
-   대기 중인 자동 스핀 간격만 새 배속으로 다시 잡는다(예약은 항상 하나). */
+/* 🎰 배속: 1 → 2 → 3 → 1 순환 (2026-12-28(4): ⚡ 즉시 모드 제거 — 3단계만).
+   회전 중에 눌러도 예약된 릴 정지는 그대로 두고, 대기 중인 자동 스핀 간격만 새 배속으로 다시 잡는다(예약은 항상 하나). */
 function slotSpeedLabel() {
-  if (slotSpeed === 4) return '⚡ 즉시';
   return slotSpeed === 1 ? '▶ x1' : slotSpeed === 2 ? '▶▶ x2' : '▶▶▶ x3';
 }
 
 function slotCycleSpeed() {
-  slotSpeed = slotSpeed >= 4 ? 1 : slotSpeed + 1;
+  if (!slotUnlocked()) return;
+  slotSpeed = slotSpeed >= 3 ? 1 : slotSpeed + 1;
   const btn = document.getElementById('slotSpeedBtn');
   if (btn) btn.textContent = slotSpeedLabel();
-  const reels = document.getElementById('slotReels');
-  if (reels) reels.classList.toggle('instant-on', slotSpeed === 4);
   if (slotAuto && !slotSpinning) slotAutoSync();
 }
 
 function slotAutoToggle() {
+  if (!slotUnlocked()) { toast('🔒 환생 3회 후 열려요'); return; }
   if (slotAuto) { slotAutoOff(); return; }
   slotAuto = true;
   slotAutoSync(0);
@@ -2709,6 +2725,52 @@ function slotOnResume() {
 /* ================= 🏆 업적 — 조건 판정 · 수령 ================= */
 
 /* ---------- 🏆 업적 ---------- */
+
+/* ===== 2026-12-28(4) 단계별 해금 규칙 =====
+   · 첫 카드 뽑기 전: 환생 0회 + 이번 회차 뽑기 0 + 보유 카드 0 이면 전투·파견 시작 잠금
+   · 스탯 강화: 환생 1회 이상 — 기존 유저 보호로 이미 강화 기록(횟수·HP/ATK%)이 있으면 열린 채 유지
+   · 슬롯: 환생 3회 이상 — 기존 유저 보호로 이미 스핀 기록이 있으면 열린 채 유지 */
+function firstPullLocked() {
+  return (prestige.count || 0) === 0 && achTotalPulls() === 0 && ownedCardCount() === 0;
+}
+function statUnlocked() {
+  return (prestige.count || 0) >= 1 ||
+    (state.statPulls || 0) > 0 || (state.statHpPct || 0) > 0 || (state.statAtkPct || 0) > 0;
+}
+function slotUnlocked() {
+  return (prestige.count || 0) >= 3 || (slotGame.spins || 0) > 0;
+}
+
+/* 한 번이라도 획득한 카드 수(역대 — 환생 전 흔적 포함) — 도감 수집 업적 기준 */
+function everOwnedCardCount() {
+  let n = 0;
+  for (const it of ITEMS) {
+    if (everOwnedHas(it.id)) n++;
+  }
+  return n;
+}
+
+/* 🍔 채굴 속도 업적 진행도 = 역대 최고 기록(state.peakGps).
+   기존 세이브에 기록이 없으면 지금 gps 와 이미 수령한 채굴 속도 업적의 목표 중 가장 큰 값으로 초기화한다. */
+function achievementGpsValue() {
+  const g = calcEconomy().gps;
+  let peak = Number(state.peakGps);
+  if (!isFinite(peak) || peak < 0) {
+    peak = g;
+    for (const a of ACHIEVEMENTS) {
+      if (a.metric === 'peakGps' && isAchClaimed(a.id) && a.target > peak) peak = a.target;
+    }
+    state.peakGps = Math.floor(peak);
+    return state.peakGps;
+  }
+  peak = Math.floor(peak);
+  if (g > peak) {
+    peak = g;
+    state.peakGps = peak;
+  }
+  return peak;
+}
+
 function achTotalPulls() {
   let n = 0;
   for (const k of MACHINE_ORDER) n += state.pulls[k] || 0;
@@ -2768,14 +2830,14 @@ function achTotalStars() {
 }
 
 function achValue(a) {
-  if (a.metric === 'pulls') return achTotalPulls();
-  if (a.metric === 'statPulls') return state.statPulls || 0;
-  if (a.metric === 'kinds') return ownedCardCount();
+  if (a.metric === 'everPulls') return state.everPulls || 0;            /* 2026-12-28(4): 환생 넘어 누적 */
+  if (a.metric === 'totalStatPulls') return state.totalStatPulls || 0;  /* 2026-12-28(4): 환생 넘어 누적 */
+  if (a.metric === 'everKinds') return everOwnedCardCount();           /* 2026-12-28(4): 역대 수집(흔적 포함) */
+  if (a.metric === 'peakGps') return achievementGpsValue();            /* 2026-12-28(4): 역대 최고 채굴 속도 */
   if (a.metric === 'star5') return achStarCount(5);
   if (a.metric === 'star10') return achStarCount(10);
   if (a.metric === 'star20') return achStarCount(20);
   if (a.metric === 'star30') return achStarCount(30);
-  if (a.metric === 'star50') return achStarCount(50);
   if (a.metric === 'relicKinds') return achRelicKinds();
   if (a.metric === 'prestiges') return prestige.count || 0;
   if (a.metric === 'stages') return achClearedStages();
@@ -2787,7 +2849,6 @@ function achValue(a) {
   if (a.metric === 'relicMaxLv') return achRelicMaxLv();
   if (a.metric === 'boostLv') return state.boostLv || 0;
   if (a.metric === 'totalStars') return achTotalStars();
-  if (a.metric === 'gps') return calcEconomy().gps;
   if (a.metric === 'artifactPulls') return artifact.pulls || 0;
   if (a.metric === 'artifactBestTier') return artifact.bestTier || 0;
   return 0;
@@ -2946,7 +3007,9 @@ function buildEnemyFighters(stageDef) {
   const usedAdj = [];
   for (let i = 0; i < stageDef.count; i++) {
     const bossLast = stageDef.boss && i === stageDef.count - 1;
-    const mul = bossLast ? 1.2 : 1;
+    /* 2026-12-28(4) 후반 보스 완화: ST 1~77 보스(10·15·…·75)는 1.2 그대로, ST 78+ 보스(80·85·…·100)만 1.10 */
+    const bossMul = (stageDef.stage >= INF_BOSS_LATE_FROM) ? INF_BOSS_LATE_MUL : INF_BOSS_MUL;
+    const mul = bossLast ? bossMul : 1;
     const hp = Math.round(TIER_HP[stageDef.tier] * stageDef.scale * (0.92 + i * 0.04) * mul);
     const atk = Math.round(TIER_ATK[stageDef.tier] * stageDef.scale * (0.86 + i * 0.04) * mul);
     let adjIdx = nextRand() % ENEMY_ADJ.length;
@@ -3058,6 +3121,7 @@ function recalcAllyAtk(f) {
 
 function startBattle() {
   if (battle && battle.running) return;
+  if (firstPullLocked()) { toast('🎴 먼저 카드를 뽑아 보세요!'); return; }   /* 2026-12-28(4): 첫 카드 뽑기 전 잠금 */
 
   const cards = deckItems();
   if (!cards.length) {

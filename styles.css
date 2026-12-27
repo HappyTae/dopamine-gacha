@@ -5593,29 +5593,6 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   gap: 7px;
 }
 
-.slot-instant-overlay {
-  display: none;
-  position: absolute;
-  inset: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  background: rgba(9, 9, 11, 0.84);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  color: #fcd34d;
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.slot-reels.instant-on .slot-instant-overlay {
-  display: flex;
-}
-
 .slot-reel {
   position: relative;
   height: 70px;
@@ -7196,3 +7173,54 @@ button:disabled .sc-val { color: var(--text-dim) !important; }
   .fl-arrow { height: 13px; }
   .fl-note { font-size: 9.5px; letter-spacing: -0.02em; margin-top: 1px; }
 }
+
+/* ===== 2026-12-28(4): 단계별 잠금 · 해금 뱃지 · 뽑기 대기 시간 ===== */
+.pull-wait {
+  display: none;
+  width: 100%;
+  text-align: center;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #fcd34d;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pull-wait.show { display: block; }
+
+#statPanel.locked .stat-rates,
+#statPanel.locked .stat-buttons,
+#statPanel.locked .stat-last { display: none; }
+#statPanel.locked .stat-bonus { opacity: 0.45; }
+.stat-lock-note { margin: 4px 0 2px; }
+
+#slotPanel.locked .slot-reels,
+#slotPanel.locked .slot-result,
+#slotPanel.locked .slot-bets,
+#slotPanel.locked .slot-spin-row,
+#slotPanel.locked .slot-auto,
+#slotPanel.locked .slot-payout,
+#slotPanel.locked .slot-table { display: none; }
+.slot-lock-note { margin: 4px 0 2px; }
+
+.first-pull-note { margin: 8px 0; }
+
+.nav-new {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  padding: 0 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #111827;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 14px;
+  letter-spacing: -0.02em;
+}
+.nav-new[hidden] { display: none; }
