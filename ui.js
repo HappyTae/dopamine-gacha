@@ -4403,8 +4403,10 @@ function openAutoBuild() {
   /* 아직 장착할 유물이 없으면 예전처럼 카드 3장만 편성한다 */
   if (!plan) { autoDeck(false); return; }
   autoBuildCache = plan;
-  /* 전에 적용해 둔 구성이 있으면 그 줄을 선택 상태로 미리 잡아 둔다 (처음이면 아무 줄도 선택 안 됨) */
-  autoBuildSel = autoBuildStyle;
+  /* 전에 적용해 둔 구성이 있는데 지금도 활성이면 그 줄을 선택 상태로 미리 잡아 둔다
+     (처음이거나 그 구성이 지금은 비활성이면 아무 줄도 선택 안 됨) */
+  autoBuildSel = plan.options.some(function (o) { return o.id === autoBuildStyle && !o.disabled; })
+    ? autoBuildStyle : null;
   renderAutoBuild(plan);
   openModal('autoBuildModal');
   updateAutoBuildActions();
@@ -4431,13 +4433,21 @@ function renderAutoBuild(plan) {
   plan.options.forEach(function (opt, i) {
     const row = document.createElement('button');
     row.type = 'button';
-    const sel = opt.id === autoBuildSel;
-    row.className = 'aab-row' + (sel ? ' is-sel' : '');
+    const off = !!opt.disabled;
+    const sel = !off && opt.id === autoBuildSel;
+    row.className = 'aab-row' + (sel ? ' is-sel' : '') + (off ? ' is-off' : '');
     row.setAttribute('data-style', opt.id);
     row.setAttribute('aria-pressed', sel ? 'true' : 'false');
+    if (off) {
+      row.disabled = true;
+      row.setAttribute('aria-disabled', 'true');
+    }
 
     let relics = '';
-    if (opt.relics.length) {
+    if (off) {
+      /* 20261228-3: 테마 유물이 없거나 부족한 후보 — 유물 대신 안내 문구만 보여 주고 누를 수 없게 한다 */
+      relics = '<span class="aab-lack">' + opt.lackText + '</span>';
+    } else if (opt.relics.length) {
       relics = opt.relics.map(function (rid) {
         const def = RELIC_BY_ID[rid];
         return '<span class="aab-rel" title="' + def.name + '"><i>' + def.icon +
@@ -4447,13 +4457,17 @@ function renderAutoBuild(plan) {
       relics = '<span class="aab-rel none">장착할 유물 없음</span>';
     }
 
-    /* ⭐ 추천 = 작은 테두리 칩 · 선택됨 = 마지막으로 적용한 구성 (지금 고른 줄과 별개) */
+    /* ⭐ 추천 = 작은 테두리 칩 · 선택됨 = 마지막으로 적용한 구성 (지금 고른 줄과 별개)
+       비활성 후보에는 두 배지 모두 붙이지 않는다 */
     let badges = '';
-    if (opt.id === plan.recommend) badges += '<span class="aab-badge rec">⭐ 추천</span>';
-    if (opt.id === autoBuildStyle) badges += '<span class="aab-badge on">선택됨</span>';
+    if (!off && opt.id === plan.recommend) badges += '<span class="aab-badge rec">⭐ 추천</span>';
+    if (!off && opt.id === autoBuildStyle) badges += '<span class="aab-badge on">선택됨</span>';
     if (badges) badges = '<span class="aab-badges">' + badges + '</span>';
-    const reason = (opt.id === plan.recommend)
+    const reason = (!off && opt.id === plan.recommend && plan.reason)
       ? '<span class="aab-reason">' + plan.reason + '</span>' : '';
+    /* 혼합 최강형처럼 활성이지만 슬롯을 다 못 채우는 경우의 부족 안내 */
+    const note = (!off && opt.lackText)
+      ? '<span class="aab-note">' + opt.lackText + '</span>' : '';
 
     row.innerHTML =
       '<span class="aab-idx">' + (i + 1) + '</span>' +
@@ -4462,9 +4476,10 @@ function renderAutoBuild(plan) {
           '<span class="aab-name">' + opt.name + '</span>' + badges + '</span>' +
         '<span class="aab-desc">' + opt.desc + '</span>' +
         '<span class="aab-preview">' + relics + '</span>' +
+        note +
         reason +
       '</span>';
-    row.addEventListener('click', function () { selectAutoBuild(opt.id); });
+    row.addEventListener('click', function () { if (!off) selectAutoBuild(opt.id); });
     list.appendChild(row);
   });
 }
@@ -4473,7 +4488,8 @@ function renderAutoBuild(plan) {
 function selectAutoBuild(styleId) {
   const plan = autoBuildCache;
   if (!plan) return;
-  if (!plan.options.filter(function (o) { return o.id === styleId; }).length) return;
+  const opt = plan.options.filter(function (o) { return o.id === styleId; })[0];
+  if (!opt || opt.disabled) return;   /* 비활성 후보는 골라지지 않는다 */
   if (autoBuildSel === styleId) return;
   autoBuildSel = styleId;
   const list = document.getElementById('aabList');
@@ -4490,7 +4506,10 @@ function selectAutoBuild(styleId) {
 function updateAutoBuildActions() {
   const btn = document.getElementById('aabApplyBtn');
   if (!btn) return;
-  const ready = !!(autoBuildSel && autoBuildCache);
+  const plan = autoBuildCache;
+  const opt = (plan && autoBuildSel)
+    ? plan.options.filter(function (o) { return o.id === autoBuildSel; })[0] : null;
+  const ready = !!(opt && !opt.disabled);
   btn.disabled = !ready;
   btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
 }
@@ -4507,6 +4526,14 @@ function applyAutoBuild() {
     autoBuildCache = plan;
   }
   const styleId = autoBuildSel;
+  const fresh = plan.options.filter(function (o) { return o.id === styleId; })[0];
+  if (!fresh || fresh.disabled) {
+    /* 다시 계산한 조건에서 그 구성이 비활성이 됐으면 선택을 풀고 창을 새로 그린다 */
+    autoBuildSel = null;
+    renderAutoBuild(plan);
+    updateAutoBuildActions();
+    return;
+  }
   const opt = autoBuildApply(plan, styleId);
   if (!opt) return;
   closeAutoBuildModal();

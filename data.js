@@ -589,8 +589,8 @@ const RELICS = [
     id: 'regen', icon: '🌿', name: '푸른 치유초', accent: '#86efac',
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 종료 시 선봉이 최대 HP의 ' + this.vals(lv, g) + ' 회복'; },
-    brief: function (lv, g) { return '매 턴 선봉 최대 HP ' + this.vals(lv, g) + ' 회복'; }
+    desc: function (lv, g) { return '매 턴 종료 시 다친 아군 전원이 최대 HP의 ' + this.vals(lv, g) + ' 회복'; },
+    brief: function (lv, g) { return '매 턴 다친 아군 ' + this.vals(lv, g) + ' 회복'; }
   },
   {
     id: 'sniper', icon: '🎯', name: '백발백중 과녁', accent: '#e4e4e7',
@@ -686,8 +686,8 @@ const RELICS = [
     chance: function (lv, g) { return relicEffVal(this.id, 'chance', lv, g); },
     pct: function (lv, g) { return relicEffVal(this.id, 'pct', lv, g); },
     vals: function (lv, g) { return pctText(this.chance(lv, g)) + ' · ' + pctText(this.pct(lv, g)); },
-    desc: function (lv, g) { return '매 턴 종료 시 다친 아군이 있을 때만 ' + pctText(this.chance(lv, g)) + ' 확률로 선봉이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복 (발동 후 ' + LANTERN_CD + '턴 쿨타임)'; },
-    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 선봉 ' + pctText(this.pct(lv, g)) + ' 회복 (다친 아군 있을 때 · ' + LANTERN_CD + '턴 쿨)'; }
+    desc: function (lv, g) { return '매 턴 종료 시 다친 아군이 있을 때만 ' + pctText(this.chance(lv, g)) + ' 확률로 다친 아군 전원이 최대 HP의 ' + pctText(this.pct(lv, g)) + ' 회복 (발동 후 ' + LANTERN_CD + '턴 쿨타임)'; },
+    brief: function (lv, g) { return '턴 종료 ' + pctText(this.chance(lv, g)) + ' 다친 아군 ' + pctText(this.pct(lv, g)) + ' 회복 (' + LANTERN_CD + '턴 쿨)'; }
   },
   {
     id: 'chaos', icon: '🧪', name: '혼돈 시약', accent: '#86efac',

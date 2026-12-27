@@ -5984,6 +5984,43 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 
 .aab-row.is-sel .aab-name { color: #fde9b4; }
 
+/* 비활성 후보 — 테마 유물이 없거나 슬롯보다 부족할 때: 흐리게 + 누를 수 없음 + 이유 한 줄
+   (전역 button:disabled 회색 톤보다 한 단계 더 가라앉혀 비활성 후보임을 드러낸다) */
+.aab-row.is-off,
+.aab-row.is-off:active { cursor: default; border-style: dashed; }
+#aabList .aab-row.is-off:disabled {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-color: var(--border) !important;
+  border-style: dashed;
+  cursor: default !important;
+}
+
+.aab-row.is-off .aab-idx,
+.aab-row.is-off .aab-icon,
+.aab-row.is-off .aab-name,
+.aab-row.is-off .aab-desc { opacity: 0.42; }
+
+.aab-lack {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+/* 활성 후보지만 슬롯을 다 못 채울 때(혼합 최강형)의 부족 안내 */
+.aab-note {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--rose);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .aab-idx {
   flex: 0 0 auto;
   width: 16px;

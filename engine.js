@@ -3440,7 +3440,7 @@ function relicEmber(f) {
   return dmg;
 }
 
-/* 🕯️ 희망 촛불 : 매 턴 종료 시 다친 아군(현재 HP < 최대 HP)이 있을 때만 확률로 선봉 회복.
+/* 🕯️ 희망 촛불 : 매 턴 종료 시 다친 아군(현재 HP < 최대 HP)이 있을 때만 확률로 다친 아군 전원 회복.
    · 다친 아군이 없으면 판정 자체를 하지 않는다 — 풀피일 때 헛발동으로 쿨타임을 쓰지 않음
    · 발동하면 lanternCd = LANTERN_CD(1) — 다음 1번의 턴 종료 시점은 판정 없이 1씩 줄고(1→0),
      그 다음 턴 종료 시점부터 다시 발동할 수 있다. */
@@ -3465,9 +3465,9 @@ function relicLanternTick() {
     syncFighterDom(f);
     spawnFloat(f, '🕯️ +' + fmt(amt), 'heal');
   }
-  relicPulse('lantern', '선봉 +' + fmt(healed) + ' · 이후 ' + LANTERN_CD + '턴 쿨타임');
+  relicPulse('lantern', '다친 아군 +' + fmt(healed) + ' · 이후 ' + LANTERN_CD + '턴 쿨타임');
   if (hit > 0) {
-    logLine('🕯️ 희망 촛불 → 선봉 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 ' + LANTERN_CD + '턴 쿨타임)');
+    logLine('🕯️ 희망 촛불 → 다친 아군 전원 최대 HP ' + pctText(pct) + ' 회복 (+' + fmt(healed) + ') (이후 ' + LANTERN_CD + '턴 쿨타임)');
   }
   bTone(760, 0.09, 'sine', 0.04);
   return healed;
@@ -4627,7 +4627,7 @@ function autoRelicSimBattle(rid, lv, cards, stageDef, rnd) {
         f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * def.pct(lv))));
       }
     }
-    /* 🕯️ 희망 촛불 : 다친 아군이 있을 때만 턴 종료 시 확률로 선봉 회복 — 발동 후 1턴 쿨타임(lanternCd) */
+    /* 🕯️ 희망 촛불 : 다친 아군이 있을 때만 턴 종료 시 확률로 다친 아군 전원 회복 — 발동 후 1턴 쿨타임(lanternCd) */
     if (rid === 'lantern') {
       if (lanternCd > 0) lanternCd -= 1;
       else {
@@ -4740,13 +4740,14 @@ const AUTO_SURVIVAL_RELICS = ['shield', 'aegis', 'grail', 'regen', 'phoenix', 'f
 const AUTO_BURST_RELICS = ['lightning', 'banner', 'clockwork', 'gale', 'twinsword', 'sniper',
                            'meteor', 'crown', 'executioner', 'ember'];
 
-/* 5가지 구성 — 화면에 보이는 순서 그대로 (혼합 최강형이 반드시 1번째) */
+/* 5가지 구성 — 화면에 보이는 순서 그대로 (혼합 최강형이 반드시 1번째)
+   lack = 테마 유물이 하나도 없을 때 안내에 쓸 짧은 이름 ("보유한 ○○ 유물이 없어요") */
 const AUTO_BUILD_STYLES = [
-  { id: 'mixed', icon: '⚖️', name: '혼합 최강형', desc: '확률·확정 가리지 않고 승률이 가장 높은 3종' },
-  { id: 'safe', icon: '⚙️', name: '확정 안정형', desc: '100% 확정 발동 20종에서 최적 3종' },
-  { id: 'chance', icon: '🎲', name: '확률 돌파형', desc: '확률 발동 10종으로 한 방 역전을 노리는 3종' },
-  { id: 'survival', icon: '🛡️', name: '생존 · 장기전형', desc: '보호막·회복·부활로 버티는 장기전 3종' },
-  { id: 'burst', icon: '⚡', name: '속전속결형', desc: '전투 시작 폭딜·추가타로 턴을 줄이는 3종' }
+  { id: 'mixed', icon: '⚖️', name: '혼합 최강형', lack: '전체', desc: '확률·확정 가리지 않고 승률이 가장 높은 3종' },
+  { id: 'safe', icon: '⚙️', name: '확정 안정형', lack: '확정', desc: '100% 확정 발동 20종에서 최적 3종' },
+  { id: 'chance', icon: '🎲', name: '확률 돌파형', lack: '확률', desc: '확률 발동 10종으로 한 방 역전을 노리는 3종' },
+  { id: 'survival', icon: '🛡️', name: '생존 · 장기전형', lack: '생존', desc: '보호막·회복·부활로 버티는 장기전 3종' },
+  { id: 'burst', icon: '⚡', name: '속전속결형', lack: '속전', desc: '전투 시작 폭딜·추가타로 턴을 줄이는 3종' }
 ];
 
 /* ============ ⚡ 마지막으로 [적용]한 자동 편성 구성 ============
@@ -5308,6 +5309,29 @@ function autoBuildPlan() {
   for (const style of AUTO_BUILD_STYLES) {
     const pool = autoBuildStylePool(style.id);
     const inPool = rank.filter(function (rid) { return pool.indexOf(rid) >= 0; });
+    const poolOwned = inPool.length;
+    /* 20261228-3: 테마 유물이 열린 슬롯을 다 못 채우면 다른 테마 유물로 억지로 채우지 않고
+       후보를 비활성화한다 — 0개면 없음 안내, 1~(slots-1)개면 부족 안내.
+       혼합 최강형(전체 보유 유물)은 보유 유물이 슬롯보다 적을 때 부족 안내를 붙이되,
+       유물이 1개라도 있으면 가진 만큼만 채워 활성 유지한다 (신규 유저 UX 보호). */
+    if (poolOwned < slots && (style.id !== 'mixed' || poolOwned === 0)) {
+      options.push({
+        id: style.id,
+        icon: style.icon,
+        name: style.name,
+        desc: style.desc,
+        relics: [],
+        stats: null,
+        poolOwned: poolOwned,
+        disabled: true,
+        lackText: poolOwned === 0
+          ? '보유한 ' + style.lack + ' 유물이 없어요'
+          : '보유 유물 부족 (' + poolOwned + ' / ' + slots + '개)'
+      });
+      continue;
+    }
+    const shortNote = (style.id === 'mixed' && poolOwned < slots)
+      ? '보유 유물 부족 (' + poolOwned + ' / ' + slots + '개)' : '';
     const others = rank.filter(function (rid) { return pool.indexOf(rid) < 0; });
     const combo = autoBuildBestCombo(inPool.slice(0, AUTO_BUILD_CAND),
                                      others.slice(0, AUTO_BUILD_CAND), cards, st, slots, comboCache);
@@ -5330,19 +5354,22 @@ function autoBuildPlan() {
       desc: style.desc,
       relics: relics,
       stats: stats,
-      poolOwned: inPool.length
+      poolOwned: poolOwned,
+      disabled: false,
+      lackText: shortNote
     });
   }
 
-  /* ③ 추천 배지 — 5개 후보 전체 중 시뮬 승률이 가장 높은 구성 (동률이면 잔여 HP → 격파도 → 라운드 순,
-        그것도 같으면 화면 순서(혼합 최강형) 우선). 예전엔 '확정 안정형 vs 확률 돌파형' 둘만 비교해
-        생존·장기전형이 100%로 이기는 판에서도 0~1%짜리 확률 구성을 추천하는 일이 있었다. */
+  /* ③ 추천 배지 — 활성(사용 가능한) 후보 중 시뮬 승률이 가장 높은 구성 (동률이면 잔여 HP → 격파도 → 라운드 순,
+        그것도 같으면 화면 순서(혼합 최강형) 우선). 유물이 없거나 부족해 비활성된 후보는 추천 대상에서 뺀다.
+        예전엔 '확정 안정형 vs 확률 돌파형' 둘만 비교해 생존·장기전형이 100%로 이기는 판에서도
+        0~1%짜리 확률 구성을 추천하는 일이 있었다. */
   const powerRatio = enemyPower > 0 ? (myPower / enemyPower) : 2;
-  let recommend = options[0].id;
-  let reason = AUTO_BUILD_REASONS[recommend];
-  let bestStats = options[0].stats;
+  let recommend = null;
+  let reason = null;
+  let bestStats = null;
   for (const opt of options) {
-    if (!opt.stats || !opt.relics.length) continue;
+    if (opt.disabled || !opt.stats || !opt.relics.length) continue;
     if (!bestStats || autoBuildBetter(opt.stats, bestStats)) {
       recommend = opt.id;
       reason = AUTO_BUILD_REASONS[opt.id];
@@ -5376,6 +5403,10 @@ function autoBuildApply(plan, styleId) {
   if (!plan) return null;
   const opt = plan.options.filter(function (o) { return o.id === styleId; })[0];
   if (!opt) return null;
+  if (opt.disabled || !opt.relics.length) {
+    toast('보유 유물이 부족해 이 구성은 적용할 수 없어요');
+    return null;
+  }
 
   const nextDeck = [
     plan.cards[0] ? plan.cards[0].id : null,
