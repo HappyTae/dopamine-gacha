@@ -7259,3 +7259,14 @@ button:disabled .sc-val { color: var(--text-dim) !important; }
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+/* 2026-12-28(7): 1회차 첫 해금 결과 — 자동 전투를 잠시 멈췄다는 한 줄 안내 */
+.result-auto-paused {
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fcd34d;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

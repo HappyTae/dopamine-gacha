@@ -4126,6 +4126,13 @@ function finishBattle(win, fast) {
 
   saveAll();
 
+  /* 2026-12-28(7): 1회차(prestige.count === 0)에서 첫 해금 안내가 뜨는 승리라면,
+     안내를 놓치고 지나치지 않도록 연속 도전을 깔끔하게 멈추고 결과 창을 띄운다.
+     환생 1회 이상은 해금 안내가 없으므로 여기서 절대 멈추지 않는다. */
+  const autoPausedForUnlock = !!(battleAuto && win && firstClear &&
+    (prestige.count || 0) === 0 && stageUnlockEntries(stageNum).length > 0);
+  if (autoPausedForUnlock) battleAutoOff('unlock');
+
   /* 🔁 연속 도전: 이기면 결과 모달 없이 짧게 알리고 바로 다음 스테이지,
      지면 멈춘다 — 단 ♻️ 패배시 재도전이 켜져 있으면 같은 스테이지에 다시 도전한다 */
   if (battleAuto) {
@@ -4177,7 +4184,7 @@ function finishBattle(win, fast) {
   /* ⏭️ 스킵 종료: 클리어 팝업을 빼고 토스트만 띄운 뒤 다음 스테이지 대기 화면으로 이동한다.
      연속 도전이 켜져 있으면 위의 연속 도전 흐름을 그대로 따른다 (자동으로 다음 판 시작). */
   updateAutoBattleUI();
-  if (fast && win) {
+  if (fast && win && !autoPausedForUnlock) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
       (reward > 0 ? ' ·\u00A0+' + fmtChickenShort(reward) + '\u00A0🍗' : '') +
       (unlockedFill.length ? ' · 🏺 유물 ' + relicUnlockedSlots() + '번째 칸 자동 장착' : ''));
@@ -4195,7 +4202,7 @@ function finishBattle(win, fast) {
     battleResultTimer = null;
     if (battle && battle.running) return;   /* 그 사이 새 전투가 시작됐으면 결과 창을 겹쳐 띄우지 않는다 */
     flushAutoDeckDue();
-    presentBattleResult(win, reward, firstClear, stageNum, unlockedFill);
+    presentBattleResult(win, reward, firstClear, stageNum, unlockedFill, autoPausedForUnlock);
     renderAll();
   }, fast ? 160 : 750);
 }

@@ -4281,7 +4281,7 @@ function stageUnlockEntries(stageNum) {
   return out;
 }
 
-function showResult(win, reward, firstClear, stageNum, relicFill) {
+function showResult(win, reward, firstClear, stageNum, relicFill, autoPaused) {
   const st = getStage(stageNum);
   const box = document.getElementById('resultBox');
   const hasNext = pve.maxCleared >= stageNum;
@@ -4303,6 +4303,10 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
         }).join('') +
       '</div>'
     : '';
+  /* 2026-12-28(7): 연속 도전 중 1회차 첫 해금 안내가 떠서 자동 전투를 멈춘 경우에만 한 줄 안내 */
+  const autoPausedNote = (win && autoPaused && unlockEntries.length > 0)
+    ? '<div class="result-auto-paused">⏸️ 새 기능 확인을 위해 자동 전투를 잠시 멈췄어요</div>'
+    : '';
 
   if (win) {
     const subTitle = firstClear ? '첫 클리어 보너스' : '이미 클리어한 스테이지';
@@ -4315,6 +4319,7 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
         : '<div class="res-reward" style="font-size:15px;color:var(--text-muted);">보상 지급 완료 (첫 클리어 1회 한정)</div>') +
       relicNote +
       unlockNote +
+      autoPausedNote +
       '<div class="modal-sub">보유 치킨 🍗 ' + fmtChickenShort(state.chicken) + '</div>' +
       '<div class="res-btns res-btns-2">' +
         '<button class="btn" id="boostFromResultBtn">🍗 치킨 상점</button>' +
@@ -4383,14 +4388,14 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
 /* ============ 다른 탭을 보는 동안 끝난 전투 결과 (20261224-2) ============
    전투 탭을 보고 있으면 바로 결과 창을 띄우고, 다른 탭이면 토스트로만 알린 뒤
    전투 탭으로 돌아왔을 때 결과 창을 띄운다. */
-function presentBattleResult(win, reward, firstClear, stageNum, relicFill) {
+function presentBattleResult(win, reward, firstClear, stageNum, relicFill, autoPaused) {
   if (battleFxVisible()) {
-    showResult(win, reward, firstClear, stageNum, relicFill);
+    showResult(win, reward, firstClear, stageNum, relicFill, autoPaused);
     return;
   }
   pendingBattleResult = {
     win: !!win, reward: reward || 0, firstClear: !!firstClear,
-    stageNum: stageNum, unlockedFill: relicFill || []
+    stageNum: stageNum, unlockedFill: relicFill || [], autoPaused: !!autoPaused
   };
   if (win) {
     toast('🏆 STAGE ' + stageNum + ' 클리어' +
@@ -4405,7 +4410,7 @@ function flushPendingBattleResult() {
   if (!r) return;
   pendingBattleResult = null;
   if (battle && battle.running) return;   /* 이미 다음 판이 진행 중이면 결과 창을 겹쳐 띄우지 않는다 */
-  showResult(r.win, r.reward, r.firstClear, r.stageNum, r.unlockedFill);
+  showResult(r.win, r.reward, r.firstClear, r.stageNum, r.unlockedFill, r.autoPaused);
 }
 
 function clearPendingBattleResult() {
