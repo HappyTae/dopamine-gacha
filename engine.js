@@ -1854,6 +1854,8 @@ function dspSetCard(i, cardId) {
   slot.banked = kept;
   if (!slot.stage) slot.stage = Math.max(1, Math.floor(pve.maxCleared || 1));
   slot.collectedAt = now - keepElapsed;   /* 이어받은 진행 시간만큼 뒤로 당겨 둔다 (없으면 지금부터 시작) */
+  /* 20261228-9: 사용자가 파견 슬롯에 카드를 직접 배치 완료하면 파견 자동 배치 말풍선 튜토리얼 완료 */
+  if (typeof dspCoachComplete === 'function') dspCoachComplete('place');
   saveDispatch();
   saveAll();
   renderAll();
