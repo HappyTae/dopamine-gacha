@@ -545,9 +545,16 @@ function openStatSummary() {
   openModal('statSummaryModal');
 }
 
-function openModal(id) { holdCancel('modal'); document.getElementById(id).classList.add('show'); }
+function openModal(id) {
+  holdCancel('modal');
+  document.getElementById(id).classList.add('show');
+  /* 20261228-8: 모달이 뜨는 동안에는 신규 튜토리얼 말풍선을 숨긴다 */
+  if (typeof onboardCoachSync === 'function') onboardCoachSync();
+}
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
+  /* 20261228-8: 모달이 닫힌 직후 말풍선을 다시 판정 (한 장 순환도 닫힘 → 첫 말풍선) */
+  if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
     setTimeout(showOfflineModalIfReady, 0);
@@ -4704,6 +4711,8 @@ function renderAll() {
   checkArtifactUnlockPopup();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면 지금 보여 준다 */
   if (pendingOff > 0 && typeof showOfflineModalIfReady === 'function') showOfflineModalIfReady();
+  /* 20261228-8: 신규 첫 튜토리얼 말풍선 — 상태가 바뀔 때마다 한 곳에서 판정 */
+  if (typeof onboardCoachSync === 'function') onboardCoachSync();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4919,6 +4928,8 @@ function switchTab(tab) {
   if (pendingOff > 0 && typeof showOfflineModalIfReady === 'function') showOfflineModalIfReady();
   /* 렌더가 끝난 뒤 전환한 탭 화면을 즉시 맨 위에서 연다 */
   resetScrollToTop();
+  /* 20261228-8: 전투 탭으로 옮기면 '카드를 배치해 보세요!' 말풍선 */
+  if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
 
@@ -5276,6 +5287,291 @@ function initTutorial() {
     return;
   }
   openTutorialModal();
+}
+
+/* ---------- 🧭 신규 첫 튜토리얼 동선 (2026-12-28, 20261228-8) ----------
+   처음 온 유저가 카드 2장을 뽑고 → 전투 탭에서 배치 → 자동 배치 안내까지
+   화면을 막지 않는 말풍선(코치마크)으로 한 단계씩 따라오게 한다.
+   · 시작 조건: 환생 0회 · 클리어 0 · (뽑기 0회 또는 보유 카드 2장 미만) · ng_onboard_coach_v1 !== 'done'
+   · 한 장 순환도 등 다른 모달이 열려 있거나 뽑기 연출 중에는 띄우지 않고, 닫힌 직후부터 보여 준다.
+   · 기존 유저(환생·클리어·카드 2장+뽑기 기록)에게는 어느 단계도 뜨지 않는다. */
+const ONBOARD_COACH_KEY = 'ng_onboard_coach_v1';
+let onboardCoachShown = null;      /* 지금 떠 있는 단계 키 (null이면 없음) */
+let onboardCoachCfg = null;        /* 지금 떠 있는 단계의 { key, targetEl, place } */
+let onboardCoachPulseEl = null;    /* 골드 맥박 링을 두른 대상 요소 */
+let onboardCoachReady = false;     /* 첫 접속 안내(한 장 순환도)를 정하기 전까지는 판정을 미룬다 */
+let onboardCoachReTimer = null;    /* 등장 직후 배치가 바뀔 수 있어 한 번 더 좌표를 잡는다 */
+
+/* 저장값: 없음 = 아직 시작 전 · JSON({v:1,active:true,popupShown}) = 진행 중 · 'done' = 완료(다시 안 뜸) */
+function onboardReadProgress() {
+  let raw = null;
+  try { raw = localStorage.getItem(ONBOARD_COACH_KEY); } catch (e) {}
+  if (raw === 'done') return { done: true, active: true, popupShown: true };
+  if (raw) {
+    try {
+      const o = JSON.parse(raw);
+      if (o && typeof o === 'object') {
+        return { done: o.done === true, active: o.active === true, popupShown: o.popupShown === true };
+      }
+    } catch (e) {}
+  }
+  return { done: false, active: false, popupShown: false };
+}
+
+function onboardWriteProgress(p) {
+  try {
+    localStorage.setItem(ONBOARD_COACH_KEY,
+      p && p.done ? 'done' : JSON.stringify({ v: 1, active: !!(p && p.active), popupShown: !!(p && p.popupShown) }));
+  } catch (e) {}
+}
+
+/* 보유 카드 총 장수 (같은 카드 중복 포함 — 뽑은 카드 수) */
+function onboardOwnedTotal() {
+  let n = 0;
+  for (const it of ITEMS) n += (owned[it.id] || 0);
+  return n;
+}
+
+/* 시작 전(기록 없음)에만 보는 신규 유저 조건 — 환생 0회 · 클리어 0 · (뽑기 0회 또는 보유 2장 미만) */
+function onboardStartConditionMet() {
+  if ((prestige.count || 0) !== 0) return false;
+  if ((pve.maxCleared || 0) !== 0) return false;
+  if ((state.everPulls || 0) > 0 && onboardOwnedTotal() >= 2) return false;
+  return true;
+}
+
+/* 한번 시작(active 저장)된 뒤에는 카드를 더 뽑았더라도 중간에 보호 조건으로 끊기지 않는다.
+   기록이 없는 기존 유저(환생·클리어·카드 2장+뽑기 기록)만 시작 조건에서 걸러진다. */
+function onboardCoachEligible() {
+  const p = onboardReadProgress();
+  if (p.done) return false;
+  if (p.active) return true;
+  return onboardStartConditionMet();
+}
+
+/* 순수 판단 함수 — DOM 없이도 같은 표를 돌릴 수 있게 분리한다(quickjs 검증용).
+   반환: 'draw0' | 'draw1' | 'movePopup' | 'place' | 'auto' | null
+   null이면 표시할 것 없음(보호 대상 · 완료 · 모달 열림 · 뽑기 연출 중).
+   s = { done, active, popupShown, prestigeCount, maxCleared, everPulls, ownedTotal,
+         isPulling, modalOpen, appTab, deckCount } */
+function onboardCoachDecide(s) {
+  if (s.done) return null;
+  const startOk = (s.prestigeCount || 0) === 0 && (s.maxCleared || 0) === 0 &&
+    !((s.everPulls || 0) > 0 && (s.ownedTotal || 0) >= 2);
+  if (!s.active && !startOk) return null;
+  if (s.isPulling) return null;
+  if (s.modalOpen) return null;
+  if (!s.popupShown) {
+    if ((s.ownedTotal || 0) >= 2) return 'movePopup';
+    if (s.appTab !== 'gacha') return null;   /* 뽑기 말풍선은 가챠 탭에서만 */
+    if ((s.ownedTotal || 0) === 1) return 'draw1';
+    return 'draw0';
+  }
+  if (s.appTab !== 'battle') return null;
+  if ((s.deckCount || 0) >= 1) return 'auto';
+  return 'place';
+}
+
+/* 말풍선 문구·대상 — 설계안 그대로 */
+function onboardStepConfig(step) {
+  if (step === 'draw0') return { key: 'draw0', text: '카드를 뽑아보세요!', target: function () { return document.getElementById('pull1Btn'); }, place: 'above', close: false };
+  if (step === 'draw1') return { key: 'draw1', text: '한 장 더 뽑아보세요!', target: function () { return document.getElementById('pull1Btn'); }, place: 'above', close: false };
+  if (step === 'place') return { key: 'place', text: '카드를 배치해 보세요!', target: function () { return document.getElementById('myFighters'); }, place: 'above', close: false };
+  if (step === 'auto') return { key: 'auto', text: '어려우면 자동 배치 버튼을 눌러 보세요!', target: function () { return document.getElementById('autoDeckToggleBtn'); }, place: 'below', close: true };
+  return null;
+}
+
+/* 열린 모달이 하나라도 있으면(한 장 순환도·전투 이동 팝업 포함) 말풍선을 띄우지 않는다 */
+function onboardAnyModalOpen() {
+  const list = document.querySelectorAll('.modal-backdrop.show');
+  return !!(list && list.length);
+}
+
+function onboardCoachHide() {
+  const root = document.getElementById('onboardCoach');
+  if (root) {
+    root.hidden = true;
+    root.classList.remove('show', 'oc-below', 'oc-closable');
+    root.style.visibility = '';
+  }
+  if (onboardCoachPulseEl) {
+    onboardCoachPulseEl.classList.remove('oc-pulse');
+    onboardCoachPulseEl = null;
+  }
+  onboardCoachShown = null;
+  onboardCoachCfg = null;
+}
+
+function onboardCoachPosition() {
+  const root = document.getElementById('onboardCoach');
+  const cfg = onboardCoachCfg;
+  if (!root || root.hidden || !cfg) return;
+  const target = cfg.targetEl;
+  if (!target || !target.isConnected) { onboardCoachHide(); return; }
+  const bubble = root.querySelector('.oc-bubble');
+  const arrow = root.querySelector('.oc-arrow');
+  if (!bubble || !arrow) return;
+  const t = target.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+  /* 대상이 화면 밖으로 나갔으면 숨겼다가 돌아오면 다시 보여 준다 (숨김은 visibility 로) */
+  if (t.width <= 0 || t.height <= 0 || t.bottom < 4 || t.top > vh - 4) {
+    root.style.visibility = 'hidden';
+    return;
+  }
+  root.style.visibility = '';
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  if (!bw || !bh) return;
+  const gap = 7, arrowH = 8, margin = 8;
+  const navEl = document.querySelector('.bottom-nav');
+  const navTop = navEl ? navEl.getBoundingClientRect().top : vh;
+  const maxBottom = Math.min(vh, navTop) - 6;   /* 하단 내비게이션을 가리지 않게 */
+  const anchorX = t.left + t.width / 2;
+  let place = cfg.place;
+  /* 위에 자리가 없으면 아래로, 아래에 자리가 없으면 위로 (기본 배치 유지 우선) */
+  if (place === 'above' && t.top - gap - arrowH - bh < margin) place = 'below';
+  else if (place === 'below' && t.bottom + gap + arrowH + bh > maxBottom) place = 'above';
+  let top;
+  if (place === 'above') {
+    top = t.top - gap - arrowH - bh;
+    if (top < margin) top = margin;
+  } else {
+    top = t.bottom + gap;
+    if (top + arrowH + bh > maxBottom) top = Math.max(margin, maxBottom - arrowH - bh);
+  }
+  let left = Math.round(anchorX - bw / 2);
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - bw)));
+  root.classList.toggle('oc-below', place === 'below');
+  root.style.left = left + 'px';
+  root.style.top = Math.round(top) + 'px';
+  /* 화살촉을 대상 가운데로 (말풍선 밖으로 벗어나지 않게) */
+  let arrowX = Math.round(anchorX - left - 7);
+  arrowX = Math.max(10, Math.min(arrowX, bw - 24));
+  arrow.style.marginLeft = arrowX + 'px';
+}
+
+function onboardCoachShow(step) {
+  const cfg = onboardStepConfig(step);
+  const root = document.getElementById('onboardCoach');
+  const textEl = document.getElementById('onboardCoachText');
+  const bubble = root ? root.querySelector('.oc-bubble') : null;
+  if (!cfg || !root || !textEl || !bubble) { onboardCoachHide(); return; }
+  const target = cfg.target();
+  if (!target) { onboardCoachHide(); return; }
+  const fresh = onboardCoachShown !== cfg.key || !onboardCoachCfg || onboardCoachCfg.targetEl !== target;
+  if (fresh) {
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    /* 단계가 바뀌면 말풍선이 살짝 다시 튀어나오게 */
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  }
+  if (onboardCoachPulseEl !== target || !target.classList.contains('oc-pulse')) {
+    if (onboardCoachPulseEl) onboardCoachPulseEl.classList.remove('oc-pulse');
+    target.classList.add('oc-pulse');
+    onboardCoachPulseEl = target;
+  }
+  /* 말풍선을 한 번이라도 띄웠으면 '진행 중'으로 저장 — 카드를 더 뽑아도 튜토리얼이 끊기지 않는다 */
+  const progNow = onboardReadProgress();
+  if (!progNow.active && !progNow.done) onboardWriteProgress({ active: true, popupShown: progNow.popupShown });
+  onboardCoachShown = cfg.key;
+  onboardCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
+  root.hidden = false;
+  root.classList.add('show');
+  onboardCoachPosition();
+  /* 화면 흔들림(고등급 뽑기 연출)이나 직후 레이아웃 변화가 끝난 뒤 좌표를 한 번 더 맞춘다 */
+  if (onboardCoachReTimer) clearTimeout(onboardCoachReTimer);
+  onboardCoachReTimer = setTimeout(function () {
+    onboardCoachReTimer = null;
+    if (onboardCoachCfg && onboardCoachShown) onboardCoachPosition();
+  }, 320);
+}
+
+/* 카드 2장 → 전투 탭 이동 안내 팝업 (딱 1회). 띄우는 순간 기록해 새로고침해도 다시 안 뜬다. */
+function onboardShowMovePopup() {
+  const modal = document.getElementById('onboardMoveModal');
+  if (!modal || modal.classList.contains('show')) return;
+  const prog = onboardReadProgress();
+  if (!prog.popupShown || !prog.active) {
+    prog.popupShown = true;
+    prog.active = true;
+    onboardWriteProgress(prog);
+  }
+  openModal('onboardMoveModal');
+}
+
+function onboardCloseMovePopup() {
+  const modal = document.getElementById('onboardMoveModal');
+  if (modal && modal.classList.contains('show')) modal.classList.remove('show');
+}
+
+/* 튜토리얼 깔끔히 완료 — ✕ 닫기 · 자동 배치 · 전투 시작에서 불린다 */
+function onboardCoachComplete(reason) {
+  if (!onboardCoachEligible()) return;
+  onboardWriteProgress({ done: true, active: true, popupShown: true });
+  onboardCoachHide();
+  onboardCloseMovePopup();
+}
+
+function onboardCoachSync() {
+  if (!onboardCoachReady) return;
+  const root = document.getElementById('onboardCoach');
+  if (!root) return;
+  if (!onboardCoachEligible()) {
+    onboardCoachHide();
+    onboardCloseMovePopup();
+    return;
+  }
+  const prog = onboardReadProgress();
+  const step = onboardCoachDecide({
+    done: prog.done,
+    active: prog.active,
+    popupShown: prog.popupShown,
+    prestigeCount: prestige.count || 0,
+    maxCleared: pve.maxCleared || 0,
+    everPulls: state.everPulls || 0,
+    ownedTotal: onboardOwnedTotal(),
+    isPulling: !!isPulling,
+    modalOpen: onboardAnyModalOpen(),
+    appTab: appTab,
+    deckCount: deckItems().length
+  });
+  if (step === 'movePopup') {
+    onboardCoachHide();
+    onboardShowMovePopup();
+    return;
+  }
+  if (!step) { onboardCoachHide(); return; }
+  onboardCoachShow(step);
+}
+
+function initOnboardCoach() {
+  const closeBtn = document.getElementById('onboardCoachClose');
+  if (closeBtn) closeBtn.addEventListener('click', function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    onboardCoachComplete('close');
+  });
+  const modal = document.getElementById('onboardMoveModal');
+  const goBtn = document.getElementById('onboardMoveGoBtn');
+  const dismissBtn = document.getElementById('onboardMoveCloseBtn');
+  const dismiss = function () {
+    closeModal('onboardMoveModal');
+    onboardCoachSync();
+  };
+  if (goBtn) goBtn.addEventListener('click', function () {
+    closeModal('onboardMoveModal');
+    switchTab('battle');
+    onboardCoachSync();
+  });
+  if (dismissBtn) dismissBtn.addEventListener('click', dismiss);
+  if (modal) modal.addEventListener('click', function (ev) { if (ev.target === modal) dismiss(); });
+  window.addEventListener('resize', function () { if (onboardCoachCfg) onboardCoachPosition(); });
+  window.addEventListener('scroll', function () { if (onboardCoachCfg && onboardCoachShown) onboardCoachPosition(); }, { passive: true });
+  /* 고등급 뽑기 흔들림(body.shake .app-shell)이 끝나면 대상 위치가 제자리로 돌아오므로 말풍선도 다시 맞춘다 */
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.addEventListener('animationend', function () { if (onboardCoachCfg) onboardCoachPosition(); });
 }
 
 /* ============ 초기화/이벤트 ============ */
@@ -6042,9 +6338,12 @@ checkOffline();
 renderAll();
 syncGachaSub();
 updateAutoBattleUI();   /* 저장된 ✓ 패배시 재도전 상태를 첫 화면에 바로 반영 */
+initOnboardCoach();
 initTutorial();
 /* 첫 부팅도 가챠 탭에서 시작하므로 탭 가이드 배너를 여기서도 띄운다 (switchTab에만 있어 첫 방문 때 안 뜨던 것) */
 maybeShowTabTip('gacha');
+onboardCoachReady = true;
+onboardCoachSync();   /* 20261228-8: 첫 접속 안내가 닫혀 있으면 말풍선부터 바로 판정 (배너 배치 뒤에) */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 

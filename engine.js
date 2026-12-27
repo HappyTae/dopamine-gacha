@@ -3142,6 +3142,9 @@ function startBattle() {
     return;
   }
 
+  /* 20261228-8: 신규 첫 튜토리얼(배치 → 자동 배치 말풍선) — 전투를 시작하면 깔끔히 완료 */
+  if (typeof onboardCoachComplete === 'function') onboardCoachComplete('battle');
+
   const st = getStage(pve.stage);
   const eqIds = equippedRelicIds();
   const relicMeta = {};
@@ -5526,6 +5529,8 @@ function autoDeck(isAuto) {
     .sort(function (a, b) { return powerOf(b.st) - powerOf(a.st); })
     .slice(0, 3);
   if (!top.length) { if (!isAuto) toast('보유한 카드가 없어요. 먼저 뽑아 보세요!'); return; }
+  /* 20261228-8: 신규 첫 튜토리얼 — 자동 배치를 실행하면 완료 */
+  if (typeof onboardCoachComplete === 'function') onboardCoachComplete('auto-deck');
   const nextDeck = [
     top[0] ? top[0].item.id : null,
     top[1] ? top[1].item.id : null,
