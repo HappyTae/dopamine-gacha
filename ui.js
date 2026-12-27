@@ -929,14 +929,14 @@ function artifactHelpHtml() {
   const lines = {
     prestige_coin: '환생 1회마다 그 확률로 💫 코인 +1을 더 받아요 (기본 1 + 당첨 1 = 최대 2)',
     tier_up: '카드 뽑기 시 그 확률로 +1 티어 카드로 승급해요 (그 뽑기 기계의 최고 티어까지 · 최고 티어면 그대로)',
-    dup_star: '중복 카드가 나올 때 그 확률로 ★2배',
+    dup_star: '중복 카드가 나올 때 그 확률로 별 2개(★+2)',
     dsp_double: '파견 수령 시 그 확률로 치킨 2배',
-    stat_disc: '스탯 강화 비용이 그만큼 할인돼요 (표시·차감 동일)',
+    stat_disc: '스탯 강화 비용이 그만큼 줄어요 (표시·차감 동일)',
     slot_free: '슬롯 정산 시 그 확률로 배팅금 100% 환급 (연속 발동 가능)',
     offline_bonus: '방치 보상 수령량이 그만큼 늘어요 (최대 24시간 · 모달 표시·실제 지급 동일)',
     slot_payout: '슬롯 당첨금이 그만큼 늘어요 (수동·자동·⚡ 즉시 공통 · 표시·지급 동일)',
-    gacha_disc: '카드 뽑기 비용이 그만큼 할인돼요 (1회·10연·50연 버튼 금액·실제 차감 동일)',
-    dsp_instant: '파견을 보낼 때 그 확률로 기다림 0초 즉시 완료돼요 (바로 수령 가능 · 🐔 2배 중첩 가능)'
+    gacha_disc: '카드 뽑기 비용이 그만큼 줄어요 (1회·10연·50연 버튼 금액·실제 차감 동일)',
+    dsp_instant: '파견 수령 시 그 확률로 1주기를 기다림 없이 바로 더 받아요 (1회분 치킨 추가 · 🐔 2배와 함께 적용)'
   };
   const effs = ARTIFACT_EFFECTS.map(function (e) {
     const cells = (e.values || []).map(function (v, i) {
@@ -951,15 +951,15 @@ function artifactHelpHtml() {
     '<ul class="h-list">' +
       '<li><b>🏵️ 아티팩트</b> — 유물 30종을 모두 전설 Lv.10까지 완성하면 열려요. 기본 1슬롯으로 시작하고 환생해도 유지돼요.</li>' +
       '<li><b>뽑기 · 비용</b> — 기본 비용 🍗100,000 · 처음 뽑으면 빈 슬롯에 바로 장착돼요.</li>' +
-      '<li><b>🔓 2번째 슬롯</b> — 🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + '으로 한 번 열면 환생해도 계속 열려 있어요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 자동 장착돼요. <b>같은 효과는 두 슬롯에 함께 장착할 수 없어요.</b></li>' +
+      '<li><b>🔓 2번째 슬롯</b> — 🍗' + fmtChicken(ARTIFACT_SLOT2_COST) + '으로 한 번 열면 환생해도 계속 열려 있어요. 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 자동 장착돼요(🔒 효과 고정 중에는 자동 장착되지 않아요). <b>같은 효과는 두 슬롯에 함께 장착할 수 없어요.</b></li>' +
     '</ul>' +
     '<div class="h-sep"></div>' +
     '<details class="h-tog"><summary>🎲 교체 뽑기 · 🔒 효과 고정 · 활성 · 비활성 규칙</summary><div class="h-tog-body"><ul class="h-list">' +
-      '<li><b>빈 슬롯 채우기</b> — 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기).</li>' +
-      '<li><b>🔄 교체 뽑기</b> — 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 그 슬롯을 바로 다시 뽑아요.</li>' +
+      '<li><b>빈 슬롯 채우기</b> — 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기). <b>🔒 효과 고정 ON 중에는 빈 슬롯 버튼이 잠기고 자동 장착되지 않아요</b>(고정한 슬롯만 다시 뽑아요).</li>' +
+      '<li><b>🔄 교체 뽑기</b> — 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 확인창(차감될 치킨·고정 여부)을 거쳐 다시 뽑아요. 뽑은 뒤에는 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지</b> 중에 골라요(슬롯이 1개면 새 거 등록 · 이전 거 유지 · 🔒 고정 ON이면 고정한 슬롯으로만 교체돼요).</li>' +
       '<li><b>두 슬롯이 모두 차 있을 때</b> — 다시 뽑으면 <b>1번 슬롯 · 2번 슬롯 · 새로 뽑은 결과</b>를 나란히 비교해서 <b>1번 교체 · 2번 교체 · 둘 다 유지(취소)</b> 중 하나를 직접 고를 수 있어요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</li>' +
       '<li><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b> — 한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</li>' +
-      '<li><b>활성 · 비활성</b> — 각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️).</li>' +
+      '<li><b>활성 · 비활성</b> — 각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️). 꺼 둔 슬롯에 새 아티팩트를 교체·장착하면 그 슬롯은 <b>활성</b>으로 다시 켜져요.</li>' +
     '</ul></div></details>' +
     '<details class="h-tog"><summary>🎲 5단계 등급 확률 — ' + tierSummary + '</summary><div class="h-tog-body">' +
       '<div class="ah-sec"><b>5단계 등급 (확률 합 100%)</b></div>' +
@@ -1443,6 +1443,9 @@ function onArtifactChoice(choice) {
   if (!artifact.pending) return;
   const pend = artifact.pending;
   const peff = ARTIFACT_BY_ID[pend.id] || { icon: '🏵️', name: '' };
+  /* 꺼 둔 슬롯에 새 아티팩트가 들어가면 활성으로 다시 켜진다 — 토스트에 안내 */
+  const wasOff = (choice === 'slot1' || choice === true) ? !!artifact.disabled[0]
+    : (choice === 'slot2' ? !!artifact.disabled[1] : false);
   if (!resolveArtifactChoice(choice)) {
     toast('🔁 같은 효과는 두 슬롯에 함께 장착할 수 없어요');
     return;
@@ -1456,10 +1459,10 @@ function onArtifactChoice(choice) {
   });
   if (choice === 'slot1' || choice === true) {
     toast('🏵️ 1번 슬롯 교체! · ' + peff.icon + ' ' + peff.name + ' ' +
-      artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val));
+      artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val) + (wasOff ? ' · 활성으로 전환' : ''));
   } else if (choice === 'slot2') {
     toast('🏵️ 2번 슬롯 교체! · ' + peff.icon + ' ' + peff.name + ' ' +
-      artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val));
+      artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val) + (wasOff ? ' · 활성으로 전환' : ''));
   } else {
     const kept = [artifact.current, artifact.equipped2].filter(Boolean).map(function (e) {
       const ef = ARTIFACT_BY_ID[e.id] || { icon: '🏵️', name: '' };
@@ -1932,7 +1935,7 @@ function renderResults(drops) {
       '<span class="tier-badge bg-' + d.item.rank + '">' + TIER_NAMES[d.item.rank] + '</span>' +
       '<div class="card-emoji">' + d.item.icon + '</div>' +
       '<div class="card-name">' + d.item.name + '</div>' +
-      '<div class="card-sub">' + (d.isNew ? '+' + fmt(d.item.gps) + '/s' : '★' + d.lv + ' 강화!' + (d.starDouble ? ' 🎲★2배' : '')) + '</div>';
+      '<div class="card-sub">' + (d.isNew ? '+' + fmt(d.item.gps) + '/s' : '★' + d.lv + ' 강화!' + (d.starDouble ? ' 🎲★+2' : '')) + '</div>';
     grid.appendChild(card);
   };
   if (many) {
@@ -2722,6 +2725,13 @@ function renderDispatch() {
   if (hourly) {
     const hv = dspHourly();
     hourly.textContent = '🍗 +' + (hv >= 1000 ? fmt(hv) : dspHourText(hv)) + '/h';
+    /* 시간당 기대 수급 = 기본 수급 × (1 + 🐔 2배 + ⚡ 즉시 완료) — title 에 반영 내역을 적는다 */
+    const dblPct = Math.round(artifactDspDoubleChance() * 1000) / 10;
+    const insPct = Math.round(artifactDspInstantChance() * 1000) / 10;
+    const parts = [];
+    if (dblPct > 0) parts.push('🐔 2배 +' + dblPct + '%');
+    if (insPct > 0) parts.push('⚡ 즉시 완료 +' + insPct + '%');
+    hourly.title = '지금 파견대 시간당 기대 수급' + (parts.length ? ' · 아티팩트 반영: ' + parts.join(' · ') : ' (아티팩트 보너스 없음)');
   }
   const slotTag = document.getElementById('dspSlotTag');
   if (slotTag) {

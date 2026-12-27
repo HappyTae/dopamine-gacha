@@ -1257,10 +1257,11 @@ function artifactPctText(v) {
   return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
 }
 
-/* 효과 수치 표기 — 모든 효과가 퍼센트 고정 정수(+12.5% · +10%) */
+/* 효과 수치 표기 — 퍼센트 고정 정수. 할인 효과(💸 스탯 강화·🎟️ 카드 뽑기)는 '-10%', 나머지는 '+10%' */
 function artifactValText(id, val) {
   const v = Number(val) || 0;
-  return '+' + artifactPctText(v) + '%';
+  const isDiscount = (id === 'stat_disc' || id === 'gacha_disc');
+  return (isDiscount ? '-' : '+') + artifactPctText(v) + '%';
 }
 
 /* 효과 설명 한 줄 — 뽑기 카드·상세 모달·내 스펙이 모두 같은 문구를 쓴다 */
@@ -1271,14 +1272,14 @@ function artifactEffectText(id, val) {
   const p = artifactPctText(v);
   if (id === 'prestige_coin') return '환생할 때 ' + p + '% 확률로 💫 코인 +1 추가 획득';
   if (id === 'tier_up') return '카드 뽑기 시 ' + p + '% 확률로 +1 티어 승급 (기계 최고 티어까지)';
-  if (id === 'dup_star') return '중복 카드가 나올 때 ' + p + '% 확률로 ★2배';
+  if (id === 'dup_star') return '중복 카드가 나올 때 ' + p + '% 확률로 별 2개(★+2)';
   if (id === 'dsp_double') return '파견 수령 시 ' + p + '% 확률로 치킨 2배';
-  if (id === 'stat_disc') return '스탯 강화 비용 -' + p + '% 할인';
+  if (id === 'stat_disc') return '스탯 강화 비용 -' + p + '%';
   if (id === 'slot_free') return '슬롯 정산 시 ' + p + '% 확률로 배팅금 100% 환급';
   if (id === 'offline_bonus') return '방치 보상 수령량 +' + p + '% (최대 24시간)';
   if (id === 'slot_payout') return '슬롯 당첨금 +' + p + '%';
-  if (id === 'gacha_disc') return '카드 뽑기 비용 -' + p + '% 할인';
-  if (id === 'dsp_instant') return '파견 시작 시 ' + p + '% 확률로 즉시 완료 (기다림 0초)';
+  if (id === 'gacha_disc') return '카드 뽑기 비용 -' + p + '%';
+  if (id === 'dsp_instant') return '파견 수령 시 ' + p + '% 확률로 1주기 즉시 완료 (1회분 치킨 추가)';
   return eff.name;
 }
 
@@ -1396,7 +1397,10 @@ function executeArtifactPull() {
   const emptySlot = artifactHasEmptySlot();
   const dupeEquipped = artifactEquippedIds().indexOf(rolled.id) >= 0;
   if (emptySlot && !dupeEquipped) {
-    /* 빈 슬롯 자동 장착 — 2슬롯 해금 직후 첫 2번째 뽑기, 또는 아예 첫 뽑기 */
+    /* 빈 슬롯 자동 장착 — 2슬롯 해금 직후 첫 2번째 뽑기, 또는 아예 첫 뽑기
+       새 아티팩트가 들어가는 슬롯은 항상 활성으로 시작한다 (이전에 꺼 둔 슬롯이어도 켜짐) */
+    const wasDisabled = !!artifact.disabled[emptySlot - 1];
+    artifact.disabled[emptySlot - 1] = false;
     if (emptySlot === 1) artifact.current = rolled; else artifact.equipped2 = rolled;
     saveArtifact();
     saveAll();
@@ -1407,6 +1411,7 @@ function executeArtifactPull() {
     });
     toast('🏵️ 아티팩트 · ' + effect.icon + ' ' + effect.name + ' ' + artifactTierDef(tierDef.tier).name +
       ' ' + artifactValText(effect.id, val) + ' → ' + emptySlot + '번 슬롯 장착!' +
+      (wasDisabled ? ' · 활성으로 전환' : '') +
       (wasLocked ? ' · 🔒 다음 🍗' + fmtChicken(artifactCost()) : ''));
     return true;
   }
@@ -1435,13 +1440,16 @@ function resolveArtifactChoice(choice) {
   if (choice === true) choice = 'slot1';
   if (choice === false || choice == null) choice = 'keep';
   const pend = artifact.pending;
+  /* 새 아티팩트가 들어가는 슬롯은 꺼져 있었어도 항상 활성으로 초기화한다 (20261227-2) */
   if (choice === 'slot1') {
     if (artifact.equipped2 && artifact.equipped2.id === pend.id) return false;
     artifact.current = pend;
+    artifact.disabled[0] = false;
   } else if (choice === 'slot2') {
     if (!artifact.slot2Unlocked) return false;
     if (artifact.current && artifact.current.id === pend.id) return false;
     artifact.equipped2 = pend;
+    artifact.disabled[1] = false;
   } else if (choice !== 'keep') {
     return false;
   }
@@ -1460,7 +1468,7 @@ function machinePityMax(machineKey) {
   return (typeof m.pityMax === 'number') ? m.pityMax : 50;
 }
 
-/* 🎲 중복 카드 ★2배 확률 (0~1) */
+/* 🎲 중복 카드 ★+2 확률 (0~1) */
 function artifactDupStarChance() {
   const eq = artifactActiveSlotOf('dup_star');
   if (!eq) return 0;
@@ -1645,7 +1653,9 @@ function dspPending(slot, now) {
 
 /* 수령 — 상한 없이 누적분 전액 지급 · collectedAt 을 잔여 진행 시간 기준으로 갱신
    🏵️ '파견 치킨 2배 확률' 이 있으면 수령할 때마다 해당 확률로 치킨을 2배로 준다.
-   info 를 넘기면 { doubled: 횟수, bonus: 2배로 더 받은 양 } 을 채워 준다 (토스트 안내용). */
+   🏵️ '파견 즉시 완료' 이 있으면 수령할 때마다 해당 확률로 1주기를 기다림 없이 바로 더 받는다(1회분 추가).
+   info 를 넘기면 { doubled: 횟수, bonus: 2배로 더 받은 양, instant: 횟수, instantBonus: 즉시 완료로 더 받은 양 } 을 채워 준다 (토스트 안내용).
+   · 두 확률 모두 실제로 쌓인 치킨을 수령할 때만 1번씩 추첨한다 — 카드·스테이지 교체 로는 추첨하지 않으므로 반복 교체로 파밍할 수 없다. */
 function dspClaimAt(i, now, info) {
   const slot = dispatch.slots[i];
   if (!slot) return 0;
@@ -1655,11 +1665,20 @@ function dspClaimAt(i, now, info) {
   const base = p.chicken;
   const doubleChance = artifactDspDoubleChance();
   const doubled = doubleChance > 0 && Math.random() < doubleChance;
-  const gain = doubled ? base * 2 : base;
+  const instantChance = artifactDspInstantChance();
+  const instant = instantChance > 0 && Math.random() < instantChance;
+  const extra = instant ? p.amount : 0;
+  const gain = (doubled ? base * 2 : base) + extra;
   state.chicken += gain;
-  if (info && doubled) {
-    info.doubled = (info.doubled || 0) + 1;
-    info.bonus = (info.bonus || 0) + base;
+  if (info) {
+    if (doubled) {
+      info.doubled = (info.doubled || 0) + 1;
+      info.bonus = (info.bonus || 0) + base;
+    }
+    if (instant) {
+      info.instant = (info.instant || 0) + 1;
+      info.instantBonus = (info.instantBonus || 0) + extra;
+    }
   }
   slot.banked = 0;
   slot.collectedAt = t - p.elapsedMs;
@@ -1678,20 +1697,9 @@ function dspBankAt(i, now) {
   return p.chicken;
 }
 
-/* 🏵️ '파견 즉시 완료' — 파견을 보낼 때 그 확률로 기다림 0초(한 주기 완료 · 바로 수령 가능) 상태가 된다.
-   collectedAt 을 한 주기 뒤로 당기면 dspPending 이 count 1(수령 가능)로 계산한다.
-   이후 수령·🐔 치킨 2배 확률(dsp_double)은 기존 경로 그대로 동작한다. */
-function dspTryInstant(slot, now) {
-  const chance = artifactDspInstantChance();
-  if (!(chance > 0) || !slot || !slot.cardId || !slot.stage) return false;
-  const item = dspItem(slot.cardId);
-  if (!item) return false;
-  if (!(Math.random() < chance)) return false;
-  const iv = dspIntervalSec(slot.stage, item) * 1000;
-  slot.collectedAt = (slot.collectedAt || now || Date.now()) - iv;
-  return true;
-}
-
+/* 🏵️ '파견 즉시 완료' — 2026-12-27(2)부터는 파견을 보낼 때가 아니라 '수령할 때' dspClaimAt 안에서
+   확률을 추첨한다(1주기 추가 지급). 예전처럼 배치·카드 교체·스테이지 교체 시점에 collectedAt 을
+   당겨 재추첨하는 함수는 없다 — 카드 왕복 교체로 무한 파밍하던 경로를 없앴다. */
 function dspClaimSlot(i) {
   const info = {};
   const got = dspClaimAt(i, undefined, info);
@@ -1700,7 +1708,8 @@ function dspClaimSlot(i) {
   saveAll();
   playTone(820, 0.12, 'triangle', 0.08);
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 26);
-  toast('🍗 파견 수령 +' + fmtChickenShort(got) + (info.doubled ? ' · 🐔 2배! +' + fmtChickenShort(info.bonus) : ''));
+  toast('🍗 파견 수령 +' + fmtChickenShort(got) + (info.doubled ? ' · 🐔 2배! +' + fmtChickenShort(info.bonus) : '') +
+    (info.instant ? ' · ⚡ 즉시 완료 +1주기 +' + fmtChickenShort(info.instantBonus) + '🍗' : ''));
   renderAll();
 }
 
@@ -1720,7 +1729,8 @@ function dspClaimAll() {
   flashScreen();
   spawnParticles(['#d8b06a', '#c98a5a', '#ffffff'], 60);
   toast('🍗 파견 ' + slots + '슬롯 수령 · +' + fmtChickenShort(total) +
-    (info.doubled ? ' · 🐔 2배 ' + info.doubled + '회!' : ''));
+    (info.doubled ? ' · 🐔 2배 ' + info.doubled + '회!' : '') +
+    (info.instant ? ' · ⚡ 즉시 완료 ' + info.instant + '회!' : ''));
   renderAll();
 }
 
@@ -1773,19 +1783,16 @@ function dspSetCard(i, cardId) {
       other.banked = 0;
     }
   }
-  const prevCardId = slot.cardId;
-  const prevStage = slot.stage;
+  const keepElapsed = targetElapsed > 0 ? targetElapsed : movedElapsed;
+  /* 카드·스테이지 교체로는 ⚡ 즉시 완료 추첨을 하지 않는다 (2026-12-27(2) — 무한 파밍 차단, 수령 시 추첨) */
   slot.cardId = cardId;
   slot.banked = kept;
   if (!slot.stage) slot.stage = Math.max(1, Math.floor(pve.maxCleared || 1));
-  const keepElapsed = targetElapsed > 0 ? targetElapsed : movedElapsed;
   slot.collectedAt = now - keepElapsed;   /* 이어받은 진행 시간만큼 뒤로 당겨 둔다 (없으면 지금부터 시작) */
-  /* 파견을 새로 보낼 때(빈 슬롯에 배치·카드 교체)만 즉시 완료 추첨 */
-  const instant = (prevCardId !== cardId || !prevStage) ? dspTryInstant(slot, now) : false;
   saveDispatch();
   saveAll();
   renderAll();
-  toast(item.icon + ' ' + item.name + ' 파견' + (instant ? ' · ⚡ 즉시 완료! 바로 수령 가능' : '') + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
+  toast(item.icon + ' ' + item.name + ' 파견' + (kept > 0 ? ' · 미수령 +' + fmtChickenShort(kept) + '🍗 유지' : ''));
 }
 
 function dspClearSlot(i) {
@@ -1801,7 +1808,7 @@ function dspClearSlot(i) {
   saveAll();
   renderAll();
   renderDspPicker();
-  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (info.doubled ? ' · 🐔 2배!' : '') : ''));
+  toast('슬롯을 비웠어요' + (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (info.doubled ? ' · 🐔 2배!' : '') + (info.instant ? ' · ⚡ 즉시 완료!' : '') : ''));
 }
 
 /* ✨ 자동 배치: 가장 높은 클리어 스테이지부터, 단축률(등급+강화)이 가장 높은 카드부터 */
@@ -1838,7 +1845,6 @@ function dspAutoPlace(isAuto) {
   }
 
   let got = 0;
-  let instantCnt = 0;
   const claimInfo = {};
   for (let i = 0; i < DSP_MAX_SLOTS; i++) {
     const slot = dispatch.slots[i];
@@ -1856,16 +1862,14 @@ function dspAutoPlace(isAuto) {
       dspBankAt(i, now);
       slot.stage = stage;
       slot.cardId = cardId;
-      slot.collectedAt = now - (prevElapsed[i] || 0);   /* 교체 전 진행 시간을 그대로 이어받는다 */
-      if (dspTryInstant(slot, now)) instantCnt += 1;
+      slot.collectedAt = now - (prevElapsed[i] || 0);   /* 교체 전 진행 시간을 그대로 이어받는다 — 교체로는 ⚡ 즉시 완료를 추첨하지 않는다 */
     }
   }
   saveDispatch();
   saveAll();
   renderAll();
   toast((isAuto ? '⚡ 파견 자동 교체 · ' : '✨ 파견 최강 배치 · ') + Math.min(n, pool.length) + '슬롯' +
-    (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') : '') +
-    (instantCnt > 0 ? ' · ⚡ 즉시 완료 ' + instantCnt + '회!' : ''));
+    (got > 0 ? ' · 미수령 +' + fmtChickenShort(got) + '🍗' + (claimInfo.doubled ? ' · 🐔 2배!' : '') + (claimInfo.instant ? ' · ⚡ 즉시 완료!' : '') : ''));
 }
 
 function dspClock(ms) {
@@ -1891,7 +1895,10 @@ function dspDurText(sec) {
   return m ? h + '시간 ' + m + '분' : h + '시간';
 }
 
-/* 시간당 기대 수급량 */
+/* 시간당 기대 수급량 — 기본 수급에 아티팩트의 확률 보너스를 반영한다.
+   · 🐔 치킨 2배 확률: 수령할 때마다 그 확률로 2배 → 기대 ×(1 + p)
+   · ⚡ 파견 즉시 완료 확률: 수령할 때마다 그 확률로 1주기 추가 → 기대 ×(1 + p) (1주기씩 수령 기준)
+   수치는 파견 화면 상단 '🍗 +N/h' 표시와 title 풀이에 같은 값을 쓴다. */
 function dspHourly() {
   const now = Date.now();
   let sum = 0;
@@ -1900,7 +1907,7 @@ function dspHourly() {
     if (!p) continue;
     sum += (3600 / (p.intervalMs / 1000)) * p.amount;
   }
-  return sum;
+  return sum * (1 + artifactDspDoubleChance() + artifactDspInstantChance());
 }
 
 function dspHourText(v) {
@@ -1997,7 +2004,7 @@ function executePull(count) {
   let pityTriggered = false;
 
   const pityMax = machinePityMax(mk);
-  const dupStarChance = artifactDupStarChance();   /* 🏵️ '중복 카드 ★2배 확률' */
+  const dupStarChance = artifactDupStarChance();   /* 🏵️ '중복 카드 ★+2 확률' */
   const tierUpChance = artifactTierUpChance();     /* 🏵️ '카드 티어 업그레이드' */
   const mMaxRank = (typeof MACHINES[mk].maxRank === 'number') ? MACHINES[mk].maxRank : 10;
   for (let i = 0; i < count; i++) {

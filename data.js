@@ -866,7 +866,7 @@ const ARTIFACT_TIER_MAX = ARTIFACT_TIERS.length;
 const ARTIFACT_EFFECTS = [
   { id: 'prestige_coin', icon: '💫', name: '환생 코인 추가',       kind: 'pct', values: [10, 20, 30, 40, 50] },
   { id: 'tier_up',       icon: '⬆️', name: '카드 티어 업그레이드', kind: 'pct', values: [1, 2, 3, 4, 5] },
-  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★2배 확률',  kind: 'pct', values: [2, 4, 6, 8, 10] },
+  { id: 'dup_star',      icon: '🎲', name: '중복 카드 ★+2 확률',  kind: 'pct', values: [2, 4, 6, 8, 10] },
   { id: 'dsp_double',    icon: '🐔', name: '파견 치킨 2배 확률',   kind: 'pct', values: [2, 4, 6, 8, 10] },
   { id: 'stat_disc',     icon: '💸', name: '스탯 강화 비용 할인',  kind: 'pct', values: [2, 4, 6, 8, 10] },
   { id: 'slot_free',     icon: '🆓', name: '슬롯 무료 스핀 확률',   kind: 'pct', values: [2, 4, 6, 8, 10] },
