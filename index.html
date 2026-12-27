@@ -161,11 +161,11 @@
           </div>
           <div class="stat-bonus" id="statBonusText">❤ +0% · ⚔ +0%</div>
         </div>
-        <div class="lock-note stat-lock-note" id="statLockNote">🔒 첫 환생 후 열려요</div>
+        <div class="lock-note stat-lock-note" id="statLockNote">🔒 STAGE 6 클리어 후 열려요</div>
         <div class="inline-help" id="statHelpBox" hidden>
           <div class="h-lead">🍔을 써서 보유 카드 전체의 ❤ HP · ⚔ ATK를 올려요. 1회마다 ❤ 또는 ⚔ 한쪽에 +2~8%p, 1·5·10회씩 강화할 수 있어요.</div>
           <ul class="h-list">
-            <li><b>🔒 해금</b> — 첫 환생(환생 1회) 후 열려요.</li>
+            <li><b>🔒 해금</b> — STAGE 6 클리어 후 열려요(첫 환생 후에는 항상 열려 있어요).</li>
             <li><b>❤ HP · ⚔ ATK 영구 강화</b> — 🍔 햄버거로 1·5·10회 강화해요. 보유 카드 전체 · 1회마다 ❤ 또는 ⚔ 한쪽에 +2~8%p가 더해져요.</li>
             <li><b>💡 참고</b> — 강화할수록 비용이 올라가고, 환생하면 이 회차의 스탯 강화는 초기화돼요.</li>
           </ul>
@@ -208,6 +208,7 @@
           </span>
         </div>
 
+        <div class="lock-note relic-lock-note" id="gachaRelicLockNote">🔒 STAGE 5 클리어 후 열려요</div>
         <div class="shop-relic-eq" id="gachaRelicEquipped"></div>
 
         <div class="rp-btns rp-btns--with-low">
@@ -231,7 +232,7 @@
           <ul class="h-list">
             <li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해, 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.</li>
             <li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>
-            <li><b>🛡️ 장착 · 📉 낮은 등급 우선</b> — 장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</li>
+            <li><b>🛡️ 장착 · 📉 낮은 등급 우선</b> — 장착 칸은 최대 3칸이에요(STAGE 5 클리어 후 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</li>
           </ul>
           <div class="h-sep"></div>
           <details class="h-tog">
@@ -490,6 +491,7 @@
           <strong><span id="rcxTitleText">🏺 유물 도감 (30종)</span><button class="help-btn" id="rcxHelpBtn" type="button" title="유물 안내" aria-label="유물 안내" aria-expanded="false" aria-controls="rcxHintText" style="margin-left:6px;">?</button></strong>
           <span class="col-nums"><span id="rcxCountText">보유 0 / 30종</span></span>
         </div>
+        <div class="lock-note relic-lock-note" id="relicCodexLockNote">🔒 STAGE 5 클리어 후 열려요</div>
         <div class="shop-relic-eq rcx-eq" id="rcxEquipped"></div>
         <div class="codex-box" id="relicCodexBonusBox"></div>
         <div class="rcx-hint" id="rcxHintText">
@@ -497,7 +499,7 @@
           <ul class="h-list">
             <li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 25🍗). 5회 뽑기는 5번 비용을 합쳐 내요.</li>
             <li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>
-            <li><b>🛡️ 장착</b> — 지금 장착 칸은 1칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).</li>
+            <li><b>🛡️ 장착</b> — 지금 장착 칸은 1칸이에요(최대 3칸 · STAGE 5 클리어 후 1칸 · 스테이지 10·20 클리어마다 +1칸).</li>
           </ul>
           <div class="h-sep"></div>
           <details class="h-tog">
@@ -630,7 +632,7 @@
           <ul class="h-list">
             <li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해, 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.</li>
             <li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>
-            <li><b>🛡️ 장착 · 📉 낮은 등급 우선</b> — 장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</li>
+            <li><b>🛡️ 장착 · 📉 낮은 등급 우선</b> — 장착 칸은 최대 3칸이에요(STAGE 5 클리어 후 1칸 · 스테이지 10·20 클리어마다 +1칸). 낮은 등급 우선을 체크하면 미보유·낮은 등급·낮은 레벨일수록 더 잘 나와요.</li>
           </ul>
           <div class="h-sep"></div>
           <details class="h-tog">
@@ -686,7 +688,7 @@
         <ul class="h-list">
           <li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요. 5회 뽑기는 5번 비용을 합쳐 내요.</li>
           <li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>
-          <li><b>🛡️ 장착</b> — 장착 칸은 최대 3칸이에요(처음 1칸 · 스테이지 10·20 클리어마다 +1칸).</li>
+          <li><b>🛡️ 장착</b> — 장착 칸은 최대 3칸이에요(STAGE 5 클리어 후 1칸 · 스테이지 10·20 클리어마다 +1칸).</li>
         </ul>
         <div class="h-sep"></div>
         <details class="h-tog">

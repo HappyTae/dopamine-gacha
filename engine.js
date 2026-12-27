@@ -890,7 +890,16 @@ function relicLvText(id) {
   }
   return 'Lv.' + relicEffLv(id) + '/' + RELIC_MAX_LV;
 }
+/* 2026-12-28(4) 유물 1칸 해금: STAGE 5 클리어 이후(환생 1회 이상 · 기존 유저 보호로 이미 보유 유물 레벨 > 0 도 열림).
+   2칸(ST 10)·3칸(ST 20)은 기존 그대로다. */
+function relicFirstSlotUnlocked() {
+  if ((prestige.count || 0) >= 1) return true;
+  if (Math.floor((pve && pve.maxCleared) || 0) >= 5) return true;
+  for (const rid of RELIC_IDS) { if (relicLv(rid) > 0) return true; }
+  return false;
+}
 function relicUnlockedSlots() {
+  if (!relicFirstSlotUnlocked()) return 0;
   const mc = Math.floor((pve && pve.maxCleared) || 0);
   let n = 1;
   if (mc >= 10) n += 1;
@@ -900,11 +909,12 @@ function relicUnlockedSlots() {
 
 function equippedRelicIds() {
   const maxS = relicUnlockedSlots();
+  if (maxS <= 0) return [];
   const list = Array.isArray(relic.equippedList) ? relic.equippedList : (relic.equipped ? [relic.equipped] : []);
   const out = [];
   for (const id of list) {
-    if (id && RELIC_BY_ID[id] && relicLv(id) > 0 && out.indexOf(id) < 0) out.push(id);
     if (out.length >= maxS) break;
+    if (id && RELIC_BY_ID[id] && relicLv(id) > 0 && out.indexOf(id) < 0) out.push(id);
   }
   return out;
 }
@@ -1048,6 +1058,7 @@ function relicPullNeed(count) {
 
 function executeRelicPull(count) {
   if (!(count === 1 || count === 5)) return;
+  if (!relicFirstSlotUnlocked()) { toast('🔒 STAGE 5 클리어 후 열려요'); return; }   /* 2026-12-28(4): 유물 1칸 해금 */
   const poolAtStart = relicPullPool().length;
   if (!poolAtStart) { toast('🏺 ' + relicPoolNote()); return; }
   if (state.chicken < relicPullNeed(count)) { toast('🍗 치킨이 부족해요'); return; }
@@ -2132,7 +2143,7 @@ function rollStatGrade() {
 
 function executeStatPull(count) {
   if (isStatPulling) return;
-  if (!statUnlocked()) { toast('🔒 첫 환생 후 열려요'); return; }   /* 2026-12-28(4): 환생 1회 이상 해금 */
+  if (!statUnlocked()) { toast('🔒 STAGE 6 클리어 후 열려요'); return; }   /* 2026-12-28(4): 환생 1회 이상 또는 STAGE 6 클리어 */
 
   const cost = statCost(count);
   if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
@@ -2728,14 +2739,16 @@ function slotOnResume() {
 
 /* ===== 2026-12-28(4) 단계별 해금 규칙 =====
    · 첫 카드 뽑기 전: 환생 0회 + 이번 회차 뽑기 0 + 보유 카드 0 이면 전투·파견 시작 잠금
-   · 스탯 강화: 환생 1회 이상 — 기존 유저 보호로 이미 강화 기록(횟수·HP/ATK%)이 있으면 열린 채 유지
+   · 스탯 강화: 환생 1회 이상 또는 STAGE 6 클리어 후 — 기존 유저 보호로 이미 강화 기록(횟수·HP/ATK%)이 있으면 열린 채 유지
+   · 유물 1칸: STAGE 5 클리어 후 (relicFirstSlotUnlocked · 환생 1회 이상 · 기존 보유 유물 기록 예외)
    · 슬롯: 환생 3회 이상 — 기존 유저 보호로 이미 스핀 기록이 있으면 열린 채 유지 */
 function firstPullLocked() {
   return (prestige.count || 0) === 0 && achTotalPulls() === 0 && ownedCardCount() === 0;
 }
 function statUnlocked() {
-  return (prestige.count || 0) >= 1 ||
-    (state.statPulls || 0) > 0 || (state.statHpPct || 0) > 0 || (state.statAtkPct || 0) > 0;
+  if ((prestige.count || 0) >= 1) return true;
+  if (Math.floor((pve && pve.maxCleared) || 0) >= 6) return true;
+  return (state.statPulls || 0) > 0 || (state.statHpPct || 0) > 0 || (state.statAtkPct || 0) > 0;
 }
 function slotUnlocked() {
   return (prestige.count || 0) >= 3 || (slotGame.spins || 0) > 0;
@@ -4758,6 +4771,7 @@ function autoRelicBetter(a, b) {
 /* 보유 유물 중 현재 스테이지 기준 상위 maxSlots 종 선택 */
 function autoPickRelics(cards, stageDef, maxSlots) {
   if (!cards || !cards.length) return [];
+  if (!(maxSlots >= 1)) return [];
   const rows = [];
   for (const rid of RELIC_IDS) {
     if (relicLv(rid) < 1) continue;

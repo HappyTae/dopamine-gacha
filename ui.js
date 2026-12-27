@@ -588,6 +588,13 @@ function relicResultsHtml() {
 }
 
 function renderRelicBar() {
+  const wrap = document.getElementById('relicBar');
+  if (!wrap) return;
+  /* 2026-12-28(4): 유물 1칸 해금(STAGE 5 클리어 후) 전에는 잠금 안내만 */
+  if (typeof relicFirstSlotUnlocked === 'function' && !relicFirstSlotUnlocked()) {
+    wrap.innerHTML = '<div class="lock-note show relic-lock-note">🔒 STAGE 5 클리어 후 열려요</div>';
+    return;
+  }
   const eq = equippedRelicIds();
   const maxS = relicUnlockedSlots();
   const unlockedCnt = relicUnlockedCount();
@@ -636,8 +643,6 @@ function renderRelicBar() {
     '</div>';
   }
 
-  const wrap = document.getElementById('relicBar');
-  if (!wrap) return;
   const rows = [];
   for (let i = 0; i < RELIC_MAX_SLOTS; i++) {
     rows.push(i < maxS ? slotHtml(i, eq[i] || null) : lockedSlotHtml(i));
@@ -768,6 +773,13 @@ function renderGachaRelic() {
   const count = document.getElementById('gachaRelicCount');
   if (!count) return;
 
+  /* 2026-12-28(4): 유물 1칸 해금(STAGE 5 클리어 후) 전에는 유물 패널을 잠근다 */
+  const relicOpen = (typeof relicFirstSlotUnlocked === 'function') ? relicFirstSlotUnlocked() : true;
+  const rp = document.getElementById('gachaRelicBar');
+  if (rp) rp.classList.toggle('locked', !relicOpen);
+  const rlock = document.getElementById('gachaRelicLockNote');
+  if (rlock) rlock.classList.toggle('show', !relicOpen);
+
   syncRelicLowUI();
 
   count.textContent = '보유 ' + relicUnlockedCount() + ' / ' + RELICS.length + '종';
@@ -785,8 +797,8 @@ function renderGachaRelic() {
   const g5 = document.getElementById('gachaRelicPull5Btn');
   const gachaEmpty = relicPullPool().length === 0;
   const artOpen = artifactUnlocked();   /* 모든 유물 전설 Lv.10 → 유물 뽑기 버튼 비활성화, 아티팩트 뽑기로 전환 */
-  if (g1) g1.disabled = gachaEmpty || artOpen || state.chicken < relicPullNeed(1);
-  if (g5) g5.disabled = gachaEmpty || artOpen || state.chicken < relicPullNeed(5);
+  if (g1) g1.disabled = !relicOpen || gachaEmpty || artOpen || state.chicken < relicPullNeed(1);
+  if (g5) g5.disabled = !relicOpen || gachaEmpty || artOpen || state.chicken < relicPullNeed(5);
   const gNote = document.getElementById('gachaRelicNote');
   if (gNote) gNote.textContent = relicPoolNoteLine();
 
@@ -1840,6 +1852,7 @@ function toggleRelicSortMenu() {
 }
 
 function openRelicModal() {
+  if (typeof relicFirstSlotUnlocked === 'function' && !relicFirstSlotUnlocked()) { toast('🔒 STAGE 5 클리어 후 열려요'); return; }
   if (battleInProgress()) { toast('전투 중에는 유물을 바꿀 수 없어요'); return; }
   relicSortOpen = false;
   renderRelicModal();
@@ -2726,7 +2739,7 @@ function renderStat() {
   const subEl = document.getElementById('statSub');
   if (subEl) {
     if (!statOpen) {
-      subEl.textContent = '🔒 첫 환생 후 열려요';
+      subEl.textContent = '🔒 STAGE 6 클리어 후 열려요';
     } else {
       const disc = artifactStatCostMult();
       const discEq = artifactActiveSlotOf('stat_disc');
@@ -2788,6 +2801,7 @@ function dspSeenSlots() {
   } catch (e) { return null; }
 }
 function dspNewSlotCount() {
+  if ((prestige.count || 0) >= 1) return 0;   /* 2026-12-28(4): 환생 1회 이상은 해금 안내·뱃지 전부 생략 */
   const cur = dspUnlocked();
   const seen = dspSeenSlots();
   if (seen == null) {
@@ -3654,6 +3668,12 @@ function codexPromoteRelic(id) {
 }
 
 function renderRelicCodex() {
+  /* 2026-12-28(4): 유물 1칸 해금 전에는 유물 도감도 잠금 안내만 */
+  const relicOpen = (typeof relicFirstSlotUnlocked === 'function') ? relicFirstSlotUnlocked() : true;
+  const rcPanel = document.getElementById('relicCodexPanel');
+  if (rcPanel) rcPanel.classList.toggle('locked', !relicOpen);
+  const rcLock = document.getElementById('relicCodexLockNote');
+  if (rcLock) rcLock.classList.toggle('show', !relicOpen);
   const titleText = document.getElementById('rcxTitleText');
   if (titleText) titleText.textContent = '🏺 유물 도감 (' + RELICS.length + '종)';
   const cnt = document.getElementById('rcxCountText');
@@ -3665,7 +3685,7 @@ function renderRelicCodex() {
       '<ul class="h-list">' +
         '<li><b>🏺 🍗 치킨으로 유물 뽑기</b> — 1회·5회 뽑기가 있어요. 1회 비용은 25🍗에서 시작해 보유 유물 누적 레벨(유물마다 (등급-1)×10 + 레벨)이 2 오를 때마다 1🍗씩 올라요(지금 1회 ' + relicPullCost() + '🍗). 5회 뽑기는 5번 비용을 합쳐 내요.</li>' +
         '<li><b>🏅 5등급 · 승급</b> — 일반 → 고급 → 희귀 → 영웅 → 전설 5등급이에요. 같은 유물이 또 나오면 레벨이 올라 효과가 세지고, Lv.10에서 🍗 승급하면 다음 등급 Lv.1이 돼요. 승급비는 고급 100 · 희귀 250 · 영웅 500 · 전설 1,000🍗예요.</li>' +
-        '<li><b>🛡️ 장착</b> — 지금 장착 칸은 ' + relicUnlockedSlots() + '칸이에요(최대 3칸 · 스테이지 10·20 클리어마다 +1칸).</li>' +
+        '<li><b>🛡️ 장착</b> — 지금 장착 칸은 ' + relicUnlockedSlots() + '칸이에요(최대 3칸 · STAGE 5 클리어 후 1칸 · 스테이지 10·20 클리어마다 +1칸).</li>' +
       '</ul>' +
       '<div class="h-sep"></div>' +
       '<details class="h-tog"><summary>📈 Lv.10 누적 · 👑 만렙 · 🏵️ 아티팩트</summary><div class="h-tog-body"><ul class="h-list">' +
@@ -4251,19 +4271,42 @@ function updateAutoBattleUI() {
   updateEnemyRerollBtn();
 }
 
-/* 2026-12-28(4): 첫 클리어로 새로 열리는 것 — 뽑기 기계(ST3·7·12·14) · 파견 슬롯(ST1·3·7·12·14) · 환생(ST15+) */
-function stageUnlockNotes(stageNum) {
-  const notes = [];
+/* 2026-12-28(4): 첫 클리어로 새로 열리는 기능 안내 (1회차 전용 — prestige.count >= 1 이면 showResult 가 통째로 생략).
+   · ST1 파견 첫 해금 / ST5 유물 첫 칸 / ST6 스탯 강화 / ST15 환생
+   · ST3·7·12·14 뽑기 기계 + 같은 스테이지에서 열리는 파견 칸(ST3·7·12·14)
+   · 같은 스테이지에서 여러 개가 겹치면 한 박스에 함께 보여 준다. */
+function machineUnlockDesc(m) {
+  return TIER_NAMES[m.minRank] + '~' + TIER_NAMES[m.maxRank] + ' 등급 카드를 뽑을 수 있어요.';
+}
+function stageUnlockEntries(stageNum) {
+  const out = [];
+  if (stageNum === 1) {
+    out.push({ icon: '🗺️', title: '파견 해금', desc: '클리어한 스테이지에 카드를 보내 두면 🍗 치킨을 벌어 와요. 다음 칸은 STAGE 3 클리어 시 열려요.' });
+  }
   for (const k of MACHINE_ORDER) {
     if (machineUnlockStage(k) === stageNum) {
       const m = MACHINES[k];
-      notes.push('🔓 ' + m.icon + ' ' + m.name + ' 해금');
+      out.push({ icon: '🔓', title: m.icon + ' ' + m.name + ' 해금', desc: machineUnlockDesc(m) });
     }
   }
+  if (stageNum === 5) {
+    out.push({ icon: '🏺', title: '유물 해금', desc: '🍗 치킨으로 유물을 뽑아 장착하면 전투에 특별한 효과가 붙어요. 다음 칸은 STAGE 10 클리어 시 열려요.' });
+  }
+  if (stageNum === 6) {
+    out.push({ icon: '⚔️', title: '스탯 강화 해금', desc: '🍔을 써서 보유 카드 전체의 ❤ HP · ⚔ ATK를 올려요. 강화는 회차마다 새로 시작돼요.' });
+  }
   const di = DSP_UNLOCK.indexOf(stageNum);
-  if (di >= 0) notes.push('🗺️ 파견 슬롯 ' + (di + 1) + ' 열림');
-  if (prestigeUnlockStageAt(prestige.count || 0) === stageNum) notes.push('💫 환생 해금');
-  return notes;
+  if (di >= 1) {
+    const nextStage = DSP_UNLOCK[di + 1];
+    out.push({ icon: '🗺️', title: '파견 슬롯 ' + (di + 1) + '칸 열림',
+      desc: nextStage != null
+        ? '파견 칸이 늘었어요. 다음 칸은 STAGE ' + nextStage + ' 클리어 시 열려요.'
+        : '마지막 파견 칸이 열렸어요. 카드를 더 보내 🍗를 모아요.' });
+  }
+  if (stageNum === 15) {
+    out.push({ icon: '💫', title: '환생 해금', desc: '카드·버거·스테이지를 되돌리는 대신 영구 채굴·전투 배율과 💫 환생 코인을 남겨요. 전투 탭 맨 위에서 할 수 있어요.' });
+  }
+  return out;
 }
 
 function showResult(win, reward, firstClear, stageNum, relicFill) {
@@ -4276,10 +4319,17 @@ function showResult(win, reward, firstClear, stageNum, relicFill) {
       relicUnlockedSlots() + '번째 칸 자동 장착 · ' +
       relicFill.map(function (rid) { return RELIC_BY_ID[rid].name; }).join(' · ') + '</div>'
     : '';
-  /* 2026-12-28(4): 해금 알림 — 결과 모달 한 줄 안내 */
-  const unlockNotes = (win && firstClear) ? stageUnlockNotes(stageNum) : [];
-  const unlockNote = unlockNotes.length
-    ? '<div class="modal-sub" style="color:var(--gold);font-size:12.5px;font-weight:800;">' + unlockNotes.join(' · ') + '</div>'
+  /* 2026-12-28(4): 새 기능 해금 안내 — 1회차(firstClear & prestige.count===0)에만 한 박스로 통합 표시.
+     환생 1회 이상이면 어떤 해금 안내도 띄우지 않는다. */
+  const unlockEntries = (win && firstClear && (prestige.count || 0) === 0) ? stageUnlockEntries(stageNum) : [];
+  const unlockNote = unlockEntries.length
+    ? '<div class="result-unlock">' +
+        '<div class="ru-head">🔓 새 기능 해금</div>' +
+        unlockEntries.map(function (e) {
+          return '<div class="ru-row"><div class="ru-title">' + e.icon + ' ' + e.title + '</div>' +
+            '<div class="ru-desc">' + e.desc + '</div></div>';
+        }).join('') +
+      '</div>'
     : '';
 
   if (win) {
@@ -4986,7 +5036,7 @@ function maybeShowTabTip(tab) {
    · 아티팩트는 해금 전에는 용어 사전에도 넣지 않는다. */
 function guideTabList() {
   return [
-    { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑아 키워요. ⚔️ 스탯 강화는 첫 환생 후, 🎰 슬롯은 환생 3회 후에 열려요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
+    { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑아 키워요. 🏺 유물은 STAGE 5, ⚔️ 스탯 강화는 STAGE 6 클리어 후 열려요(첫 환생 후에는 모두 열려요). 🎰 슬롯은 환생 3회 후에 열려요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요.' },
     { key: 'battle', ico: '⚔️', name: '전투', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
     { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 기본 30분(카드·상점으로 더 짧게)마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
     { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요. 환생해도 한 번 모은 카드는 어두운 흔적으로 남아요.' },
@@ -5003,7 +5053,7 @@ function guideGlossary() {
     { ico: '✖️', term: '배율', text: '내 힘에 곱해지는 숫자예요. ×1.50이면 1.5배라는 뜻이에요.' },
     { ico: '⭐', term: '★ 강화 · 각성', text: '같은 카드를 또 뽑으면 ★이 오르고 세져요. ★5·10·20·30을 채우면 각성이 자동으로 붙어요.' },
     { ico: '📚', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
-    { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. 3칸까지 장착하고, 많이 모을수록 도감 보너스가 붙어요.' },
+    { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. STAGE 5 클리어 후 열리고 3칸까지 장착하며, 많이 모을수록 도감 보너스가 붙어요.' },
     { ico: '🗺️', term: '파견', text: '카드를 보내 두고 시간이 지나면 🍗 치킨을 버는 것이에요.' },
     { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. 첫 환생은 STAGE 15, 회차가 오를수록 기준이 올라가요(20회차까지 +2, 그다음 +1, STAGE 70 상한). 한 번 모은 카드는 도감에 어두운 흔적으로 남아요.' },
     { ico: '🛒', term: '환생 코인 · 상점', text: '환생할 때마다 1개씩 쌓여요. 환생 상점에서 시작 버거 증가 같은 영구 특성을 살 수 있어요.' },
