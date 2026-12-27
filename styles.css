@@ -5328,6 +5328,7 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   line-height: 1.4;
   text-align: center;
   letter-spacing: -0.02em;
+  word-break: keep-all;
 }
 
 /* 핵심 행동 = 선명한 앰버 골드 솔리드: 10회 뽑기 · 10회 강화 · 전투 */

@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261228-1" />
-  <link rel="manifest" href="manifest.json?v=20261228-1" />
+  <meta name="app-version" content="20261228-2" />
+  <link rel="manifest" href="manifest.json?v=20261228-2" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228-1" />
-  <link rel="stylesheet" href="cloud.css?v=20261228-1" />
+  <link rel="stylesheet" href="styles.css?v=20261228-2" />
+  <link rel="stylesheet" href="cloud.css?v=20261228-2" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -156,14 +156,14 @@
               <span class="stat-title">⚔️ 스탯 강화 뽑기</span>
               <button class="help-btn" id="statHelpBtn" type="button" title="스탯 강화 안내" aria-label="스탯 강화 안내" aria-expanded="false" aria-controls="statHelpBox">?</button>
             </div>
-            <div class="stat-sub" id="statSub">덱 전체 영구 적용</div>
+            <div class="stat-sub" id="statSub">보유 카드 전체 영구 적용</div>
           </div>
           <div class="stat-bonus" id="statBonusText">❤ +0% · ⚔ +0%</div>
         </div>
         <div class="inline-help" id="statHelpBox" hidden>
-          <div class="h-lead">🍔을 써서 덱 전체 카드의 ❤ HP · ⚔ ATK를 영구히 올려요. 1·5·10회씩 강화할 수 있어요.</div>
+          <div class="h-lead">🍔을 써서 보유 카드 전체의 ❤ HP · ⚔ ATK를 올려요. 1회마다 ❤ 또는 ⚔ 한쪽에 +2~8%p, 1·5·10회씩 강화할 수 있어요.</div>
           <ul class="h-list">
-            <li><b>❤ HP · ⚔ ATK 영구 강화</b> — 🍔 햄버거로 1·5·10회 강화해요. 결과는 덱 전체 카드의 ❤ HP와 ⚔ ATK에 영구히 더해져요.</li>
+            <li><b>❤ HP · ⚔ ATK 영구 강화</b> — 🍔 햄버거로 1·5·10회 강화해요. 보유 카드 전체 · 1회마다 ❤ 또는 ⚔ 한쪽에 +2~8%p가 더해져요.</li>
             <li><b>💡 참고</b> — 강화할수록 비용이 올라가고, 환생하면 이 회차의 스탯 강화는 초기화돼요.</li>
           </ul>
           <div class="h-sep"></div>
@@ -462,7 +462,7 @@
         <div class="col-hint" id="colHint">
           <div class="h-lead">같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30을 채우면 각성이 자동으로 붙어요.</div>
           <ul class="h-list">
-            <li><b>중복 획득 = ★ 강화</b> (전투 HP·ATK +12%, 채굴은 티어별 차등).</li>
+            <li><b>중복 획득 = ★ 강화</b> (그 카드 HP·ATK·채굴 +12%, ★5·10·20·30 각성 ×1.15~2.05) · 도감 채굴 보너스는 등급별 차등. ★30을 넘긴 중복은 파견 단축에는 더 반영되지 않아요.</li>
             <li><b>각성</b> — ★5·★10·★20·★30에 닿으면 💙1차 → 💜2차 → 💛3차 → 💖4차 각성(×1.15 · ×1.35 · ×1.65 · ×2.05)이 자동으로 붙어요.</li>
             <li><b>채굴 · 스탯 확인</b> — 채굴은 보유 카드 중 최고 1장에 자동 적용되며, 카드를 눌러 스탯을 볼 수 있어요.</li>
           </ul>
@@ -533,6 +533,7 @@
         <ul class="h-list">
           <li><b>🏆 업적 보상</b> — 조건을 채운 업적을 수령하면 🍔 채굴·⚔️ 전투 배율이 영구히 올라요. 한 번 받으면 환생해도 그대로 남아요.</li>
           <li><b>📶 단계 보상</b> — 같은 업적도 단계가 여러 개라, 조건을 채운 만큼 차례로 받을 수 있어요.</li>
+          <li><b>🔁 진행도 기준</b> — 카드·뽑기·스탯·스테이지 계열 진행도는 환생 시 새 회차로 시작해요(이미 받은 보상은 유지). ⚔️ 전투 승리·패배, 🎰 슬롯 스핀·3개 일치, 💫 환생 횟수는 환생해도 누적 유지돼요.</li>
         </ul>
         <div class="h-sep"></div>
         <details class="h-tog">
@@ -812,14 +813,14 @@
         <div class="h-lead">카드·햄버거·스테이지를 처음으로 되돌리는 대신 영구 채굴·전투 배율과 💫 환생 코인을 남겨요. 다음 회차는 훨씬 빠르게 자라요.</div>
         <ul class="h-list">
           <li><b>💫 환생이란?</b> — 카드·햄버거·스테이지를 처음으로 되돌리는 대신 영구 채굴·전투 배율과 💫 환생 코인을 남겨요. 다음 회차는 훨씬 빠르게 자라요.</li>
-          <li><b>🛒 환생 상점</b> — 환생할 때마다 1개씩 쌓이는 💫 코인으로 시작 🍔·슬롯 잭팟 확률·파견 시간 단축을 영구히 살 수 있어요. 환생해도 유지돼요.</li>
+          <li><b>🛒 환생 상점</b> — 환생할 때마다 1개씩 쌓이는 💫 코인으로 시작 🍔·슬롯 3개 일치 확률·파견 시간 단축을 영구히 살 수 있어요. 환생해도 유지돼요.</li>
         </ul>
         <div class="h-sep"></div>
         <details class="h-tog">
-          <summary>🗺️ 언제 할 수 있나요? — STAGE 15 클리어 · 기준 스테이지 20회차까지 2씩 · STAGE 70 상한</summary>
+          <summary>🗺️ 언제 할 수 있나요? — 첫 환생은 STAGE 15 · 회차가 오를수록 기준 상승(20회차까지 +2, 그다음 +1) · STAGE 70 상한</summary>
           <div class="h-tog-body">
             <ul class="h-list">
-              <li><b>🗺️ 언제 할 수 있나요?</b> — STAGE 15를 클리어하면 열리고, 클리어한 스테이지가 높을수록 보너스가 커져요. 기준 스테이지는 20회차까지 2씩, 그다음부터 1씩 오르고 STAGE 70에서 멈춰요.</li>
+              <li><b>🗺️ 언제 할 수 있나요?</b> — 첫 환생은 STAGE 15, 회차가 오를수록 기준이 올라가요(20회차까지 +2, 그다음 +1, STAGE 70 상한). 기준 스테이지를 클리어하면 환생할 수 있고, 클리어한 스테이지가 높을수록 보너스가 커져요.</li>
             </ul>
           </div>
         </details>
@@ -1060,9 +1061,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261228-1"></script>
-  <script src="engine.js?v=20261228-1"></script>
-  <script src="ui.js?v=20261228-1"></script>
-  <script src="cloud.js?v=20261228-1"></script>
+  <script src="data.js?v=20261228-2"></script>
+  <script src="engine.js?v=20261228-2"></script>
+  <script src="ui.js?v=20261228-2"></script>
+  <script src="cloud.js?v=20261228-2"></script>
 </body>
 </html>

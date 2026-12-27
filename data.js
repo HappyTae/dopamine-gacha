@@ -291,17 +291,17 @@ const CHICKEN_REWARD_LATE_RATE = 1.05;
    💫 환생 코인으로 사는 영구 특성 3종. 기존 15개 저장 키는 그대로 두고
    ng_prestige_shop_v1 에만 저장한다. 환생 1회 = 💫1 · 특성 1레벨 = 💫1 (모든 특성 공통).
    · 🍔 시작 버거 부스트: Lv당 환생 직후 🍔 +500 (최대 Lv.100 → +50,000, 기본 500 과 합쳐 50,500)
-   · 🎰 슬롯 잭팟률 상향: Lv당 3개 일치 확률 +0.05%p (최대 Lv.10 → +0.5%p) — 꽝 확률에서만 차감 (2026-12-28 완화)
+   · 🎰 슬롯 3개 일치 확률: Lv당 3개 일치 확률 +0.05%p (최대 Lv.10 → +0.5%p) — 꽝 확률에서만 차감 (2026-12-28 완화)
    · 🍖 파견 시간 단축: Lv당 파견 주기 -1% (최대 Lv.10 → -10%) */
 const PSHOP_KEY = 'ng_prestige_shop_v1';
 const PSHOP_COST = 1;                    /* 특성 1레벨 = 💫1 */
 const PSHOP_ITEMS = [
   { id: 'burger',   icon: '🍔', name: '시작 버거 부스트', max: 100 },
-  { id: 'jackpot',  icon: '🎰', name: '슬롯 잭팟률 상향', max: 10 },
+  { id: 'jackpot',  icon: '🎰', name: '슬롯 3개 일치 확률', max: 10 },
   { id: 'dispatch', icon: '🍖', name: '파견 시간 단축',   max: 10 }
 ];
 const PSHOP_MAX = { burger: 100, jackpot: 10, dispatch: 10 };
-const PSHOP_STEP = { burger: 500, jackpot: 0.05, dispatch: 1 };   /* Lv당: 🍔 +500 · 잭팟 +0.05%p · 파견 -1% */
+const PSHOP_STEP = { burger: 500, jackpot: 0.05, dispatch: 1 };   /* Lv당: 🍔 +500 · 3개 일치 +0.05%p · 파견 -1% */
 const PSHOP_BY_ID = {};
 for (const it of PSHOP_ITEMS) PSHOP_BY_ID[it.id] = it;
 

@@ -2078,7 +2078,7 @@ function renderGacha() {
   const gachaDiscPct = Math.round((1 - artifactGachaCostMult()) * 100);
   document.getElementById('machineNote').textContent =
     m.name + ' · 티어 ' + m.minRank + '~' + m.maxRank + ' · 천장 ' + pityCap + '회 ' + m.pityName +
-    ' · 뽑을수록 +2.5% (50회부터 +1.2%)' +
+    ' · 뽑을수록 +2.5%, 50번 뽑은 뒤(52회째)부터 +1.2%' +
     (gachaDiscPct > 0 ? ' · 🏵️ 비용 -' + gachaDiscPct + '%' : '') +
     (unlocked ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
   const gachaHelpMachine = document.getElementById('gachaHelpMachine');
@@ -2179,7 +2179,7 @@ function updateBoostUI() {
   let battle = '';
   const sb = statBonus();
   if (sb.hp > 0 || sb.atk > 0) {
-    battle += '<span class="boost-tag stat" title="스탯 강화 (덱 전체 적용)">❤+' + sb.hp + '% ⚔+' + sb.atk + '%</span>';
+    battle += '<span class="boost-tag stat" title="스탯 강화 (보유 카드 전체 적용)">❤+' + sb.hp + '% ⚔+' + sb.atk + '%</span>';
   }
   const rcs = relicCodexStats();
   if (rcs.bonus > 0) {
@@ -2342,15 +2342,15 @@ function syncPrestigeTabs() {
 function pshopFx(id, lv) {
   if (id === 'burger') {
     return {
-      label: '시작 🍔',
-      now: '+' + fmtChicken(lv * PSHOP_STEP.burger),
-      next: '+' + fmtChicken((lv + 1) * PSHOP_STEP.burger)
+      label: '환생 직후 🍔',
+      now: fmtChicken(pshopStartGems(lv)),
+      next: fmtChicken(pshopStartGems(lv + 1))
     };
   }
   if (id === 'jackpot') {
     const base = slotTripleProbs().triple * 100;
     return {
-      label: '잭팟',
+      label: '3개 일치',
       now: (Math.round((base + lv * PSHOP_STEP.jackpot) * 100) / 100).toFixed(2) + '%',
       next: (Math.round((base + (lv + 1) * PSHOP_STEP.jackpot) * 100) / 100).toFixed(2) + '%'
     };
@@ -2392,7 +2392,7 @@ function pshopHtml() {
         '</span>' +
         '<span class="pshop-btns">' +
           '<button class="pshop-buy" type="button" data-pshop="' + it.id + '" data-pshop-n="1"' +
-            (can1 ? '' : ' disabled') + ' aria-label="' + it.name + ' 1레벨 강화">🪙 1</button>' +
+            (can1 ? '' : ' disabled') + ' aria-label="' + it.name + ' 1레벨 강화">💫 1</button>' +
         '</span>' +
       '</div>' +
     '</div>';
@@ -2413,7 +2413,7 @@ function pshopHtml() {
     '</div>';
   }
 
-  html += '<div class="pshop-note">🔒 환생해도 유지 · 1레벨 = 💫1</div>';
+  html += '<div class="pshop-note">🔒 환생해도 유지 · 1레벨 = 💫1<br>특성 최대: 버거 100 · 3개 일치 10 · 파견 10 · 초기화하면 쓴 코인 전액 반환</div>';
   return html;
 }
 
@@ -2480,6 +2480,7 @@ function renderPrestigeModal() {
     '<li>🍗 치킨 <b>' + fmtChicken(state.chicken) + '</b> · 채굴 강화 <b>Lv.' + state.boostLv + '</b></li>' +
     '<li>🏺 유물 <b>' + prestigeRelicKinds() + '종</b> (레벨·장착 유지)</li>' +
     '<li>🏆 업적 수령 기록 (영구 배율)</li>' +
+    '<li>⚔️ 전투 승리·패배 기록, 🎰 슬롯 스핀·3개 일치 기록</li>' +
     '<li>💫 환생 누적 배율</li>' +
     '<li>🛒 환생 상점 특성 · 💫 코인 <b>' + fmtCoin(syncPShopCoins()) + '</b></li>' +
     (artifactUnlocked() ? '<li>🏵️ 아티팩트 (효과 유지)</li>' : '') +
@@ -2506,8 +2507,13 @@ function openPrestigeConfirmModal() {
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
     const dspReady = dspTotalReady(Date.now());
+    /* 20261228-2: 표시 숫자는 확률 보너스 전 '보장' 수령량 — 괄호에는 실제로 장착·활성화된 파견 아티팩트만 적는다 */
+    const dspBuffs = [];
+    if (artifactActiveSlotOf('dsp_double')) dspBuffs.push('🐔 2배');
+    if (artifactActiveSlotOf('dsp_instant')) dspBuffs.push('⚡ 즉시 완료');
     const dspNote = dspReady > 0
-      ? '🗺️ 파견 미수령 치킨 <b>+' + fmtChickenShort(dspReady) + '🍗</b>은 환생 시 자동으로 수령됩니다. (🏵️ 🐔 2배 · ⚡ 즉시 완료 확률 반영)'
+      ? '🗺️ 파견 미수령 치킨 <b>+' + fmtChickenShort(dspReady) + '🍗</b>(보장)은 환생 시 자동으로 수령됩니다.' +
+        (dspBuffs.length ? ' (🏵️ ' + dspBuffs.join(' · ') + ' 확률 반영)' : '')
       : '🗺️ 파견 미수령 치킨은 환생 시 자동으로 수령됩니다.';
     body.innerHTML =
       '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 전투 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
@@ -2687,7 +2693,7 @@ function renderStat() {
   if (subEl) {
     const disc = artifactStatCostMult();
     const discEq = artifactActiveSlotOf('stat_disc');
-    subEl.textContent = '덱 전체 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
+    subEl.textContent = '보유 카드 전체 영구 적용 · 누적 ' + (state.statPulls || 0) + '회' +
       (disc < 1 ? ' · 💸 할인 -' + artifactPctText(discEq ? discEq.entry.val : 0) + '%' : '');
   }
   const c1 = document.getElementById('statCost1');
@@ -3333,7 +3339,7 @@ function openCardDetail(item) {
       ' → 이 카드 기여 <b style="color:#d9cfe6;">+' + (myContribution * 100).toFixed(2) + '%</b> (' + starCnt + '★ 반영)</div>' +
     '<div class="modal-sub">✨ 각성: 보유 장수가 ★5 / ★10 / ★20 / ★30 에 닿으면 💙 1차(×1.15) → 💜 2차(×1.35) → 💛 3차(×1.65) → 💖 4차(×2.05) 각성이 자동으로 붙고, 채굴·HP·ATK에 함께 곱해집니다.</div>' +
     '<div class="modal-sub">중복 1장마다 채굴·HP·ATK가 +12% 강해집니다. 채굴은 보유 카드 중 최고 1장에 자동 적용되고, 치킨 채굴 보너스·도감 채굴 보너스·🏆 업적 배율·환생 배율이 곱해집니다.</div>' +
-    '<div class="modal-sub">⚔️ 스탯 강화 적용 중: 덱 전체 ❤ +' + (state.statHpPct || 0) + '% · ⚔ +' + (state.statAtkPct || 0) + '% (가챠 탭 스탯 강화 뽑기)' +
+    '<div class="modal-sub">⚔️ 스탯 강화 적용 중: 보유 카드 전체 ❤ +' + (state.statHpPct || 0) + '% · ⚔ +' + (state.statAtkPct || 0) + '% (가챠 탭 스탯 강화 뽑기)' +
       ((prestige.statPct || 0) > 0 ? ' · 💫 환생 ×' + prestigeStatMult().toFixed(2) : '') +
       (achStatPct() > 0 ? ' · 🏆 업적 ×' + fmtMult2(achStatMult()) : '') + '</div>' +
     (relicCodexStats().bonus > 0
@@ -4562,7 +4568,7 @@ function renderRates() {
   }
   document.getElementById('ratesNote').textContent =
     '티어 ' + m.minRank + '~' + m.maxRank + ' · ' + machinePityMax(state.machine) + '회 천장 시 ' + m.pityName +
-    ' 확정 · 1회 기본 🍔' + fmt(m.cost1) + ' (뽑을수록 +2.5%, 50회부터 +1.2%)' +
+    ' 확정 · 1회 기본 🍔' + fmt(m.cost1) + ' (뽑을수록 +2.5%, 50번 뽑은 뒤(52회째)부터 +1.2%)' +
     (isMachineUnlocked(state.machine) ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
 }
 
@@ -4870,7 +4876,7 @@ function guideGlossary() {
     { ico: '📚', term: '도감 보너스', text: '카드와 유물을 많이 모을수록 저절로 오르는 배율이에요.' },
     { ico: '🏺', term: '유물', text: '🍗 치킨으로 뽑는 특별한 아이템이에요. 3칸까지 장착하고, 많이 모을수록 도감 보너스가 붙어요.' },
     { ico: '🗺️', term: '파견', text: '카드를 보내 두고 시간이 지나면 🍗 치킨을 버는 것이에요.' },
-    { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. STAGE 15부터 할 수 있어요. 한 번 모은 카드는 도감에 어두운 흔적으로 남아요.' },
+    { ico: '💫', term: '환생', text: '카드·버거·스테이지를 처음으로 되돌리는 대신 영구 배율과 💫 환생 코인을 남겨요. 다음엔 훨씬 빨라져요. 첫 환생은 STAGE 15, 회차가 오를수록 기준이 올라가요(20회차까지 +2, 그다음 +1, STAGE 70 상한). 한 번 모은 카드는 도감에 어두운 흔적으로 남아요.' },
     { ico: '🛒', term: '환생 코인 · 상점', text: '환생할 때마다 1개씩 쌓여요. 환생 상점에서 시작 버거 증가 같은 영구 특성을 살 수 있어요.' },
     { ico: '🏆', term: '업적', text: '조건을 채우면 영구 배율 보상을 받아요.' }
   ];

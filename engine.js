@@ -408,8 +408,17 @@ let pshop = { coins: 0, syncedCount: 0, levels: { burger: 0, jackpot: 0, dispatc
       pshop.levels[it.id] = (isFinite(v) && v > 0) ? Math.min(PSHOP_MAX[it.id], v) : 0;
     }
     pshop.frac = 0;
+    syncPShopCoins();   /* 기록이 있으면 차액만 지급 (확률 보너스 포함) */
+    return;
   }
-  syncPShopCoins();   /* 메모리에서만 소급 지급 — 저장은 하지 않는다 */
+  /* 20261228-2: 환생 상점 기록이 없는 구형 세이브 — 소급 지급분에는 🏵️ '환생 코인 추가' 확률 보너스를
+     붙이지 않고 여기서 동기화를 확정한다. (보너스를 굴리면 저장 전 새로고침마다 결과가 바뀌어 재굴림됐다.)
+     기록이 없으면 상점 레벨 0·소수 잔량 0이므로 환생 횟수만큼(정수)이 그대로 코인이 된다.
+     메모리에서만 확정하므로 페이지를 열기만 해서는 저장 키를 만들지 않고, 새로고침해도 같은 값이다. */
+  const legacyCnt = Math.max(0, Math.floor(prestige.count || 0));
+  pshop.coins = pshopRoundCoins(legacyCnt);
+  pshop.syncedCount = legacyCnt;
+  pshop.frac = 0;
 })();
 
 function pshopRoundCoins(v) {
@@ -462,12 +471,13 @@ function pshopLv(id) {
   return Math.max(0, Math.min(max, v));
 }
 
-/* 🍔 시작 버거 부스트 — 환생 직후 햄버거 = 500 + Lv×500 (최대 50,500) */
-function pshopStartGems() {
-  return 500 + pshopLv('burger') * PSHOP_STEP.burger;
+/* 🍔 시작 버거 부스트 — 환생 직후 햄버거 = 500 + Lv×500 (최대 50,500). lv 를 주면 그 레벨의 시작량 */
+function pshopStartGems(lv) {
+  const l = (lv === undefined) ? pshopLv('burger') : Math.max(0, Math.floor(Number(lv) || 0));
+  return 500 + l * PSHOP_STEP.burger;
 }
 
-/* 🎰 슬롯 잭팟률 상향 — 3개 일치 확률에 더할 값(%p 단위 아님, Lv당 0.0005 · 최대 0.005) */
+/* 🎰 슬롯 3개 일치 확률 — 3개 일치 확률에 더할 값(%p 단위 아님, Lv당 0.0005 · 최대 0.005) */
 function pshopJackpotBoost() {
   return pshopLv('jackpot') * (PSHOP_STEP.jackpot / 100);
 }
@@ -477,10 +487,11 @@ function pshopDispatchMult() {
   return 1 - pshopLv('dispatch') * (PSHOP_STEP.dispatch / 100);
 }
 
-/* 특성 1개의 한 단계 효과 문구 — 화면(현재/다음)과 알림이 같은 문구를 쓴다 */
+/* 특성 1개의 한 단계 효과 문구 — 화면(현재/다음)과 알림이 같은 문구를 쓴다
+   20261228-2: 시작 버거는 보너스가 아니라 환생 직후 실제 시작량(기본 500 + Lv×500)으로 적는다 */
 function pshopEffectText(id, lv) {
   const l = Math.max(0, Math.floor(Number(lv) || 0));
-  if (id === 'burger') return '+' + fmtChicken(l * PSHOP_STEP.burger);
+  if (id === 'burger') return '환생 직후 🍔 ' + fmtChicken(pshopStartGems(l));
   if (id === 'jackpot') return '+' + pshopPct1(l * PSHOP_STEP.jackpot) + '%p';
   if (id === 'dispatch') return '-' + (l * PSHOP_STEP.dispatch) + '%';
   return '';
@@ -1596,7 +1607,7 @@ function dspChicken(stage) {
 /* 기본 주기 — 전 슬롯 30분(1,800초) 통일, 카드 등급·★ 단축률만 차감 적용 */
 function dspBaseSec() { return DSP_BASE_SEC; }
 
-/* 카드 단축률: 등급 + 강화(★) — 최대 45% */
+/* 카드 단축률: 등급 + 강화(★) — 최대 34% (등급 10 × 2.5% + ★ 최대 30 × 0.3%) */
 function dspReducePct(item) {
   const lv = item ? (owned[item.id] || 0) : 0;
   return Math.min(0.45, item.rank * 0.025 + Math.min(30, lv) * 0.003);
@@ -2316,7 +2327,7 @@ function codexStep(rank) {
   return CODEX_RANK_STEP[rank] || CODEX_RANK_STEP[1];
 }
 
-/* 보유 카드마다 그 등급의 가중치를 적용해 합산 (★은 카드당 상한 50) */
+/* 보유 카드마다 그 등급의 가중치를 적용해 합산 (★ 상한 없음) */
 function collectionStats() {
   let kinds = 0;
   let stars = 0;
@@ -2547,7 +2558,7 @@ function slotRollTriple() {
   return SLOT_SYMBOLS[SLOT_SYMBOLS.length - 1].id;
 }
 
-/* 🎰 3릴 결과 — 🛒 환생 상점 '🎰 슬롯 잭팟률 상향'이 있으면
+/* 🎰 3릴 결과 — 🛒 환생 상점 '🎰 슬롯 3개 일치 확률'이 있으면
    3개 일치 확률을 정확히 +0.05%p × Lv 만큼 올린다.
    · 차감은 '꽝'에서만 한다 → 2개 일치 확률과 전체 합(100%)이 그대로여서
      배당 기대값이 어긋나지 않고, 이미 나온 2개 일치·잭팟은 건드리지 않는다.
