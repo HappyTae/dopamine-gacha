@@ -2146,17 +2146,6 @@ function renderGacha() {
   renderArtifactPanel();
 }
 
-/* 2026-12-28(4): 뽑기 대기 시간 문구 — 60초 미만은 초, 그 이상은 분·시간으로 짧게 */
-function pullWaitTimeText(sec) {
-  sec = Math.max(1, Math.ceil(sec));
-  if (sec < 60) return sec + '초';
-  const m = Math.floor(sec / 60);
-  if (m < 60) return (sec % 60) ? (m + '분 ' + (sec % 60) + '초') : (m + '분');
-  const h = Math.floor(m / 60);
-  const mm = m % 60;
-  return mm ? (h + '시간 ' + mm + '분') : (h + '시간');
-}
-
 function updatePullButtons() {
   const c1 = getMachineCost(state.machine, 1);
   const c10 = getMachineCost(state.machine, 10);
@@ -2166,23 +2155,6 @@ function updatePullButtons() {
   document.getElementById('pull10Btn').disabled = isPulling || locked || state.gems < c10;
   const b50 = document.getElementById('pull50Btn');
   if (b50) b50.disabled = isPulling || locked || state.gems < c50;
-  /* 2026-12-28(4): 다음 뽑기까지 남은 대기 시간 한 줄 — 버거가 부족한 가장 앞 뽑기 기준 */
-  const waitEl = document.getElementById('pullWaitNote');
-  if (waitEl) {
-    let next = null;
-    if (state.gems < c1) next = { n: 1, cost: c1 };
-    else if (state.gems < c10) next = { n: 10, cost: c10 };
-    else if (state.gems < c50) next = { n: 50, cost: c50 };
-    const gps = calcEconomy().gps;
-    if (!locked && !isPulling && next && gps > 0) {
-      const txt = '⏳ ' + next.n + '회 뽑기까지 ' + pullWaitTimeText((next.cost - state.gems) / gps) + ' 뒤 가능';
-      if (waitEl.textContent !== txt) waitEl.textContent = txt;
-      waitEl.classList.add('show');
-    } else if (waitEl.classList.contains('show')) {
-      waitEl.textContent = '';
-      waitEl.classList.remove('show');
-    }
-  }
 }
 
 function renderTop() {
