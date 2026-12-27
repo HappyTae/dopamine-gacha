@@ -105,7 +105,10 @@ let battleRetryOnLose = (function () {
   try { return localStorage.getItem(RETRY_ON_LOSE_KEY) === '1'; } catch (e) { return false; }
 })();
 let editingSlot = -1;
-let pendingOff = 0;
+let pendingOff = 0;              /* 방치 보상 대기분 (수령 확정 전까지 localStorage 에도 보관) */
+let pendingOffMs = 0;            /* 대기 보상이 포함한 방치 시간(ms, 최대 24시간 상한) */
+let pendingOffAt = 0;            /* 대기 보상이 어느 시각까지의 방치 시간을 반영했는지 */
+const OFFLINE_PENDING_KEY = 'ng_offline_pending_v1';   /* 수령 전 방치 보상 안전 보관 키 */
 let toastTimer = null;
 let jackpotTimer = null;   /* 잭팟 배너 숨김 예약 — 새 배너가 뜰 때 이전 예약을 취소하려고 들고 있는다 */
 
@@ -543,7 +546,13 @@ function openStatSummary() {
 }
 
 function openModal(id) { holdCancel('modal'); document.getElementById(id).classList.add('show'); }
-function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+  /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
+  if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
+    setTimeout(showOfflineModalIfReady, 0);
+  }
+}
 
 /* ================= 🎴 가챠 화면 — 카드 · 강화 · 유물 · 상점 · 환생 ================= */
 
@@ -2219,6 +2228,17 @@ function renderBoost() {
   document.getElementById('permNextPct').textContent = '+' + nextPct + '%';
   document.getElementById('permDesc').textContent = curTxt + ' → ' + nextTxt + '/초';
 
+  /* 20261228-1: 다음 레벨 효율 — 초당 채굴 증가율과, 그 비용을 현재 파견 시간당 치킨으로 환산한 시간 */
+  const effNote = document.getElementById('permEffNote');
+  if (effNote) {
+    const gainPct = curRaw > 0 ? ((nextRaw - curRaw) / curRaw * 100) : 0;
+    const dspH = dspHourly();
+    const effTxt = '📈 다음 레벨 +' + gainPct.toFixed(2) + '%' +
+      (dspH > 0 ? ' · 파견 약 ' + (permCost(lv) / dspH).toFixed(1) + '시간치' : '');
+    if (effNote.textContent !== effTxt) effNote.textContent = effTxt;
+    effNote.style.display = '';
+  }
+
   const codexNote = document.getElementById('permCodexNote');
   if (codexNote) {
     codexNote.innerHTML =
@@ -2485,9 +2505,14 @@ function openPrestigeConfirmModal() {
     : '💫 코인 +1';
   const body = document.getElementById('prestigeConfirmBody');
   if (body) {
+    const dspReady = dspTotalReady(Date.now());
+    const dspNote = dspReady > 0
+      ? '🗺️ 파견 미수령 치킨 <b>+' + fmtChickenShort(dspReady) + '🍗</b>은 환생 시 자동으로 수령됩니다. (🏵️ 🐔 2배 · ⚡ 즉시 완료 확률 반영)'
+      : '🗺️ 파견 미수령 치킨은 환생 시 자동으로 수령됩니다.';
     body.innerHTML =
       '<div>보유 카드 <b>' + ownedCardCount() + '종</b>, 전투 진행도(<b>STAGE ' + mc + '</b>), 햄버거·스탯·파견이 초기화됩니다.</div>' +
       '<div class="pc-gain">영구 채굴 +' + gain.mining + '% · 전투 스탯 +' + gain.stat + '% · ' + coinTxt + '</div>' +
+      '<div style="opacity:.85;">' + dspNote + '</div>' +
       '<div style="opacity:.85;">한 번 모은 카드는 도감에 어두운 흔적으로 남아요.</div>';
   }
   openModal('prestigeConfirmModal');
@@ -2516,6 +2541,24 @@ function executePrestige() {
 
   /* 진행 중인 전투·연속 도전·예약 타이머를 먼저 깔끔히 정리한다 (덱 초기화와 꼬이지 않게) */
   if (typeof stopBattleAll === 'function') stopBattleAll();
+
+  /* 20261228-1: 환생으로 파견 편성이 초기화되기 전에 모든 슬롯의 미수령 치킨을 자동 수령한다.
+     🏵️ '파견 치킨 2배' · '⚡ 즉시 완료' 확률도 수령 때 그대로 반영된다.
+     실패 시 아래 롤백(prevSnap)이 state.chicken·dispatch 를 환생 전으로 되돌린다. */
+  const dspAutoInfo = {};
+  let dspAutoGained = 0;
+  {
+    const claimNow = Date.now();
+    for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+      const got = dspClaimAt(i, claimNow, dspAutoInfo);
+      if (got > 0) dspAutoGained += got;
+    }
+  }
+  const dspAutoTag = dspAutoGained > 0
+    ? ' · 🗺️ 파견 미수령 +' + fmtChickenShort(dspAutoGained) + '🍗' +
+      (dspAutoInfo.doubled ? ' (🐔 2배 ' + dspAutoInfo.doubled + '회)' : '') +
+      (dspAutoInfo.instant ? ' (⚡ 즉시 완료 ' + dspAutoInfo.instant + '회)' : '')
+    : '';
 
   prestige.count = (prestige.count || 0) + 1;
   prestige.miningPct = Math.round(((prestige.miningPct || 0) + gain.mining) * 100) / 100;
@@ -2584,7 +2627,7 @@ function executePrestige() {
   playTone(1046, 0.34, 'sine', 0.14);
   toast('💫 환생 ' + prestige.count + '회 · 채굴 +' + prestigePctText(prestige.miningPct) +
     '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + fmtCoin(coinsGained) +
-    (grantBonus > 0 ? ' (🏵️ +' + grantBonus + ' 추가)' : '') + ' (' + fmtCoin(pshop.coins) + ')');
+    (grantBonus > 0 ? ' (🏵️ +' + grantBonus + ' 추가)' : '') + ' (' + fmtCoin(pshop.coins) + ')' + dspAutoTag);
 
   renderAll();
   renderPrestigeModal();
@@ -2730,7 +2773,7 @@ function renderDispatch() {
     const insPct = Math.round(artifactDspInstantChance() * 1000) / 10;
     const parts = [];
     if (dblPct > 0) parts.push('🐔 2배 +' + dblPct + '%');
-    if (insPct > 0) parts.push('⚡ 즉시 완료 +' + insPct + '%');
+    if (insPct > 0) parts.push('⚡ 즉시 완료 +' + insPct + '% (1주기씩 받을 때 기준)');
     hourly.title = '지금 파견대 시간당 기대 수급' + (parts.length ? ' · 아티팩트 반영: ' + parts.join(' · ') : ' (아티팩트 보너스 없음)');
   }
   const slotTag = document.getElementById('dspSlotTag');
@@ -2780,6 +2823,12 @@ function renderDispatch() {
     }
     const lv = owned[item.id] || 0;
     const redPct = Math.round(dspReducePct(item) * 100);
+    /* 20261228-1: 실제 총 단축률(카드 × 상점)을 함께 표기 — 주기와 숫자가 일치한다 */
+    const totalPct = Math.round((1 - (p.intervalMs / 1000) / DSP_BASE_SEC) * 100);
+    const shopPct = Math.round(pshopLv('dispatch') * PSHOP_STEP.dispatch);
+    const redNote = shopPct > 0
+      ? '총 -' + totalPct + '% (카드 -' + redPct + '% · 상점 -' + shopPct + '%)'
+      : '카드 -' + redPct + '%';
     const ready = p.chicken > 0;
     items.push({ key: 'slot' + i, cls: 'dsp-slot' + (ready ? ' ready' : ''), html:
       '<div class="dsp-head">' +
@@ -2792,7 +2841,7 @@ function renderDispatch() {
         '<div class="dsp-main">' +
           '<div class="dsp-name">' + item.name + '<span class="dstar">★' + lv + '</span></div>' +
           '<div class="dsp-meta"><span class="tier-badge bg-' + item.rank + '">' + TIER_NAMES[item.rank] + '</span> ' +
-            '1회 <b>+' + fmtChickenShort(p.amount) + '🍗</b> · ' + dspDurText(p.intervalMs / 1000) + '마다 (-' + redPct + '% 단축)</div>' +
+            '1회 <b>+' + fmtChickenShort(p.amount) + '🍗</b> · ' + dspDurText(p.intervalMs / 1000) + '마다 · ' + redNote + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="dsp-prog"><div class="dsp-fill" id="dspBar-' + i + '" style="width:' +
@@ -2895,12 +2944,13 @@ function renderDspPicker() {
         if (j !== i && dispatch.slots[j].cardId === it.id) where = ' · SLOT ' + (j + 1);
       }
       const iv = dspIntervalSec(slot.stage || maxOk, it);
+      const ivPct = Math.round((1 - iv / DSP_BASE_SEC) * 100);
       ch += '<button class="pick-row tier-' + it.rank + '" data-dspcard="' + it.id + '">' +
         '<span class="pick-emoji">' + it.icon + '</span>' +
         '<span class="pick-main">' +
           '<span class="pick-name">' + it.name + (where ? ' <em>' + where + '</em>' : '') + '</span>' +
           '<span class="pick-sub"><span class="tier-badge bg-' + it.rank + '">' + TIER_NAMES[it.rank] + '</span> ★' + r.lv +
-            ' · -' + Math.round(r.red * 100) + '% · ' + dspDurText(iv) + '마다</span>' +
+            ' · -' + ivPct + '% · ' + dspDurText(iv) + '마다</span>' +
         '</span>' +
         '<span class="pick-power">' + (slot.cardId === it.id ? '✓' : '') + '</span>' +
       '</button>';
@@ -3040,7 +3090,7 @@ function renderSlot() {
   if (st) {
     const net = slotGame.netGems;
     st.textContent = slotGame.spins > 0
-      ? fmt(slotGame.spins) + '회 · 잭팟 ' + fmt(slotGame.jackpots) +
+      ? fmt(slotGame.spins) + '회 · 3개 일치 ' + fmt(slotGame.jackpots) +
         ' · ' + (net > 0 ? '+' : net < 0 ? '-' : '') + fmt(Math.abs(net))
       : '';
   }
@@ -4490,6 +4540,8 @@ function renderAll() {
   });
   /* 🏵️ 아티팩트 해금 순간 1회 자동 팝업 — 페이지 로드·모든 렌더에서 안전하게 체크 */
   checkArtifactUnlockPopup();
+  /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면 지금 보여 준다 */
+  if (pendingOff > 0 && typeof showOfflineModalIfReady === 'function') showOfflineModalIfReady();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4514,15 +4566,55 @@ function renderRates() {
     (isMachineUnlocked(state.machine) ? '' : ' · 🔒 STAGE ' + machineUnlockStage(state.machine) + ' 클리어 후 해금');
 }
 
-function checkOffline() {
-  const now = Date.now();
-  const rawMs = now - (state.lastSavedAt || now);
-  if (rawMs < 20000) return;
-  const cappedMs = Math.min(rawMs, OFFLINE_CAP_SEC * 1000); // 최대 24시간 · 지급률 100%
-  pendingOff = offlineGain(cappedMs);
-  if (pendingOff <= 0) return;
+/* ---------- 🍔 방치(오프라인) 보상 — 대기분 안전 보관 (20261228-1) ----------
+   · 계산한 보상은 즉시 pending 과 localStorage(ng_offline_pending_v1)에 보관한다.
+   · 수령 확정(모두 수령하기) 전까지는 state.lastSavedAt 을 건드리지 않는다.
+   · 15초 자동 저장은 대기 보상이 반영한 시각(pendingOffAt)만 갱신하고 pending 를 다시 저장한다.
+   · 모달을 기다리는 동안 새로 흐른 방치 시간은 기존 pending 에 합산한다 (총 24시간 상한). */
+function saveOfflinePending() {
+  try {
+    if (pendingOff > 0) {
+      localStorage.setItem(OFFLINE_PENDING_KEY, JSON.stringify({ amount: pendingOff, ms: pendingOffMs, at: pendingOffAt }));
+      return true;
+    }
+    localStorage.removeItem(OFFLINE_PENDING_KEY);
+    return true;
+  } catch (e) { notifySaveFailure(); return false; }
+}
+
+function clearOfflinePending() {
+  try { localStorage.removeItem(OFFLINE_PENDING_KEY); } catch (e) {}
+}
+
+function loadOfflinePending() {
+  try {
+    const raw = localStorage.getItem(OFFLINE_PENDING_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return;
+    const amount = Math.floor(Number(p.amount) || 0);
+    const ms = Math.max(0, Math.min(OFFLINE_CAP_SEC * 1000, Math.floor(Number(p.ms) || 0)));
+    const at = Number(p.at) || 0;
+    if (amount > 0) {
+      pendingOff = amount;
+      pendingOffMs = ms;
+      pendingOffAt = at > 0 ? at : Date.now();
+    }
+  } catch (e) { pendingOff = 0; pendingOffMs = 0; pendingOffAt = 0; }
+}
+
+/* saveAll 이 부른다 — 대기 보상이 있으면 lastSavedAt 대신 대기 보상 시각만 갱신하고 true 를 돌려준다.
+   화면이 가려진 동안(백그라운드 자동 저장 포함)에는 시각을 진행하지 않는다 — 그 시간은 돌아올 때 방치 시간으로 더한다. */
+function offlinePendingHold() {
+  if (!(pendingOff > 0)) return false;
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') pendingOffAt = Date.now();
+  saveOfflinePending();
+  return true;
+}
+
+function renderOfflineModalText() {
   /* 20261225-5: 1분(60초) 미만은 초 단위로 — 40초 자리 비움 → "40초 동안" */
-  const secs = Math.floor(cappedMs / 1000);
+  const secs = Math.floor(pendingOffMs / 1000);
   let dur;
   if (secs < 60) {
     dur = secs + '초';
@@ -4537,7 +4629,49 @@ function checkOffline() {
   if (offBonusEl) offBonusEl.textContent = offMult > 1
     ? '🏵️ 🍔 방치 보상 보너스 +' + Math.round((offMult - 1) * 100) + '% 적용'
     : '';
+}
+
+function fillOfflineModal() {
+  renderOfflineModalText();
   openModal('offlineModal');
+}
+
+/* 다른 모달·전투가 끝난 뒤에 방치 보상 모달을 보여 준다 (전투 중 복귀해도 보상은 pending 에 저장됨) */
+function showOfflineModalIfReady() {
+  if (!(pendingOff > 0)) return false;
+  if (battle && battle.running) return false;
+  if (battleAuto) return false;   /* 연속 도전 중에는 판 사이에 끼어들지 않고 멈춘 뒤에 보여 준다 */
+  const modal = document.getElementById('offlineModal');
+  if (modal && modal.classList.contains('show')) { renderOfflineModalText(); return true; }
+  const open = document.querySelectorAll('.modal-backdrop.show');
+  if (open && open.length > 0) return false;
+  fillOfflineModal();
+  return true;
+}
+
+function checkOffline() {
+  const now = Date.now();
+  const capMs = OFFLINE_CAP_SEC * 1000;
+  const hasPending = pendingOff > 0;
+  /* 대기분이 있으면 마지막 정산 시각(pendingOffAt) 이후 새로 흐른 시간만 더한다 */
+  const extraMs = hasPending
+    ? Math.max(0, now - (pendingOffAt || now))
+    : Math.max(0, now - (state.lastSavedAt || now));
+  if (extraMs >= 20000) {
+    const room = hasPending ? Math.max(0, capMs - (pendingOffMs || 0)) : capMs;
+    const addMs = Math.min(extraMs, room);
+    if (addMs > 0) {
+      const gain = offlineGain(addMs);
+      if (gain > 0) {
+        pendingOff += gain;
+        pendingOffMs = (hasPending ? pendingOffMs : 0) + addMs;
+      }
+    }
+    pendingOffAt = now;
+    if (pendingOff > 0) saveOfflinePending();
+  }
+  if (pendingOff <= 0) return;
+  showOfflineModalIfReady();
 }
 
 /* 같은 탭을 다시 누르면 그 화면을 맨 위로 올린다.
@@ -4619,6 +4753,8 @@ function switchTab(tab) {
   maybeShowTabTip(tab);
   /* 다른 탭에 있는 동안 끝난 전투가 있으면 전투 탭으로 돌아온 순간 결과 창을 띄운다 */
   if (tab === 'battle') flushPendingBattleResult();
+  /* 전투가 끝나기를 기다리던 방치 보상이 있으면 여기서도 보여 준다 */
+  if (pendingOff > 0 && typeof showOfflineModalIfReady === 'function') showOfflineModalIfReady();
   /* 렌더가 끝난 뒤 전환한 탭 화면을 즉시 맨 위에서 연다 */
   resetScrollToTop();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
@@ -4717,7 +4853,7 @@ function guideTabList() {
   return [
     { key: 'gacha', ico: '🎰', name: '가챠', text: '🍔로 카드를 뽑고, ⚔️로 스탯을 강화해요. 가만히 있어도 제일 센 카드 한 장이 🍔를 알아서 모아 와요. 위의 뽑기 메뉴에서 카드 · 강화 · 유물 · 슬롯을 골라요.' },
     { key: 'battle', ico: '⚔️', name: '전투', text: '내 카드 3장으로 스테이지를 차례로 깨요. 이기면 다음 스테이지와 새 뽑기 기계가 열려요. 지면 ✓ 다시 도전으로 바로 한 번 더 할 수 있어요.' },
-    { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 30분마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
+    { key: 'dispatch', ico: '🗺️', name: '파견', text: '클리어한 스테이지에 카드를 보내 두면 기본 30분(카드·상점으로 더 짧게)마다 🍗 치킨을 벌어 와요. 앱을 꺼 둬도 쌓여 있어요.' },
     { key: 'collection', ico: '📖', name: '도감', text: '모은 카드와 유물을 구경하는 곳이에요. 같은 카드를 또 뽑으면 ★이 오르고, ★5·10·20·30마다 각성이 붙어 훨씬 세져요. 많이 모을수록 채굴·전투 배율도 올라요. 환생해도 한 번 모은 카드는 어두운 흔적으로 남아요.' },
     { key: 'achievements', ico: '🏆', name: '업적', text: '조건을 채우면 보상을 받아요. 보상은 전부 영구 배율이라 환생해도 사라지지 않아요. 빨간 숫자가 보이면 받아 가요.' }
   ];
@@ -5402,8 +5538,13 @@ function bindEvents() {
   })();
 
   document.getElementById('claimOffBtn').addEventListener('click', function () {
+    if (pendingOff <= 0) { closeModal('offlineModal'); return; }
     state.gems += pendingOff;
     pendingOff = 0;
+    pendingOffMs = 0;
+    pendingOffAt = 0;
+    clearOfflinePending();
+    state.lastSavedAt = Date.now();   /* 수령 확정 시에만 저장 시각을 지금으로 갱신 */
     saveAll();
     closeModal('offlineModal');
     renderAll();
@@ -5671,7 +5812,7 @@ function bindEvents() {
         '</div>' +
         '<div class="spec-card"><div class="spec-card-title">🎲 슬롯 머신</div>' +
         row('총 스핀', full(slotGame.spins || 0) + '회') +
-        row('3개 잭팟 / 2개 일치', full(slotGame.jackpots || 0) + '회 / ' + full(slotPairs) + '회') +
+        row('3개 일치 / 2개 일치', full(slotGame.jackpots || 0) + '회 / ' + full(slotPairs) + '회') +
         row('누적 순수익', slotNetText, slotNet >= 0 ? 'green' : '') +
         '</div>';
     }
@@ -5707,10 +5848,14 @@ function bindEvents() {
       /* 슬롯 회전 중 화면이 가려져도 배당을 놓치지 않도록 즉시 정산 */
       slotOnSuspend();
       try { bgmAudio.pause(); } catch (e) {}
+      /* 방치 보상 대기 중이면 가려진 순간을 방치 시간의 시작점으로 잡는다 (백그라운드 자동 저장은 이 시각을 건드리지 않는다) */
+      if (pendingOff > 0) pendingOffAt = Date.now();
       saveAll();
     }
     else {
-      if (!(battle && battle.running)) { checkOffline(); renderAll(); }
+      /* 20261228-1: 전투 중이어도 방치 정산은 항상 수행한다. 모달은 전투·다른 모달이 끝나면 보여 준다 */
+      checkOffline();
+      if (!(battle && battle.running)) renderAll();
       slotOnResume();
       syncBgmPlayback();
       if (appTab === 'battle') flushPendingBattleResult();
@@ -5730,6 +5875,7 @@ setBgmAccordion(false);   /* 첫 화면에서도 접힌 상태 */
 bindEvents();
 bindHoldRepeat();   /* ⏱️ 뽑기·강화·스킵 버튼 꾹 누르기 연속 실행 */
 syncRelicLowUI();   /* 저장된 📉 낮은 등급 우선 체크 상태를 첫 화면에 바로 반영 */
+loadOfflinePending();   /* 수령 전 방치 보상이 저장돼 있으면 먼저 불러온다 */
 checkOffline();
 renderAll();
 syncGachaSub();

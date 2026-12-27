@@ -291,7 +291,7 @@ const CHICKEN_REWARD_LATE_RATE = 1.05;
    💫 환생 코인으로 사는 영구 특성 3종. 기존 15개 저장 키는 그대로 두고
    ng_prestige_shop_v1 에만 저장한다. 환생 1회 = 💫1 · 특성 1레벨 = 💫1 (모든 특성 공통).
    · 🍔 시작 버거 부스트: Lv당 환생 직후 🍔 +500 (최대 Lv.100 → +50,000, 기본 500 과 합쳐 50,500)
-   · 🎰 슬롯 잭팟률 상향: Lv당 3개 일치 확률 +0.2%p (최대 Lv.10 → +2.0%p) — 꽝 확률에서만 차감
+   · 🎰 슬롯 잭팟률 상향: Lv당 3개 일치 확률 +0.05%p (최대 Lv.10 → +0.5%p) — 꽝 확률에서만 차감 (2026-12-28 완화)
    · 🍖 파견 시간 단축: Lv당 파견 주기 -1% (최대 Lv.10 → -10%) */
 const PSHOP_KEY = 'ng_prestige_shop_v1';
 const PSHOP_COST = 1;                    /* 특성 1레벨 = 💫1 */
@@ -301,7 +301,7 @@ const PSHOP_ITEMS = [
   { id: 'dispatch', icon: '🍖', name: '파견 시간 단축',   max: 10 }
 ];
 const PSHOP_MAX = { burger: 100, jackpot: 10, dispatch: 10 };
-const PSHOP_STEP = { burger: 500, jackpot: 0.2, dispatch: 1 };   /* Lv당: 🍔 +500 · 잭팟 +0.2%p · 파견 -1% */
+const PSHOP_STEP = { burger: 500, jackpot: 0.05, dispatch: 1 };   /* Lv당: 🍔 +500 · 잭팟 +0.05%p · 파견 -1% */
 const PSHOP_BY_ID = {};
 for (const it of PSHOP_ITEMS) PSHOP_BY_ID[it.id] = it;
 
@@ -940,7 +940,7 @@ const ACH_CHAINS = {
   relic:        { icon: '🏺', name: '유물 수집가' },
   prestige:     { icon: '💫', name: '환생' },
   slot_spin:    { icon: '🎲', name: '슬롯 스핀' },
-  slot_jackpot: { icon: '💰', name: '슬롯 잭팟' },
+  slot_jackpot: { icon: '💰', name: '슬롯 3개 일치' },
   wins:         { icon: '🥊', name: '전투 승리' },
   relic_lv_sum: { icon: '🔮', name: '유물 레벨' },
   relic_max_lv: { icon: '🏵️', name: '최고 유물' },
@@ -1059,17 +1059,17 @@ const ACHIEVEMENTS = [
   { id: 'slot_5000',   group: 'slot_spin', title: '슬롯의 신',  cond: '슬롯 5,000회',       metric: 'slotSpins', target: 5000, miningPct: 2 },
   { id: 'slot_10000',  group: 'slot_spin', title: '슬롯 종결자', cond: '슬롯 10,000회',     metric: 'slotSpins', target: 10000, miningPct: 2.5, statPct: 1 },
 
-  /* ===== 💰 슬롯 잭팟 (10단계 · 2026-12-16 +4단계) ===== */
-  { id: 'jackpot_1',   group: 'slot_jackpot', title: '첫 잭팟',   cond: '잭팟 1회',        metric: 'slotJackpots', target: 1, miningPct: 0.5 },
-  { id: 'jackpot_5',   group: 'slot_jackpot', title: '잭팟 손',   cond: '잭팟 5회',        metric: 'slotJackpots', target: 5, miningPct: 1 },
-  { id: 'jackpot_15',  group: 'slot_jackpot', title: '잭팟 사냥꾼', cond: '잭팟 15회',     metric: 'slotJackpots', target: 15, miningPct: 1.5 },
-  { id: 'jackpot_30',  group: 'slot_jackpot', title: '잭팟 수집가', cond: '잭팟 30회',     metric: 'slotJackpots', target: 30, miningPct: 2 },
-  { id: 'jackpot_60',  group: 'slot_jackpot', title: '잭팟의 화신', cond: '잭팟 60회',     metric: 'slotJackpots', target: 60, miningPct: 2.5 },
-  { id: 'jackpot_100', group: 'slot_jackpot', title: '잭팟 신화', cond: '잭팟 100회',      metric: 'slotJackpots', target: 100, miningPct: 3 },
-  { id: 'jackpot_250', group: 'slot_jackpot', title: '잭팟 폭풍', cond: '잭팟 250회', metric: 'slotJackpots', target: 250, miningPct: 3.5 },
-  { id: 'jackpot_500', group: 'slot_jackpot', title: '잭팟 황제', cond: '잭팟 500회', metric: 'slotJackpots', target: 500, miningPct: 4 },
-  { id: 'jackpot_1000', group: 'slot_jackpot', title: '잭팟 전설', cond: '잭팟 1,000회', metric: 'slotJackpots', target: 1000, miningPct: 4.5 },
-  { id: 'jackpot_2500', group: 'slot_jackpot', title: '잭팟 종결자', cond: '잭팟 2,500회', metric: 'slotJackpots', target: 2500, miningPct: 5, statPct: 1 },
+  /* ===== 💰 슬롯 3개 일치 (10단계 · 2026-12-16 +4단계 · id 는 저장값 호환을 위해 jackpot_* 그대로) ===== */
+  { id: 'jackpot_1',   group: 'slot_jackpot', title: '첫 3개 일치',   cond: '3개 일치 1회',        metric: 'slotJackpots', target: 1, miningPct: 0.5 },
+  { id: 'jackpot_5',   group: 'slot_jackpot', title: '3개 일치 손',   cond: '3개 일치 5회',        metric: 'slotJackpots', target: 5, miningPct: 1 },
+  { id: 'jackpot_15',  group: 'slot_jackpot', title: '3개 일치 사냥꾼', cond: '3개 일치 15회',     metric: 'slotJackpots', target: 15, miningPct: 1.5 },
+  { id: 'jackpot_30',  group: 'slot_jackpot', title: '3개 일치 수집가', cond: '3개 일치 30회',     metric: 'slotJackpots', target: 30, miningPct: 2 },
+  { id: 'jackpot_60',  group: 'slot_jackpot', title: '3개 일치의 화신', cond: '3개 일치 60회',     metric: 'slotJackpots', target: 60, miningPct: 2.5 },
+  { id: 'jackpot_100', group: 'slot_jackpot', title: '3개 일치 신화', cond: '3개 일치 100회',      metric: 'slotJackpots', target: 100, miningPct: 3 },
+  { id: 'jackpot_250', group: 'slot_jackpot', title: '3개 일치 폭풍', cond: '3개 일치 250회', metric: 'slotJackpots', target: 250, miningPct: 3.5 },
+  { id: 'jackpot_500', group: 'slot_jackpot', title: '3개 일치 황제', cond: '3개 일치 500회', metric: 'slotJackpots', target: 500, miningPct: 4 },
+  { id: 'jackpot_1000', group: 'slot_jackpot', title: '3개 일치 전설', cond: '3개 일치 1,000회', metric: 'slotJackpots', target: 1000, miningPct: 4.5 },
+  { id: 'jackpot_2500', group: 'slot_jackpot', title: '3개 일치 종결자', cond: '3개 일치 2,500회', metric: 'slotJackpots', target: 2500, miningPct: 5, statPct: 1 },
 
   /* ===== ⚔️ 전투 승리 (6단계) ===== */
   { id: 'wins_10',     group: 'wins', title: '첫 승리',     cond: '전투 승리 10회',     metric: 'wins',      target: 10, statPct: 0.5 },

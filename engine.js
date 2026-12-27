@@ -467,7 +467,7 @@ function pshopStartGems() {
   return 500 + pshopLv('burger') * PSHOP_STEP.burger;
 }
 
-/* 🎰 슬롯 잭팟률 상향 — 3개 일치 확률에 더할 값(%p 단위 아님, 0~0.02) */
+/* 🎰 슬롯 잭팟률 상향 — 3개 일치 확률에 더할 값(%p 단위 아님, Lv당 0.0005 · 최대 0.005) */
 function pshopJackpotBoost() {
   return pshopLv('jackpot') * (PSHOP_STEP.jackpot / 100);
 }
@@ -486,9 +486,10 @@ function pshopEffectText(id, lv) {
   return '';
 }
 
+/* 잭팟률 상승폭 표기 — Lv당 0.05%p 처럼 소수 둘째 자리가 필요해 끝의 0만 지우고 보여 준다 */
 function pshopPct1(v) {
-  const n = Math.round((Number(v) || 0) * 10) / 10;
-  return (n % 1 === 0 ? n.toFixed(0) : n.toFixed(1));
+  const n = Math.round((Number(v) || 0) * 100) / 100;
+  return String(n);
 }
 
 /* 💫 이번에 살 수 있는 만큼만 산다 — 코인·최대 레벨·요청량 중 가장 작은 값
@@ -659,7 +660,13 @@ function achStatMult() {
 /* ================= 저장하기 ================= */
 
 function saveAll() {
-  state.lastSavedAt = Date.now();
+  /* 20261228-1: 방치 보상 대기분이 있으면 수령 확정 전까지 저장 시각(lastSavedAt)을 건드리지 않는다.
+     ui.js 의 offlinePendingHold() 가 대기 보상 시각만 갱신하고 pending 를 안전 저장한다. */
+  if (typeof offlinePendingHold === 'function' && offlinePendingHold()) {
+    /* lastSavedAt 유지 */
+  } else {
+    state.lastSavedAt = Date.now();
+  }
   try {
     localStorage.setItem(KEYS.state, JSON.stringify(state));
     localStorage.setItem(KEYS.owned, JSON.stringify(owned));
@@ -1697,6 +1704,25 @@ function dspBankAt(i, now) {
   return p.chicken;
 }
 
+/* 20261228-1: 모든 파견 슬롯의 미수령분을 '지금 단가'로 banked 에 고정한다.
+   dspChicken() 단가는 최고 스테이지·클리어 목록·슬롯 해금 수에 따라 달라지므로,
+   스테이지 클리어로 그 값들이 바뀌기 '전에' 불러 누적분이 재평가로 줄지 않게 한다. */
+function dspBankAll(now) {
+  const t = now || Date.now();
+  let changed = false;
+  let total = 0;
+  for (let i = 0; i < DSP_MAX_SLOTS; i++) {
+    const p = dspPending(dispatch.slots[i], t);
+    if (!p || !(p.chicken > 0)) continue;
+    dispatch.slots[i].banked = p.chicken;
+    dispatch.slots[i].collectedAt = t - p.elapsedMs;
+    total += p.chicken;
+    changed = true;
+  }
+  if (changed) saveDispatch();
+  return total;
+}
+
 /* 🏵️ '파견 즉시 완료' — 2026-12-27(2)부터는 파견을 보낼 때가 아니라 '수령할 때' dspClaimAt 안에서
    확률을 추첨한다(1주기 추가 지급). 예전처럼 배치·카드 교체·스테이지 교체 시점에 collectedAt 을
    당겨 재추첨하는 함수는 없다 — 카드 왕복 교체로 무한 파밍하던 경로를 없앴다. */
@@ -1783,7 +1809,10 @@ function dspSetCard(i, cardId) {
       other.banked = 0;
     }
   }
-  const keepElapsed = targetElapsed > 0 ? targetElapsed : movedElapsed;
+  /* 20261228-1: 옮겨 온 카드의 부분 진행과 원래 슬롯의 부분 진행 중 큰 쪽을 이어받는다 (최대 1주기) */
+  const nextStage = slot.stage || Math.max(1, Math.floor(pve.maxCleared || 1));
+  const nextIv = dspIntervalSec(nextStage, item) * 1000;
+  const keepElapsed = Math.min(Math.max(targetElapsed, movedElapsed), Math.max(0, nextIv - 1));
   /* 카드·스테이지 교체로는 ⚡ 즉시 완료 추첨을 하지 않는다 (2026-12-27(2) — 무한 파밍 차단, 수령 시 추첨) */
   slot.cardId = cardId;
   slot.banked = kept;
@@ -2519,7 +2548,7 @@ function slotRollTriple() {
 }
 
 /* 🎰 3릴 결과 — 🛒 환생 상점 '🎰 슬롯 잭팟률 상향'이 있으면
-   3개 일치 확률을 정확히 +0.2%p × Lv 만큼 올린다.
+   3개 일치 확률을 정확히 +0.05%p × Lv 만큼 올린다.
    · 차감은 '꽝'에서만 한다 → 2개 일치 확률과 전체 합(100%)이 그대로여서
      배당 기대값이 어긋나지 않고, 이미 나온 2개 일치·잭팟은 건드리지 않는다.
    · 꽝이 나온 판만 대상으로 (상향폭 ÷ 꽝 확률) 만큼 다시 굴려 잭팟으로 바꾼다. */
@@ -3974,6 +4003,8 @@ function finishBattle(win, fast) {
   let unlockedFill = [];
 
   if (win) {
+    /* 20261228-1: 최고 스테이지·클리어 목록·슬롯 해금이 바뀌기 전에 파견 미수령분을 지금 단가로 고정 (재평가 손실 방지) */
+    if (typeof dspBankAll === 'function') dspBankAll();
     pve.wins += 1;
     if (pve.cleared.indexOf(stageNum) < 0) {
       firstClear = true;
