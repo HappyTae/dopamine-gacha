@@ -268,7 +268,7 @@ function prestigePctText(v) {
 /* =================   · 🏵️ 아티팩트 상태 (기존 키와 분리된 ng_artifact_v1) =================
    유물 30종 전부 전설 Lv.10 달성 후 해금. 환생(executePrestige)에서도 절대 초기화하지 않는다.
    다른 상태 로더(loadPShop → syncPShopCoins → artifactPrestigeCoinBonus)보다 먼저 읽어 둔다. */
-let artifact = { current: null, pending: null, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1, disabled: [false, false] };
+let artifact = { current: null, pending: null, pendingSlot: 0, locked: false, lockPulls: 0, pulls: 0, bestTier: 0, seenUnlock: false, slot2Unlocked: false, equipped2: null, lockSlot: 1, disabled: [false, false] };
 
 /* 저장된 아티팩트 1개 항목 검증 — 예전 저장값(current만 있음)과 새 pending 모두 이 함수를 쓴다.
    2026-12-25(4) 마이그레이션:
@@ -332,6 +332,17 @@ function parseArtifactEntry(cur, usedIds) {
   artifact.current = cur;
   /* pending = 다시 뽑아서 나온 새 결과(아직 선택 전). 예전 저장값에는 없으므로 없으면 null */
   artifact.pending = pend;
+  /* 20261228-11: 재뽑기 때 처음 선택한 슬롯(1·2) — 결과창에서 그 슬롯만 비교한다. 새로고침 뒤에도 유지.
+     예전 저장값에 기록이 없으면 같은 효과를 고정 재뽑기한 경우에만 슬롯을 되짚는다 */
+  const psRaw = Math.floor(Number(parsed.pendingSlot));
+  let pendingSlot = (psRaw === 1 || psRaw === 2) ? psRaw : 0;
+  if (pendingSlot === 1 && !cur) pendingSlot = 0;
+  if (pendingSlot === 2 && !eq2) pendingSlot = 0;
+  if (pend && !pendingSlot) {
+    if (cur && pend.id === cur.id) pendingSlot = 1;
+    else if (eq2 && pend.id === eq2.id) pendingSlot = 2;
+  }
+  artifact.pendingSlot = pend ? pendingSlot : 0;
   artifact.locked = !!parsed.locked;
   const lp = Math.floor(Number(parsed.lockPulls));
   artifact.lockPulls = (isFinite(lp) && lp > 0) ? lp : 0;
@@ -370,6 +381,7 @@ function saveArtifact() {
         val: artifact.pending.val,
         pulledAt: artifact.pending.pulledAt
       } : null,
+      pendingSlot: artifact.pending ? (artifact.pendingSlot === 2 ? 2 : (artifact.pendingSlot === 1 ? 1 : 0)) : 0,
       locked: !!artifact.locked,
       lockPulls: artifact.locked ? Math.max(0, Math.floor(artifact.lockPulls || 0)) : 0,
       pulls: Math.max(0, Math.floor(artifact.pulls || 0)),
@@ -1402,10 +1414,11 @@ function artifactPullNeedsConfirm() {
 /* 아티팩트 1회 뽑기 — 치킨을 차감하고 결과를 뽑는다.
    · 빈 슬롯이 있고 다른 슬롯에 같은 효과가 없으면 그 빈 슬롯에 바로 장착·저장한다.
    · 슬롯이 다 찼으면(또는 고정으로 같은 효과가 나오면) 새 결과를 pending 에 담아 두고, 화면(ui.js)이
-     비교 선택창에서 '1번 교체' / '2번 교체' / '둘 다 유지(취소)'를 고르게 한다. 선택 전에 닫거나
+     결과창에서 '교체하기' / '유지하기'를 고르게 한다. 결과창에는 처음 선택한 슬롯(targetSlot · 고정 중이면
+     고정한 슬롯)만 보여 주도록 그 슬롯을 pendingSlot 에 담아 저장한다. 선택 전에 닫거나
      새로고침해도 기존 슬롯은 그대로이고, pending 은 다음 로드에서 다시 물어본다.
    · 🔁 중복 효과 불가 — 고정 OFF로 뽑을 때는 이미 장착된 효과 id를 추첨 풀에서 아예 뺀다. */
-function executeArtifactPull() {
+function executeArtifactPull(targetSlot) {
   if (!artifactUnlocked()) return false;
   if (artifact.pending) { toast('먼저 뽑기 결과를 선택해 주세요'); return false; }
   const cost = artifactCost();
@@ -1445,6 +1458,7 @@ function executeArtifactPull() {
     const wasDisabled = !!artifact.disabled[emptySlot - 1];
     artifact.disabled[emptySlot - 1] = false;
     if (emptySlot === 1) artifact.current = rolled; else artifact.equipped2 = rolled;
+    artifact.pendingSlot = 0;
     saveArtifact();
     saveAll();
     lastArtifactPull = { id: rolled.id, tier: rolled.tier, val: rolled.val, prev: null, cost: cost, pending: false, slot: emptySlot };
@@ -1459,8 +1473,12 @@ function executeArtifactPull() {
     return true;
   }
 
-  /* 슬롯이 다 찼거나(또는 고정으로 기존과 같은 효과) → 선택 대기 */
+  /* 슬롯이 다 찼거나(또는 고정으로 기존과 같은 효과) → 선택 대기.
+     결과창에 보여 줄 슬롯 = 고정 중이면 고정한 슬롯, 아니면 이번에 교체 뽑기를 누른 슬롯(없으면 기본 대상 슬롯) */
+  const requestedSlot = (targetSlot === 2 && artifact.equipped2) ? 2 : ((targetSlot === 1 && artifact.current) ? 1 : 0);
+  const intentSlot = wasLocked ? artifactLockTargetSlot() : (requestedSlot || artifactLockTargetSlot());
   artifact.pending = rolled;
+  artifact.pendingSlot = intentSlot;
   saveArtifact();
   saveAll();
   const prev = artifact.current ? clone(artifact.current) : null;
@@ -1474,8 +1492,8 @@ function executeArtifactPull() {
   return true;
 }
 
-/* 재뽑기 결과 선택 — choice: 'slot1'(1번 교체) / 'slot2'(2번 교체) / 'keep'(둘 다 유지·취소).
-   예전 호출 호환: true = 1번 교체(새 거 등록), false = 유지(복구).
+/* 재뽑기 결과 선택 — choice: 'slot1'(1번 슬롯 교체하기) / 'slot2'(2번 슬롯 교체하기) / 'keep'(유지하기).
+   예전 호출 호환: true = 1번 교체, false = 유지.
    같은 effectId가 두 슬롯에 동시에 장착되는 선택은 거부한다 (중복 효과 불가).
    비용·뽑기 횟수·최고 등급·고정 배수는 뽑기 시점에 이미 반영돼 있고 여기서는 되돌리지 않는다. */
 function resolveArtifactChoice(choice) {
@@ -1497,6 +1515,7 @@ function resolveArtifactChoice(choice) {
     return false;
   }
   artifact.pending = null;
+  artifact.pendingSlot = 0;
   saveArtifact();
   saveAll();
   return true;
