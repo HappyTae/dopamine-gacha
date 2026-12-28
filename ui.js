@@ -2681,9 +2681,10 @@ function executePrestige() {
   flashScreen();
   spawnParticles(['#c98a5a', '#d8b06a', '#cbb6d4', '#e4e4e7', '#ffffff'], 150);
   playTone(1046, 0.34, 'sine', 0.14);
+  /* 20261228-17: 토스트 끝의 보유 코인 괄호 표기 제거 — 이번에 얻은 코인만 보여 준다 */
   toast('💫 환생 ' + prestige.count + '회 · 채굴 +' + prestigePctText(prestige.miningPct) +
     '% · 전투 +' + prestigePctText(prestige.statPct) + '% · 💫 코인 +' + fmtCoin(coinsGained) +
-    (grantBonus > 0 ? ' (🏵️ +' + grantBonus + ' 추가)' : '') + ' (' + fmtCoin(pshop.coins) + ')' + dspAutoTag);
+    (grantBonus > 0 ? ' (🏵️ +' + grantBonus + ' 추가)' : '') + dspAutoTag);
 
   renderAll();
   renderPrestigeModal();
