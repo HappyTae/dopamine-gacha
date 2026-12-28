@@ -1426,6 +1426,10 @@ function executeArtifactPull(targetSlot) {
   const cost = artifactCost();
   if ((state.chicken || 0) < cost) { toast('🍗 치킨이 부족해요 (아티팩트 🍗' + fmtChicken(cost) + ')'); return false; }
 
+  /* 20261228-16: 아티팩트 말풍선 완료 — 상태를 갱신하기 전에 호출해야 뽑기 기록이 없는 신규 유저와
+     이미 뽑은 기록이 있는 기존 유저를 구분할 수 있다(기존 유저는 키를 만들지 않는다). */
+  if (typeof artifactCoachComplete === 'function') artifactCoachComplete('pull');
+
   const wasLocked = !!artifact.locked;
   const targetEntry = wasLocked ? artifactLockTargetEntry() : null;
   let effect = null;
