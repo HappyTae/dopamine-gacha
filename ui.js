@@ -558,6 +558,8 @@ function openModal(id) {
   if (typeof statCoachSync === 'function') statCoachSync();
   /* 20261228-14: 첫 환생 말풍선도 모달이 뜨는 동안 숨긴다 */
   if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+  /* 20261228-15: 미니 슬롯 말풍선도 모달이 뜨는 동안 숨긴다 */
+  if (typeof slotCoachSync === 'function') slotCoachSync();
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
@@ -571,6 +573,8 @@ function closeModal(id) {
   if (typeof statCoachSync === 'function') statCoachSync();
   /* 20261228-14: 첫 환생 말풍선도 모달이 닫힌 직후 다시 판정 */
   if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+  /* 20261228-15: 미니 슬롯 말풍선도 모달이 닫힌 직후 다시 판정 */
+  if (typeof slotCoachSync === 'function') slotCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
     setTimeout(showOfflineModalIfReady, 0);
@@ -3255,6 +3259,10 @@ function slotSpin() {
     return;
   }
 
+  /* 20261228-15: 미니 슬롯 말풍선 완료 — 실제 스핀을 시작하기 전(스핀 횟수 증가 전)에 호출해야
+     기존 스핀 기록이 있는 유저와 아직 안 돌려 본 신규 유저를 구분할 수 있다. */
+  if (typeof slotCoachComplete === 'function') slotCoachComplete('spin');
+
   slotAutoClear();
   slotClearLandTimers();
   const reels = slotRollReels();
@@ -4744,6 +4752,8 @@ function renderAll() {
   if (typeof statCoachSync === 'function') statCoachSync();
   /* 20261228-14: 첫 환생 말풍선 — 같은 지점에서 함께 판정 */
   if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+  /* 20261228-15: 미니 슬롯 말풍선 — 같은 지점에서 함께 판정 */
+  if (typeof slotCoachSync === 'function') slotCoachSync();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4969,6 +4979,8 @@ function switchTab(tab) {
   if (typeof statCoachSync === 'function') statCoachSync();
   /* 20261228-14: 전투 탭으로 오면 첫 환생 말풍선 */
   if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+  /* 20261228-15: 가챠 탭으로 오면 미니 슬롯 말풍선 */
+  if (typeof slotCoachSync === 'function') slotCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
 
@@ -5060,6 +5072,7 @@ function maybeShowTabTip(tab) {
     if (typeof relicCoachSync === 'function') relicCoachSync();
     if (typeof statCoachSync === 'function') statCoachSync();
     if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+    if (typeof slotCoachSync === 'function') slotCoachSync();
   });
   view.insertBefore(banner, view.firstChild);
 }
@@ -6507,6 +6520,205 @@ function initPrestigeCoach() {
   if (shell) shell.addEventListener('animationend', function () { if (prestigeCoachCfg) prestigeCoachPosition(); });
 }
 
+/* ---------- 🎰 미니 슬롯 말풍선 코치마크 (2026-12-28, 20261228-15) ----------
+   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해
+   환생 3회(미니 슬롯 해금)를 채운 뒤, 아직 한 번도 스핀하지 않은 유저에게 가챠 탭 스핀 버튼을 안내한다.
+   · 단계('slotSpin') : 환생 3회 이상 · 스핀 0회 · 가챠 탭(전체·슬롯 서브탭) · 모달 닫힘 ·
+                        다른 코치마크(#onboardCoach · #dspCoach · #relicCoach · #statCoach · #prestigeCoach)가 떠 있지 않을 때
+                        대상 #slotSpinBtn · "여유 버거로 가볍게 돌려 볼 수 있어요!" + ✕
+   · 완료('done')     : ✕ 닫기 또는 스핀 실행(스핀 시작 직전 · 스핀 횟수 증가 전) → 영구 미표시
+   저장 키는 ng_slot_coach_v1 하나뿐 — 없음 → 'done'.
+   · 기존 유저 보호: 환생 3회 미만 · 이미 스핀 기록(slotGame.spins > 0) · 이미 'done' 이면 노출 0·키 생성 0 */
+const SLOT_COACH_KEY = 'ng_slot_coach_v1';
+let slotCoachShown = null;          /* 지금 떠 있는 단계 키 ('slotSpin' | null) */
+let slotCoachCfg = null;            /* 지금 떠 있는 말풍선의 { key, targetEl, place } */
+let slotCoachPulseEl = null;        /* 골드 맥박 링을 두른 대상 버튼 */
+let slotCoachReTimer = null;        /* 등장 직후 배치가 바뀔 수 있어 좌표를 한 번 더 잡는다 */
+
+/* 저장값: 없음 = 아직 완료 전 · 'done' = 완료(영구 미표시) */
+function slotCoachState() {
+  let raw = null;
+  try { raw = localStorage.getItem(SLOT_COACH_KEY); } catch (e) {}
+  if (raw === 'done') return 'done';
+  return null;
+}
+
+function slotCoachWrite(v) {
+  try { localStorage.setItem(SLOT_COACH_KEY, v); } catch (e) {}
+}
+
+/* 다른 코치마크(#onboardCoach · #dspCoach · #relicCoach · #statCoach · #prestigeCoach)가 지금 떠 있는지 — 겹쳐 뜨지 않게 */
+function slotCoachOtherVisible() {
+  for (const id of ['onboardCoach', 'dspCoach', 'relicCoach', 'statCoach', 'prestigeCoach']) {
+    const el = document.getElementById(id);
+    if (el && !el.hidden && el.classList.contains('show')) return true;
+  }
+  return false;
+}
+
+/* 순수 판단 함수 — DOM 없이도 같은 표를 돌릴 수 있게 분리(quickjs 검증용).
+   반환: 'slotSpin' | null
+   s = { state, prestigeCount, spins, modalOpen, appTab, gachaSub, otherCoachVisible } */
+function slotCoachDecide(s) {
+  if (s.state === 'done') return null;
+  if ((s.prestigeCount || 0) < 3) return null;   /* 환생 3회(슬롯 해금) 전에는 절대 노출 안 함 */
+  if ((s.spins || 0) !== 0) return null;         /* 이미 스핀해 본 유저(기존 세이브 포함)는 노출 안 함 */
+  if (s.otherCoachVisible) return null;
+  if (s.modalOpen) return null;
+  if (s.appTab !== 'gacha') return null;
+  if (s.gachaSub !== 'all' && s.gachaSub !== 'slot') return null;
+  return 'slotSpin';
+}
+
+/* 대상 — 미니 슬롯 스핀 버튼 */
+function slotCoachTarget(step) {
+  return document.getElementById('slotSpinBtn');
+}
+
+/* 문구·기본 배치 — ✕ 닫기 있음. 버튼 아래에 말풍선, 자리가 없으면 위로 뒤집는다 */
+function slotCoachStepConfig(step) {
+  if (step === 'slotSpin') return { key: 'slotSpin', text: '여유 버거로 가볍게 돌려 볼 수 있어요!', place: 'below', close: true };
+  return null;
+}
+
+function slotCoachHide() {
+  const root = document.getElementById('slotCoach');
+  if (root) {
+    root.hidden = true;
+    root.classList.remove('show', 'oc-below', 'oc-closable');
+    root.style.visibility = '';
+  }
+  if (slotCoachPulseEl) {
+    slotCoachPulseEl.classList.remove('oc-pulse');
+    slotCoachPulseEl = null;
+  }
+  slotCoachShown = null;
+  slotCoachCfg = null;
+}
+
+/* 20261228-8 onboardCoachPosition 과 같은 계산 — 대상 버튼 기준(기본 아래, 자리가 없으면 위) */
+function slotCoachPosition() {
+  const root = document.getElementById('slotCoach');
+  const cfg = slotCoachCfg;
+  if (!root || root.hidden || !cfg) return;
+  const target = cfg.targetEl;
+  if (!target || !target.isConnected) { slotCoachHide(); return; }
+  const bubble = root.querySelector('.oc-bubble');
+  const arrow = root.querySelector('.oc-arrow');
+  if (!bubble || !arrow) return;
+  const t = target.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+  /* 대상이 화면 밖으로 나갔으면 숨겼다가 돌아오면 다시 보여 준다 (숨김은 visibility 로) */
+  if (t.width <= 0 || t.height <= 0 || t.bottom < 4 || t.top > vh - 4) {
+    root.style.visibility = 'hidden';
+    return;
+  }
+  root.style.visibility = '';
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  if (!bw || !bh) return;
+  const gap = 7, arrowH = 8, margin = 8;
+  const navEl = document.querySelector('.bottom-nav');
+  const navTop = navEl ? navEl.getBoundingClientRect().top : vh;
+  const maxBottom = Math.min(vh, navTop) - 6;   /* 하단 내비게이션을 가리지 않게 */
+  const anchorX = t.left + t.width / 2;
+  let place = cfg.place;
+  if (place === 'above' && t.top - gap - arrowH - bh < margin) place = 'below';
+  else if (place === 'below' && t.bottom + gap + arrowH + bh > maxBottom) place = 'above';
+  let top;
+  if (place === 'above') {
+    top = t.top - gap - arrowH - bh;
+    if (top < margin) top = margin;
+  } else {
+    top = t.bottom + gap;
+    if (top + arrowH + bh > maxBottom) top = Math.max(margin, maxBottom - arrowH - bh);
+  }
+  let left = Math.round(anchorX - bw / 2);
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - bw)));
+  root.classList.toggle('oc-below', place === 'below');
+  root.style.left = left + 'px';
+  root.style.top = Math.round(top) + 'px';
+  let arrowX = Math.round(anchorX - left - 7);
+  arrowX = Math.max(10, Math.min(arrowX, bw - 24));
+  arrow.style.marginLeft = arrowX + 'px';
+}
+
+function slotCoachShow(step) {
+  const cfg = slotCoachStepConfig(step);
+  const root = document.getElementById('slotCoach');
+  const textEl = document.getElementById('slotCoachText');
+  const bubble = root ? root.querySelector('.oc-bubble') : null;
+  if (!cfg || !root || !textEl || !bubble) { slotCoachHide(); return; }
+  const target = slotCoachTarget(step);
+  if (!target) { slotCoachHide(); return; }
+  const fresh = slotCoachShown !== cfg.key || !slotCoachCfg || slotCoachCfg.targetEl !== target;
+  if (fresh) {
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  }
+  if (slotCoachPulseEl !== target || !target.classList.contains('oc-pulse')) {
+    if (slotCoachPulseEl) slotCoachPulseEl.classList.remove('oc-pulse');
+    target.classList.add('oc-pulse');
+    slotCoachPulseEl = target;
+  }
+  slotCoachShown = cfg.key;
+  slotCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
+  root.hidden = false;
+  root.classList.add('show');
+  slotCoachPosition();
+  if (slotCoachReTimer) clearTimeout(slotCoachReTimer);
+  slotCoachReTimer = setTimeout(function () {
+    slotCoachReTimer = null;
+    if (slotCoachCfg && slotCoachShown) slotCoachPosition();
+  }, 320);
+}
+
+/* 완료 — ✕ 닫기('close') · 스핀 실행('spin', slotSpin 에서 스핀 시작 직전)에서 불린다.
+   환생 3회 미만·스핀 기록이 이미 있는 유저에게는 키를 만들지 않는다. */
+function slotCoachComplete(reason) {
+  const cur = slotCoachState();
+  if (cur === 'done') return;
+  if ((prestige.count || 0) < 3) return;            /* 환생 3회 미만은 절대 노출 안 함 */
+  if ((slotGame.spins || 0) !== 0) return;          /* 이미 스핀 기록이 있으면 키를 만들지 않는다 */
+  slotCoachWrite('done');
+  slotCoachHide();
+}
+
+function slotCoachSync() {
+  const root = document.getElementById('slotCoach');
+  if (!root) return;
+  /* 첫 부팅 때 onboardCoach 판정이 끝나기 전에는 다른 말풍선 표시 여부를 알 수 없으니 미룬다 */
+  if (typeof onboardCoachReady !== 'undefined' && !onboardCoachReady) return;
+  const step = slotCoachDecide({
+    state: slotCoachState(),
+    prestigeCount: prestige.count || 0,
+    spins: slotGame.spins || 0,
+    modalOpen: onboardAnyModalOpen(),
+    appTab: appTab,
+    gachaSub: gachaSubTab,
+    otherCoachVisible: slotCoachOtherVisible()
+  });
+  if (step !== 'slotSpin') { slotCoachHide(); return; }
+  slotCoachShow(step);
+}
+
+function initSlotCoach() {
+  const closeBtn = document.getElementById('slotCoachClose');
+  if (closeBtn) closeBtn.addEventListener('click', function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    slotCoachComplete('close');
+  });
+  window.addEventListener('resize', function () { if (slotCoachCfg) slotCoachPosition(); });
+  window.addEventListener('scroll', function () { if (slotCoachCfg) slotCoachPosition(); }, { passive: true });
+  /* 고등급 뽑기 흔들림(body.shake .app-shell)이 끝나면 대상 위치가 제자리로 돌아오므로 말풍선도 다시 맞춘다 */
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.addEventListener('animationend', function () { if (slotCoachCfg) slotCoachPosition(); });
+}
+
 /* ============ 초기화/이벤트 ============ */
 function buildMachineTabs() {
   const wrap = document.getElementById('machineStrip');
@@ -7046,6 +7258,8 @@ function bindEvents() {
     if (typeof relicCoachSync === 'function') relicCoachSync();
     /* 20261228-13: 전체·강화 서브탭을 고르면 스탯 강화 말풍선을 바로 판정 */
     if (typeof statCoachSync === 'function') statCoachSync();
+    /* 20261228-15: 전체·슬롯 서브탭을 고르면 미니 슬롯 말풍선을 바로 판정 */
+    if (typeof slotCoachSync === 'function') slotCoachSync();
   });
   document.getElementById('colSubTabs').addEventListener('click', function (ev) {
     const btn = (ev.target && ev.target.closest) ? ev.target.closest('[data-colsub]') : null;
@@ -7296,6 +7510,8 @@ initStatCoach();      /* 20261228-13: 스탯 강화 말풍선 초기화 */
 statCoachSync();      /* 20261228-13: 스탯 강화 말풍선 첫 판정 */
 initPrestigeCoach();  /* 20261228-14: 첫 환생 말풍선 초기화 */
 prestigeCoachSync();  /* 20261228-14: 첫 환생 말풍선 첫 판정 */
+initSlotCoach();      /* 20261228-15: 미니 슬롯 말풍선 초기화 */
+slotCoachSync();      /* 20261228-15: 미니 슬롯 말풍선 첫 판정 */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
@@ -7319,6 +7535,8 @@ setInterval(function () {
   if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 20261228-14: 다른 말풍선이 닫히거나 환생 조건이 바뀌면 첫 환생 말풍선을 판정 */
   if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
+  /* 20261228-15: 다른 말풍선이 닫히거나 슬롯 조건이 바뀌면 미니 슬롯 말풍선을 판정 */
+  if (typeof slotCoachSync === 'function') slotCoachSync();
 }, 1000);
 
 /* 주기 저장 (마지막 저장 시각 기준 오프라인 정산) */
