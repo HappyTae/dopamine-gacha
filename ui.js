@@ -556,6 +556,8 @@ function openModal(id) {
   if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 20261228-13: 스탯 강화 말풍선도 모달이 뜨는 동안 숨긴다 */
   if (typeof statCoachSync === 'function') statCoachSync();
+  /* 20261228-14: 첫 환생 말풍선도 모달이 뜨는 동안 숨긴다 */
+  if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
@@ -567,6 +569,8 @@ function closeModal(id) {
   if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 20261228-13: 스탯 강화 말풍선도 모달이 닫힌 직후 다시 판정 */
   if (typeof statCoachSync === 'function') statCoachSync();
+  /* 20261228-14: 첫 환생 말풍선도 모달이 닫힌 직후 다시 판정 */
+  if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
     setTimeout(showOfflineModalIfReady, 0);
@@ -2342,6 +2346,8 @@ function updatePrestigeUI() {
 
 function openPrestigeModal() {
   if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return; }
+  /* 20261228-14: 첫 환생 말풍선 완료 — 환생 버튼 클릭으로 모달이 열리면 완료 */
+  if (typeof prestigeCoachComplete === 'function') prestigeCoachComplete('open');
   pshopResetArmed = false;
   lastPrestige = null;
   prestigeTab = 'prestige';
@@ -2568,6 +2574,8 @@ function restorePlainObject(target, src) {
 function executePrestige() {
   if (!prestigeUnlocked()) { toast('STAGE ' + prestigeUnlockStage() + ' 클리어 시 환생이 해금돼요'); return false; }
   if (battleInProgress()) { toast('전투 중에는 환생할 수 없어요'); return false; }
+  /* 20261228-14: 환생 실행 시 첫 환생 말풍선 완료 */
+  if (typeof prestigeCoachComplete === 'function') prestigeCoachComplete('execute');
 
   /* 20261226-3: 저장 실패 시 되돌릴 메모리 스냅샷 — 카드·스테이지만 초기화되고
      환생 보너스는 날아가는 부분 저장 상태를 막는다 */
@@ -4734,6 +4742,8 @@ function renderAll() {
   if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 20261228-13: 스탯 강화 말풍선 — 같은 지점에서 함께 판정 */
   if (typeof statCoachSync === 'function') statCoachSync();
+  /* 20261228-14: 첫 환생 말풍선 — 같은 지점에서 함께 판정 */
+  if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4957,6 +4967,8 @@ function switchTab(tab) {
   if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 20261228-13: 가챠 탭으로 오면 스탯 강화 말풍선 */
   if (typeof statCoachSync === 'function') statCoachSync();
+  /* 20261228-14: 전투 탭으로 오면 첫 환생 말풍선 */
+  if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
 
@@ -5047,6 +5059,7 @@ function maybeShowTabTip(tab) {
     if (typeof dspCoachSync === 'function') dspCoachSync();
     if (typeof relicCoachSync === 'function') relicCoachSync();
     if (typeof statCoachSync === 'function') statCoachSync();
+    if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
   });
   view.insertBefore(banner, view.firstChild);
 }
@@ -6297,6 +6310,203 @@ function initStatCoach() {
   if (shell) shell.addEventListener('animationend', function () { if (statCoachCfg) statCoachPosition(); });
 }
 
+/* ---------- 💫 첫 환생 말풍선 코치마크 (2026-12-28, 20261228-14) ----------
+   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해
+   STAGE 15 클리어(첫 환생 해금) 직후 전투 탭 환생 버튼을 안내한다.
+   · 단계('prestigeBtn') : 환생 0회 · STAGE 15 클리어 · 전투 탭 · 모달 닫힘 ·
+                           다른 코치마크(#onboardCoach · #dspCoach · #relicCoach · #statCoach)가 떠 있지 않을 때
+                           대상 #prestigeRowBtn · "첫 환생으로 영구 배율과 코인을 얻어 보세요!" + ✕
+   · 완료('done')        : ✕ 닫기 또는 환생 버튼 클릭(모달 열기 · 환생 실행) → 영구 미표시
+   저장 키는 ng_prestige_coach_v1 하나뿐 — 없음 → 'done'.
+   · 기존 유저 보호: 환생 1회 이상 · 이미 'done' · STAGE 15 전이면 노출 0·키 생성 0 */
+const PRESTIGE_COACH_KEY = 'ng_prestige_coach_v1';
+let prestigeCoachShown = null;      /* 지금 떠 있는 단계 키 ('prestigeBtn' | null) */
+let prestigeCoachCfg = null;        /* 지금 떠 있는 말풍선의 { key, targetEl, place } */
+let prestigeCoachPulseEl = null;    /* 골드 맥박 링을 두른 대상 버튼 */
+let prestigeCoachReTimer = null;    /* 등장 직후 배치가 바뀔 수 있어 좌표를 한 번 더 잡는다 */
+
+/* 저장값: 없음 = 아직 완료 전 · 'done' = 완료(영구 미표시) */
+function prestigeCoachState() {
+  let raw = null;
+  try { raw = localStorage.getItem(PRESTIGE_COACH_KEY); } catch (e) {}
+  if (raw === 'done') return 'done';
+  return null;
+}
+
+function prestigeCoachWrite(v) {
+  try { localStorage.setItem(PRESTIGE_COACH_KEY, v); } catch (e) {}
+}
+
+/* 다른 코치마크(#onboardCoach · #dspCoach · #relicCoach · #statCoach)가 지금 떠 있는지 — 겹쳐 뜨지 않게 */
+function prestigeCoachOtherVisible() {
+  for (const id of ['onboardCoach', 'dspCoach', 'relicCoach', 'statCoach']) {
+    const el = document.getElementById(id);
+    if (el && !el.hidden && el.classList.contains('show')) return true;
+  }
+  return false;
+}
+
+/* 순수 판단 함수 — DOM 없이도 같은 표를 돌릴 수 있게 분리(quickjs 검증용).
+   반환: 'prestigeBtn' | null
+   s = { state, prestigeCount, maxCleared, modalOpen, appTab, otherCoachVisible } */
+function prestigeCoachDecide(s) {
+  if (s.state === 'done') return null;
+  if ((s.prestigeCount || 0) !== 0) return null;   /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((s.maxCleared || 0) < 15) return null;       /* STAGE 15 클리어(환생 해금) 전에는 안 띄운다 */
+  if (s.otherCoachVisible) return null;
+  if (s.modalOpen) return null;
+  if (s.appTab !== 'battle') return null;
+  return 'prestigeBtn';
+}
+
+/* 대상 — 전투 탭 상단 환생 버튼 */
+function prestigeCoachTarget(step) {
+  return document.getElementById('prestigeRowBtn');
+}
+
+/* 문구·기본 배치 — ✕ 닫기 있음. 버튼 아래에 말풍선, 자리가 없으면 위로 뒤집는다 */
+function prestigeCoachStepConfig(step) {
+  if (step === 'prestigeBtn') return { key: 'prestigeBtn', text: '첫 환생으로 영구 배율과 코인을 얻어 보세요!', place: 'below', close: true };
+  return null;
+}
+
+function prestigeCoachHide() {
+  const root = document.getElementById('prestigeCoach');
+  if (root) {
+    root.hidden = true;
+    root.classList.remove('show', 'oc-below', 'oc-closable');
+    root.style.visibility = '';
+  }
+  if (prestigeCoachPulseEl) {
+    prestigeCoachPulseEl.classList.remove('oc-pulse');
+    prestigeCoachPulseEl = null;
+  }
+  prestigeCoachShown = null;
+  prestigeCoachCfg = null;
+}
+
+/* 20261228-8 onboardCoachPosition 과 같은 계산 — 대상 버튼 기준(기본 아래, 자리가 없으면 위) */
+function prestigeCoachPosition() {
+  const root = document.getElementById('prestigeCoach');
+  const cfg = prestigeCoachCfg;
+  if (!root || root.hidden || !cfg) return;
+  const target = cfg.targetEl;
+  if (!target || !target.isConnected) { prestigeCoachHide(); return; }
+  const bubble = root.querySelector('.oc-bubble');
+  const arrow = root.querySelector('.oc-arrow');
+  if (!bubble || !arrow) return;
+  const t = target.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+  /* 대상이 화면 밖으로 나갔으면 숨겼다가 돌아오면 다시 보여 준다 (숨김은 visibility 로) */
+  if (t.width <= 0 || t.height <= 0 || t.bottom < 4 || t.top > vh - 4) {
+    root.style.visibility = 'hidden';
+    return;
+  }
+  root.style.visibility = '';
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  if (!bw || !bh) return;
+  const gap = 7, arrowH = 8, margin = 8;
+  const navEl = document.querySelector('.bottom-nav');
+  const navTop = navEl ? navEl.getBoundingClientRect().top : vh;
+  const maxBottom = Math.min(vh, navTop) - 6;   /* 하단 내비게이션을 가리지 않게 */
+  const anchorX = t.left + t.width / 2;
+  let place = cfg.place;
+  if (place === 'above' && t.top - gap - arrowH - bh < margin) place = 'below';
+  else if (place === 'below' && t.bottom + gap + arrowH + bh > maxBottom) place = 'above';
+  let top;
+  if (place === 'above') {
+    top = t.top - gap - arrowH - bh;
+    if (top < margin) top = margin;
+  } else {
+    top = t.bottom + gap;
+    if (top + arrowH + bh > maxBottom) top = Math.max(margin, maxBottom - arrowH - bh);
+  }
+  let left = Math.round(anchorX - bw / 2);
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - bw)));
+  root.classList.toggle('oc-below', place === 'below');
+  root.style.left = left + 'px';
+  root.style.top = Math.round(top) + 'px';
+  let arrowX = Math.round(anchorX - left - 7);
+  arrowX = Math.max(10, Math.min(arrowX, bw - 24));
+  arrow.style.marginLeft = arrowX + 'px';
+}
+
+function prestigeCoachShow(step) {
+  const cfg = prestigeCoachStepConfig(step);
+  const root = document.getElementById('prestigeCoach');
+  const textEl = document.getElementById('prestigeCoachText');
+  const bubble = root ? root.querySelector('.oc-bubble') : null;
+  if (!cfg || !root || !textEl || !bubble) { prestigeCoachHide(); return; }
+  const target = prestigeCoachTarget(step);
+  if (!target) { prestigeCoachHide(); return; }
+  const fresh = prestigeCoachShown !== cfg.key || !prestigeCoachCfg || prestigeCoachCfg.targetEl !== target;
+  if (fresh) {
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  }
+  if (prestigeCoachPulseEl !== target || !target.classList.contains('oc-pulse')) {
+    if (prestigeCoachPulseEl) prestigeCoachPulseEl.classList.remove('oc-pulse');
+    target.classList.add('oc-pulse');
+    prestigeCoachPulseEl = target;
+  }
+  prestigeCoachShown = cfg.key;
+  prestigeCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
+  root.hidden = false;
+  root.classList.add('show');
+  prestigeCoachPosition();
+  if (prestigeCoachReTimer) clearTimeout(prestigeCoachReTimer);
+  prestigeCoachReTimer = setTimeout(function () {
+    prestigeCoachReTimer = null;
+    if (prestigeCoachCfg && prestigeCoachShown) prestigeCoachPosition();
+  }, 320);
+}
+
+/* 완료 — ✕ 닫기('close') · 환생 버튼 클릭으로 모달 열기('open') · 환생 실행('execute')에서 불린다.
+   환생 1회 이상·STAGE 15 전에는 키를 만들지 않는다. */
+function prestigeCoachComplete(reason) {
+  const cur = prestigeCoachState();
+  if (cur === 'done') return;
+  if ((prestige.count || 0) !== 0) return;          /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((pve.maxCleared || 0) < 15) return;
+  prestigeCoachWrite('done');
+  prestigeCoachHide();
+}
+
+function prestigeCoachSync() {
+  const root = document.getElementById('prestigeCoach');
+  if (!root) return;
+  /* 첫 부팅 때 onboardCoach 판정이 끝나기 전에는 다른 말풍선 표시 여부를 알 수 없으니 미룬다 */
+  if (typeof onboardCoachReady !== 'undefined' && !onboardCoachReady) return;
+  const step = prestigeCoachDecide({
+    state: prestigeCoachState(),
+    prestigeCount: prestige.count || 0,
+    maxCleared: pve.maxCleared || 0,
+    modalOpen: onboardAnyModalOpen(),
+    appTab: appTab,
+    otherCoachVisible: prestigeCoachOtherVisible()
+  });
+  if (step !== 'prestigeBtn') { prestigeCoachHide(); return; }
+  prestigeCoachShow(step);
+}
+
+function initPrestigeCoach() {
+  const closeBtn = document.getElementById('prestigeCoachClose');
+  if (closeBtn) closeBtn.addEventListener('click', function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    prestigeCoachComplete('close');
+  });
+  window.addEventListener('resize', function () { if (prestigeCoachCfg) prestigeCoachPosition(); });
+  window.addEventListener('scroll', function () { if (prestigeCoachCfg) prestigeCoachPosition(); }, { passive: true });
+  /* 고등급 뽑기 흔들림(body.shake .app-shell)이 끝나면 대상 위치가 제자리로 돌아오므로 말풍선도 다시 맞춘다 */
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.addEventListener('animationend', function () { if (prestigeCoachCfg) prestigeCoachPosition(); });
+}
+
 /* ============ 초기화/이벤트 ============ */
 function buildMachineTabs() {
   const wrap = document.getElementById('machineStrip');
@@ -7084,6 +7294,8 @@ initRelicCoach();     /* 20261228-12: 유물 3단계 말풍선 초기화 */
 relicCoachSync();     /* 20261228-12: 유물 3단계 말풍선 첫 판정 */
 initStatCoach();      /* 20261228-13: 스탯 강화 말풍선 초기화 */
 statCoachSync();      /* 20261228-13: 스탯 강화 말풍선 첫 판정 */
+initPrestigeCoach();  /* 20261228-14: 첫 환생 말풍선 초기화 */
+prestigeCoachSync();  /* 20261228-14: 첫 환생 말풍선 첫 판정 */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
@@ -7105,6 +7317,8 @@ setInterval(function () {
   renderArtifactPanel();
   /* 20261228-12: 치킨이 모여 유물 1회 뽑기 비용을 넘기면 "유물을 뽑아 보세요!" 말풍선을 띄운다 */
   if (typeof relicCoachSync === 'function') relicCoachSync();
+  /* 20261228-14: 다른 말풍선이 닫히거나 환생 조건이 바뀌면 첫 환생 말풍선을 판정 */
+  if (typeof prestigeCoachSync === 'function') prestigeCoachSync();
 }, 1000);
 
 /* 주기 저장 (마지막 저장 시각 기준 오프라인 정산) */
