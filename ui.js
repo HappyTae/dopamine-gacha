@@ -550,14 +550,14 @@ function openModal(id) {
   document.getElementById(id).classList.add('show');
   /* 20261228-8: 모달이 뜨는 동안에는 신규 튜토리얼 말풍선을 숨긴다 */
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
-  /* 20261228-9: 파견 자동 배치 말풍선도 모달이 뜨는 동안 숨긴다 */
+  /* 20261228-10: 파견 2단계 말풍선도 모달이 뜨는 동안 숨긴다 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
   /* 20261228-8: 모달이 닫힌 직후 말풍선을 다시 판정 (한 장 순환도 닫힘 → 첫 말풍선) */
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
-  /* 20261228-9: 파견 자동 배치 말풍선도 모달이 닫힌 직후 다시 판정 */
+  /* 20261228-10: 파견 2단계 말풍선도 모달이 닫힌 직후 다시 판정 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
@@ -2940,7 +2940,7 @@ function tickDispatch() {
   /* 파견 탭이 보이지 않으면 슬롯 DOM 은 건드리지 않는다 */
   const view = document.getElementById('viewDispatch');
   if (!view || view.classList.contains('hidden')) return;
-  /* 20261228-9: 버튼 라벨 폭·요소 높이가 바뀌어도 파견 말풍선 화살촉이 버튼을 계속 가리키게 */
+  /* 20261228-10: 버튼 라벨 폭·요소 높이가 바뀌어도 파견 말풍선 화살촉이 대상을 계속 가리키게 */
   if (dspCoachCfg) dspCoachPosition();
   for (let i = 0; i < DSP_MAX_SLOTS; i++) {
     const cd = document.getElementById('dspCd-' + i);
@@ -4719,7 +4719,7 @@ function renderAll() {
   if (pendingOff > 0 && typeof showOfflineModalIfReady === 'function') showOfflineModalIfReady();
   /* 20261228-8: 신규 첫 튜토리얼 말풍선 — 상태가 바뀔 때마다 한 곳에서 판정 */
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
-  /* 20261228-9: 파견 자동 배치 말풍선 — 같은 지점에서 함께 판정 */
+  /* 20261228-10: 파견 2단계 말풍선 — 같은 지점에서 함께 판정 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
 }
 
@@ -4938,7 +4938,7 @@ function switchTab(tab) {
   resetScrollToTop();
   /* 20261228-8: 전투 탭으로 옮기면 '카드를 배치해 보세요!' 말풍선 */
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
-  /* 20261228-9: 파견 탭으로 오면 '자동 배치' 말풍선 */
+  /* 20261228-10: 파견 탭으로 오면 2단계 말풍선(1단계 배치 → 2단계 자동 배치) */
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
@@ -5025,7 +5025,7 @@ function maybeShowTabTip(tab) {
     cur[tab] = 1;
     writeTutTabs(cur);
     banner.remove();
-    /* 20261228-9: 안내 배너가 사라지면 위쪽 요소가 올라가므로 말풍선 위치를 다시 잡는다 */
+    /* 20261228-10: 안내 배너가 사라지면 위쪽 요소가 올라가므로 말풍선 위치를 다시 잡는다 */
     if (typeof onboardCoachSync === 'function') onboardCoachSync();
     if (typeof dspCoachSync === 'function') dspCoachSync();
   });
@@ -5587,22 +5587,33 @@ function initOnboardCoach() {
   if (shell) shell.addEventListener('animationend', function () { if (onboardCoachCfg) onboardCoachPosition(); });
 }
 
-/* ---------- 🗺️ 파견 자동 배치 말풍선 코치마크 (2026-12-28, 20261228-9) ----------
-   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해 파견 탭의
-   '⚡자동 배치' 버튼(#autoDspToggleBtn) 위/아래에 화살표 말풍선으로 연결한다.
-   저장 키는 ng_dsp_coach_v1 하나뿐 — 'done' 이면 영구히 다시 뜨지 않는다.
-   · 표시 조건: 환생 0회 · STAGE 1 클리어(파견 해금) · 아직 파견 슬롯에 배치한 적 없음 ·
-     누적 파견 기록(수령·보관) 없음 · 자동 파견 꺼둔 상태 · 파견 탭 · 열린 모달 없음
-   · 기존 유저 보호: 환생 1회 이상이거나 이미 파견을 써 본 기록이 있으면 생성·노출 모두 안 한다.
-   · 완료('done'): ✕ 닫기 · ⚡자동 배치 실행 · 파견 슬롯에 카드 직접 배치 */
+/* ---------- 🗺️ 파견 2단계 말풍선 코치마크 (2026-12-28, 20261228-10) ----------
+   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해
+   파견 탭에서 전투 탭과 같은 2단계 순서로 안내한다.
+   · 1단계('place') : SLOT 1 '스테이지/카드 변경' 버튼 → "스테이지와 카드를 배치해 보세요!" (✕ 없음)
+   · 2단계('auto')  : 카드를 1장 직접 배치 완료하면 '⚡자동 배치' 버튼(#autoDspToggleBtn) 아래로
+                      "어려우면 자동 배치 버튼을 눌러 보세요!" + ✕
+   · 완료('done')   : ✕ 닫기 · ⚡자동 배치 실행 (1단계에서 바로 눌러도 'done')
+   저장 키는 ng_dsp_coach_v1 하나뿐 — 없음 → 'place' → 'auto' → 'done', 'done' 이면 영구 미표시.
+   · 기존 유저 보호: 환생 1회 이상 · 이미 'done' · 기록이 없는데 이미 슬롯에 카드가 있거나
+     자동 파견이 켜진 유저에게는 키를 만들지도, 띄우지도 않는다.
+   · 표시 조건: 환생 0회 · STAGE 1 클리어(파견 해금) · 파견 탭 · 열린 모달 없음 */
 const DSP_COACH_KEY = 'ng_dsp_coach_v1';
-let dspCoachSeen = false;          /* 이번 화면에서 말풍선을 한 번이라도 띄웠는지 */
-let dspCoachCfg = null;            /* 지금 떠 있는 말풍선의 { targetEl, place } */
+let dspCoachShown = null;          /* 지금 떠 있는 단계 키 ('dspPlace' | 'dspAuto' | null) */
+let dspCoachCfg = null;            /* 지금 떠 있는 말풍선의 { key, targetEl, place } */
 let dspCoachPulseEl = null;        /* 골드 맥박 링을 두른 대상 버튼 */
 let dspCoachReTimer = null;        /* 등장 직후 배치가 바뀔 수 있어 좌표를 한 번 더 잡는다 */
 
-function dspCoachDone() {
-  try { return localStorage.getItem(DSP_COACH_KEY) === 'done'; } catch (e) { return false; }
+/* 저장값: 없음 = 시작 전 · 'place' = 1단계 진행 중 · 'auto' = 2단계 대기 · 'done' = 완료(영구 미표시) */
+function dspCoachState() {
+  let raw = null;
+  try { raw = localStorage.getItem(DSP_COACH_KEY); } catch (e) {}
+  if (raw === 'done' || raw === 'place' || raw === 'auto') return raw;
+  return null;
+}
+
+function dspCoachWrite(state) {
+  try { localStorage.setItem(DSP_COACH_KEY, state); } catch (e) {}
 }
 
 /* 파견 슬롯에 이미 배치된 카드 · 누적 파견(수령·보관) 기록이 있는지 */
@@ -5617,27 +5628,38 @@ function dspCoachSlotsUsed() {
 }
 
 /* 순수 판단 함수 — DOM 없이 같은 표를 돌릴 수 있게 분리(quickjs 검증용).
-   반환: 'dspAuto' | null
-   s = { done, prestigeCount, maxCleared, autoDispatch, slotUsed, modalOpen, appTab } */
+   반환: 'dspPlace' | 'dspAuto' | null
+   s = { state, prestigeCount, maxCleared, autoDispatch, slotUsed, modalOpen, appTab } */
 function dspCoachDecide(s) {
-  if (s.done) return null;
+  if (s.state === 'done') return null;
   if ((s.prestigeCount || 0) !== 0) return null;   /* 환생 1회 이상은 절대 노출 안 함 */
   if ((s.maxCleared || 0) < 1) return null;        /* STAGE 1 클리어(파견 해금) 전에는 안 띄운다 */
-  if (s.autoDispatch) return null;                 /* 파견 자동 배치를 이미 쓰던 유저 */
-  if (s.slotUsed) return null;                     /* 배치 카드·수령 기록이 있는 기존 유저 */
-  if (s.modalOpen) return null;
+  if (s.modalOpen) return null;                    /* 피커 등 모달이 열리면 숨긴다 */
   if (s.appTab !== 'dispatch') return null;
-  return 'dspAuto';
+  if (s.state === 'auto') return s.autoDispatch ? null : 'dspAuto';
+  if (s.autoDispatch) return null;                 /* 파견 자동 배치를 이미 쓰던 유저 */
+  if (s.slotUsed) return s.state === 'place' ? 'dspAuto' : null;   /* 기록 없는 기존 배치 유저에게는 안 띄운다 */
+  return 'dspPlace';
 }
 
-/* 완료('done') 저장 — ✕ 닫기 · ⚡자동 배치 실행 · 직접 카드 배치에서 불린다.
-   기존 유저(환생 1회 이상 · 이미 파견을 쓰던 유저)에게는 키를 만들지 않는다. */
+/* 단계 전환·완료 — engine dspSetCard('place') · ✕ 닫기('close') · ⚡자동 배치('auto-dispatch')에서 불린다.
+   · 'place' : 1단계('place')를 본 유저가 카드를 직접 1장 배치 → 2단계('auto')로
+   · 'close' / 'auto-dispatch' : 완료('done') → 영구 미표시
+   기존 유저(환생 1회 이상 · 기록 없이 이미 파견을 쓰던 유저)에게는 키를 만들지 않는다. */
 function dspCoachComplete(reason) {
-  if (dspCoachDone()) return;
+  const cur = dspCoachState();
+  if (cur === 'done') return;
   if ((prestige.count || 0) !== 0) return;
   if ((pve.maxCleared || 0) < 1) return;
-  if (!dspCoachSeen && (state.autoDispatch || dspCoachSlotsUsed())) return;
-  try { localStorage.setItem(DSP_COACH_KEY, 'done'); } catch (e) {}
+  if (reason === 'place') {
+    /* 1단계를 실제로 본 유저의 직접 배치만 2단계로 — 키가 없는 기존 유저에게는 키를 만들지 않는다 */
+    if (cur !== 'place') return;
+    dspCoachWrite('auto');
+    dspCoachHide();
+    return;
+  }
+  if (cur === null && (state.autoDispatch || dspCoachSlotsUsed())) return;
+  dspCoachWrite('done');
   dspCoachHide();
 }
 
@@ -5652,10 +5674,24 @@ function dspCoachHide() {
     dspCoachPulseEl.classList.remove('oc-pulse');
     dspCoachPulseEl = null;
   }
+  dspCoachShown = null;
   dspCoachCfg = null;
 }
 
-/* 20261228-8 onboardCoachPosition 과 같은 계산 — 파견 자동 배치 버튼 기준(기본 아래, 자리가 없으면 위) */
+/* 단계별 대상 — 1단계: SLOT 1 '스테이지/카드 변경' 버튼 · 2단계: '⚡자동 배치' 버튼 */
+function dspCoachTarget(step) {
+  if (step === 'dspPlace') return document.querySelector('#dspList [data-dsp="edit"][data-i="0"]');
+  return document.getElementById('autoDspToggleBtn');
+}
+
+/* 단계별 문구·기본 배치 — 1단계는 ✕ 없음(버튼 클릭으로 진행), 2단계는 ✕ 닫기 */
+function dspCoachStepConfig(step) {
+  if (step === 'dspPlace') return { key: 'dspPlace', text: '스테이지와 카드를 배치해 보세요!', place: 'below', close: false };
+  if (step === 'dspAuto') return { key: 'dspAuto', text: '어려우면 자동 배치 버튼을 눌러 보세요!', place: 'below', close: true };
+  return null;
+}
+
+/* 20261228-8 onboardCoachPosition 과 같은 계산 — 대상 버튼 기준(기본 아래, 자리가 없으면 위) */
 function dspCoachPosition() {
   const root = document.getElementById('dspCoach');
   const cfg = dspCoachCfg;
@@ -5703,16 +5739,19 @@ function dspCoachPosition() {
   arrow.style.marginLeft = arrowX + 'px';
 }
 
-function dspCoachShow() {
+function dspCoachShow(step) {
+  const cfg = dspCoachStepConfig(step);
   const root = document.getElementById('dspCoach');
   const textEl = document.getElementById('dspCoachText');
   const bubble = root ? root.querySelector('.oc-bubble') : null;
-  const target = document.getElementById('autoDspToggleBtn');
-  if (!root || !textEl || !bubble || !target) { dspCoachHide(); return; }
-  const fresh = !dspCoachCfg || dspCoachCfg.targetEl !== target;
+  if (!cfg || !root || !textEl || !bubble) { dspCoachHide(); return; }
+  const target = dspCoachTarget(step);
+  if (!target) { dspCoachHide(); return; }
+  const fresh = dspCoachShown !== cfg.key || !dspCoachCfg || dspCoachCfg.targetEl !== target;
   if (fresh) {
-    textEl.textContent = '어려우면 자동 배치 버튼을 눌러 보세요!';
-    root.classList.add('oc-closable');
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    /* 단계가 바뀌면 말풍선이 살짝 다시 튀어나오게 */
     bubble.style.animation = 'none';
     void bubble.offsetWidth;
     bubble.style.animation = '';
@@ -5722,15 +5761,17 @@ function dspCoachShow() {
     target.classList.add('oc-pulse');
     dspCoachPulseEl = target;
   }
-  dspCoachSeen = true;
-  dspCoachCfg = { targetEl: target, place: 'below' };
+  /* 1단계를 처음 띄우면 'place' 를 기록 — 기존 유저는 decide 에서 걸러지므로 여기까지 오지 않는다 */
+  if (step === 'dspPlace' && dspCoachState() === null) dspCoachWrite('place');
+  dspCoachShown = cfg.key;
+  dspCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
   root.hidden = false;
   root.classList.add('show');
   dspCoachPosition();
   if (dspCoachReTimer) clearTimeout(dspCoachReTimer);
   dspCoachReTimer = setTimeout(function () {
     dspCoachReTimer = null;
-    if (dspCoachCfg) dspCoachPosition();
+    if (dspCoachCfg && dspCoachShown) dspCoachPosition();
   }, 320);
 }
 
@@ -5738,7 +5779,7 @@ function dspCoachSync() {
   const root = document.getElementById('dspCoach');
   if (!root) return;
   const step = dspCoachDecide({
-    done: dspCoachDone(),
+    state: dspCoachState(),
     prestigeCount: prestige.count || 0,
     maxCleared: pve.maxCleared || 0,
     autoDispatch: !!state.autoDispatch,
@@ -5746,8 +5787,8 @@ function dspCoachSync() {
     modalOpen: onboardAnyModalOpen(),
     appTab: appTab
   });
-  if (step !== 'dspAuto') { dspCoachHide(); return; }
-  dspCoachShow();
+  if (step !== 'dspPlace' && step !== 'dspAuto') { dspCoachHide(); return; }
+  dspCoachShow(step);
 }
 
 function initDspCoach() {
@@ -6266,7 +6307,7 @@ function bindEvents() {
   const autoDspToggleBtn = document.getElementById('autoDspToggleBtn');
   if (autoDspToggleBtn) autoDspToggleBtn.addEventListener('click', function () {
     const dspAutoOn = !state.autoDispatch;
-    /* 20261228-9: 파견 자동 배치 버튼을 실행하면 파견 자동 배치 말풍선 완료 */
+    /* 20261228-10: 파견 자동 배치 버튼을 실행하면 파견 말풍선 완료 — 1단계에서 바로 눌러도 'done' */
     if (dspAutoOn && typeof dspCoachComplete === 'function') dspCoachComplete('auto-dispatch');
     state.autoDispatch = dspAutoOn;
     saveAll();
@@ -6536,8 +6577,8 @@ initTutorial();
 maybeShowTabTip('gacha');
 onboardCoachReady = true;
 onboardCoachSync();   /* 20261228-8: 첫 접속 안내가 닫혀 있으면 말풍선부터 바로 판정 (배너 배치 뒤에) */
-initDspCoach();       /* 20261228-9: 파견 자동 배치 말풍선 초기화 */
-dspCoachSync();       /* 20261228-9: 파견 자동 배치 말풍선 첫 판정 */
+initDspCoach();       /* 20261228-10: 파견 2단계 말풍선 초기화 */
+dspCoachSync();       /* 20261228-10: 파견 2단계 말풍선 첫 판정 */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
