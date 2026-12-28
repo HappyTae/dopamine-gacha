@@ -2171,6 +2171,10 @@ function executeStatPull(count) {
   const cost = statCost(count);
   if (state.gems < cost) { toast('🍔 햄버거가 부족해요'); return; }
 
+  /* 20261228-13: 스탯 강화 말풍선 완료 — 상태를 갱신하기 전에 호출해야 기록 없는 신규 유저와
+     이미 강화 기록이 있는 기존 유저를 구분할 수 있다(기존 유저는 키를 만들지 않는다). */
+  if (typeof statCoachComplete === 'function') statCoachComplete('pull');
+
   isStatPulling = true;
   state.gems -= cost;
   state.statPulls = (state.statPulls || 0) + count;

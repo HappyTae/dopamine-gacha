@@ -554,6 +554,8 @@ function openModal(id) {
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 20261228-12: 유물 3단계 말풍선도 모달이 뜨는 동안 숨긴다 */
   if (typeof relicCoachSync === 'function') relicCoachSync();
+  /* 20261228-13: 스탯 강화 말풍선도 모달이 뜨는 동안 숨긴다 */
+  if (typeof statCoachSync === 'function') statCoachSync();
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
@@ -563,6 +565,8 @@ function closeModal(id) {
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 20261228-12: 유물 3단계 말풍선도 모달이 닫힌 직후 다시 판정 (유물 피커 닫힘 → 추천 조합 안내) */
   if (typeof relicCoachSync === 'function') relicCoachSync();
+  /* 20261228-13: 스탯 강화 말풍선도 모달이 닫힌 직후 다시 판정 */
+  if (typeof statCoachSync === 'function') statCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
     setTimeout(showOfflineModalIfReady, 0);
@@ -4728,6 +4732,8 @@ function renderAll() {
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 20261228-12: 유물 3단계 말풍선 — 같은 지점에서 함께 판정 */
   if (typeof relicCoachSync === 'function') relicCoachSync();
+  /* 20261228-13: 스탯 강화 말풍선 — 같은 지점에서 함께 판정 */
+  if (typeof statCoachSync === 'function') statCoachSync();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4949,6 +4955,8 @@ function switchTab(tab) {
   if (typeof dspCoachSync === 'function') dspCoachSync();
   /* 20261228-12: 가챠/전투 탭으로 오면 유물 3단계 말풍선(뽑기 → 장착 → 추천 조합) */
   if (typeof relicCoachSync === 'function') relicCoachSync();
+  /* 20261228-13: 가챠 탭으로 오면 스탯 강화 말풍선 */
+  if (typeof statCoachSync === 'function') statCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
 
@@ -5038,6 +5046,7 @@ function maybeShowTabTip(tab) {
     if (typeof onboardCoachSync === 'function') onboardCoachSync();
     if (typeof dspCoachSync === 'function') dspCoachSync();
     if (typeof relicCoachSync === 'function') relicCoachSync();
+    if (typeof statCoachSync === 'function') statCoachSync();
   });
   view.insertBefore(banner, view.firstChild);
 }
@@ -6079,6 +6088,215 @@ function initRelicCoach() {
   if (shell) shell.addEventListener('animationend', function () { if (relicCoachCfg) relicCoachPosition(); });
 }
 
+/* ---------- ⚔️ 스탯 강화 말풍선 코치마크 (2026-12-28, 20261228-13) ----------
+   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해
+   STAGE 6 클리어(스탯 강화 해금) 직후 스탯 강화 1회 뽑기 버튼을 안내한다.
+   · 단계('statPull') : 가챠 탭(전체·강화 서브탭) · 환생 0 · STAGE 6 클리어 · 모달 닫힘 ·
+                        다른 코치마크(#onboardCoach · #dspCoach · #relicCoach)가 떠 있지 않을 때
+                        대상 #statPull1Btn · "여유 버거로 보유 카드 전체를 강화해 보세요!" + ✕
+   · 완료('done')     : ✕ 닫기 또는 스탯 강화 뽑기 실행 성공 → 영구 미표시
+   저장 키는 ng_stat_coach_v1 하나뿐 — 없음 → 'done'.
+   · 기존 유저 보호: 환생 1회 이상 · 이미 'done' · 기록이 없는데 이미 스탯 강화 기록
+     (statPulls > 0 || statHpPct > 0 || statAtkPct > 0)이 있으면 띄우지도, 키를 만들지도 않는다.
+   · 표시 조건: 환생 0회 · STAGE 6 클리어 · 가챠 탭(전체·강화) · 열린 모달 없음 · 다른 코치마크 없음 */
+const STAT_COACH_KEY = 'ng_stat_coach_v1';
+let statCoachShown = null;          /* 지금 떠 있는 단계 키 ('statPull' | null) */
+let statCoachCfg = null;            /* 지금 떠 있는 말풍선의 { key, targetEl, place } */
+let statCoachPulseEl = null;        /* 골드 맥박 링을 두른 대상 버튼 */
+let statCoachReTimer = null;        /* 등장 직후 배치가 바뀔 수 있어 좌표를 한 번 더 잡는다 */
+
+/* 저장값: 없음 = 아직 완료 전 · 'done' = 완료(영구 미표시) */
+function statCoachState() {
+  let raw = null;
+  try { raw = localStorage.getItem(STAT_COACH_KEY); } catch (e) {}
+  if (raw === 'done') return 'done';
+  return null;
+}
+
+function statCoachWrite(v) {
+  try { localStorage.setItem(STAT_COACH_KEY, v); } catch (e) {}
+}
+
+/* 이번 회차 스탯 강화 기록이 이미 있는지 — 기록 없는 기존 유저 보호 */
+function statCoachUsed() {
+  return (state.statPulls || 0) > 0 || (state.statHpPct || 0) > 0 || (state.statAtkPct || 0) > 0;
+}
+
+/* 다른 코치마크(#onboardCoach · #dspCoach · #relicCoach)가 지금 떠 있는지 — 겹쳐 뜨지 않게 */
+function statCoachOtherVisible() {
+  for (const id of ['onboardCoach', 'dspCoach', 'relicCoach']) {
+    const el = document.getElementById(id);
+    if (el && !el.hidden && el.classList.contains('show')) return true;
+  }
+  return false;
+}
+
+/* 순수 판단 함수 — DOM 없이도 같은 표를 돌릴 수 있게 분리(quickjs 검증용).
+   반환: 'statPull' | null
+   s = { state, prestigeCount, maxCleared, statUsed, modalOpen, appTab, gachaSub, otherCoachVisible } */
+function statCoachDecide(s) {
+  if (s.state === 'done') return null;
+  if ((s.prestigeCount || 0) !== 0) return null;   /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((s.maxCleared || 0) < 6) return null;        /* STAGE 6 클리어(스탯 강화 해금) 전에는 안 띄운다 */
+  if (s.otherCoachVisible) return null;
+  if (s.modalOpen) return null;
+  if (s.state === null && s.statUsed) return null; /* 기록이 없는 기존 유저에게는 띄우지도, 키를 만들지도 않는다 */
+  if (s.appTab !== 'gacha') return null;
+  if (s.gachaSub !== 'all' && s.gachaSub !== 'stat') return null;
+  return 'statPull';
+}
+
+/* 대상 — 스탯 강화 1회 뽑기 버튼 */
+function statCoachTarget(step) {
+  return document.getElementById('statPull1Btn');
+}
+
+/* 문구·기본 배치 — ✕ 닫기 있음. 버튼 아래에 말풍선, 자리가 없으면 위로 뒤집는다 */
+function statCoachStepConfig(step) {
+  if (step === 'statPull') return { key: 'statPull', text: '여유 버거로 보유 카드 전체를 강화해 보세요!', place: 'below', close: true };
+  return null;
+}
+
+function statCoachHide() {
+  const root = document.getElementById('statCoach');
+  if (root) {
+    root.hidden = true;
+    root.classList.remove('show', 'oc-below', 'oc-closable');
+    root.style.visibility = '';
+  }
+  if (statCoachPulseEl) {
+    statCoachPulseEl.classList.remove('oc-pulse');
+    statCoachPulseEl = null;
+  }
+  statCoachShown = null;
+  statCoachCfg = null;
+}
+
+/* 20261228-8 onboardCoachPosition 과 같은 계산 — 대상 버튼 기준(기본 아래, 자리가 없으면 위) */
+function statCoachPosition() {
+  const root = document.getElementById('statCoach');
+  const cfg = statCoachCfg;
+  if (!root || root.hidden || !cfg) return;
+  const target = cfg.targetEl;
+  if (!target || !target.isConnected) { statCoachHide(); return; }
+  const bubble = root.querySelector('.oc-bubble');
+  const arrow = root.querySelector('.oc-arrow');
+  if (!bubble || !arrow) return;
+  const t = target.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+  /* 대상이 화면 밖으로 나갔으면 숨겼다가 돌아오면 다시 보여 준다 (숨김은 visibility 로) */
+  if (t.width <= 0 || t.height <= 0 || t.bottom < 4 || t.top > vh - 4) {
+    root.style.visibility = 'hidden';
+    return;
+  }
+  root.style.visibility = '';
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  if (!bw || !bh) return;
+  const gap = 7, arrowH = 8, margin = 8;
+  const navEl = document.querySelector('.bottom-nav');
+  const navTop = navEl ? navEl.getBoundingClientRect().top : vh;
+  const maxBottom = Math.min(vh, navTop) - 6;   /* 하단 내비게이션을 가리지 않게 */
+  const anchorX = t.left + t.width / 2;
+  let place = cfg.place;
+  if (place === 'above' && t.top - gap - arrowH - bh < margin) place = 'below';
+  else if (place === 'below' && t.bottom + gap + arrowH + bh > maxBottom) place = 'above';
+  let top;
+  if (place === 'above') {
+    top = t.top - gap - arrowH - bh;
+    if (top < margin) top = margin;
+  } else {
+    top = t.bottom + gap;
+    if (top + arrowH + bh > maxBottom) top = Math.max(margin, maxBottom - arrowH - bh);
+  }
+  let left = Math.round(anchorX - bw / 2);
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - bw)));
+  root.classList.toggle('oc-below', place === 'below');
+  root.style.left = left + 'px';
+  root.style.top = Math.round(top) + 'px';
+  let arrowX = Math.round(anchorX - left - 7);
+  arrowX = Math.max(10, Math.min(arrowX, bw - 24));
+  arrow.style.marginLeft = arrowX + 'px';
+}
+
+function statCoachShow(step) {
+  const cfg = statCoachStepConfig(step);
+  const root = document.getElementById('statCoach');
+  const textEl = document.getElementById('statCoachText');
+  const bubble = root ? root.querySelector('.oc-bubble') : null;
+  if (!cfg || !root || !textEl || !bubble) { statCoachHide(); return; }
+  const target = statCoachTarget(step);
+  if (!target) { statCoachHide(); return; }
+  const fresh = statCoachShown !== cfg.key || !statCoachCfg || statCoachCfg.targetEl !== target;
+  if (fresh) {
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  }
+  if (statCoachPulseEl !== target || !target.classList.contains('oc-pulse')) {
+    if (statCoachPulseEl) statCoachPulseEl.classList.remove('oc-pulse');
+    target.classList.add('oc-pulse');
+    statCoachPulseEl = target;
+  }
+  statCoachShown = cfg.key;
+  statCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
+  root.hidden = false;
+  root.classList.add('show');
+  statCoachPosition();
+  if (statCoachReTimer) clearTimeout(statCoachReTimer);
+  statCoachReTimer = setTimeout(function () {
+    statCoachReTimer = null;
+    if (statCoachCfg && statCoachShown) statCoachPosition();
+  }, 320);
+}
+
+/* 완료 — engine executeStatPull('pull', 성공이 확정된 직후·상태 갱신 전) · ✕ 닫기('close')에서 불린다.
+   기록이 없는 기존 유저(이미 스탯 강화 기록 있음)에게는 키를 만들지 않는다. */
+function statCoachComplete(reason) {
+  const cur = statCoachState();
+  if (cur === 'done') return;
+  if ((prestige.count || 0) !== 0) return;          /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((pve.maxCleared || 0) < 6) return;
+  if (cur === null && statCoachUsed()) return;      /* 기존 유저 보호 · 키 생성 금지 */
+  statCoachWrite('done');
+  statCoachHide();
+}
+
+function statCoachSync() {
+  const root = document.getElementById('statCoach');
+  if (!root) return;
+  /* 첫 부팅 때 onboardCoach 판정이 끝나기 전에는 다른 말풍선 표시 여부를 알 수 없으니 미룬다 */
+  if (typeof onboardCoachReady !== 'undefined' && !onboardCoachReady) return;
+  const step = statCoachDecide({
+    state: statCoachState(),
+    prestigeCount: prestige.count || 0,
+    maxCleared: pve.maxCleared || 0,
+    statUsed: statCoachUsed(),
+    modalOpen: onboardAnyModalOpen(),
+    appTab: appTab,
+    gachaSub: gachaSubTab,
+    otherCoachVisible: statCoachOtherVisible()
+  });
+  if (step !== 'statPull') { statCoachHide(); return; }
+  statCoachShow(step);
+}
+
+function initStatCoach() {
+  const closeBtn = document.getElementById('statCoachClose');
+  if (closeBtn) closeBtn.addEventListener('click', function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    statCoachComplete('close');
+  });
+  window.addEventListener('resize', function () { if (statCoachCfg) statCoachPosition(); });
+  window.addEventListener('scroll', function () { if (statCoachCfg) statCoachPosition(); }, { passive: true });
+  /* 고등급 뽑기 흔들림(body.shake .app-shell)이 끝나면 대상 위치가 제자리로 돌아오므로 말풍선도 다시 맞춘다 */
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.addEventListener('animationend', function () { if (statCoachCfg) statCoachPosition(); });
+}
+
 /* ============ 초기화/이벤트 ============ */
 function buildMachineTabs() {
   const wrap = document.getElementById('machineStrip');
@@ -6616,6 +6834,8 @@ function bindEvents() {
     syncGachaSub();
     /* 20261228-12: 전제·유물 서브탭을 고르면 유물 뽑기 말풍선을 바로 판정 */
     if (typeof relicCoachSync === 'function') relicCoachSync();
+    /* 20261228-13: 전체·강화 서브탭을 고르면 스탯 강화 말풍선을 바로 판정 */
+    if (typeof statCoachSync === 'function') statCoachSync();
   });
   document.getElementById('colSubTabs').addEventListener('click', function (ev) {
     const btn = (ev.target && ev.target.closest) ? ev.target.closest('[data-colsub]') : null;
@@ -6862,6 +7082,8 @@ initDspCoach();       /* 20261228-10: 파견 2단계 말풍선 초기화 */
 dspCoachSync();       /* 20261228-10: 파견 2단계 말풍선 첫 판정 */
 initRelicCoach();     /* 20261228-12: 유물 3단계 말풍선 초기화 */
 relicCoachSync();     /* 20261228-12: 유물 3단계 말풍선 첫 판정 */
+initStatCoach();      /* 20261228-13: 스탯 강화 말풍선 초기화 */
+statCoachSync();      /* 20261228-13: 스탯 강화 말풍선 첫 판정 */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 

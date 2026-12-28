@@ -10,8 +10,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="도파민 가챠" />
-  <meta name="app-version" content="20261228-12" />
-  <link rel="manifest" href="manifest.json?v=20261228-12" />
+  <meta name="app-version" content="20261228-13" />
+  <link rel="manifest" href="manifest.json?v=20261228-13" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="도파민 가챠" />
   <meta property="og:description" content="뽑고, 키우고, 환생하는 방치형 카드 가챠 게임" />
@@ -26,8 +26,8 @@
   <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=3" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="styles.css?v=20261228-12" />
-  <link rel="stylesheet" href="cloud.css?v=20261228-12" />
+  <link rel="stylesheet" href="styles.css?v=20261228-13" />
+  <link rel="stylesheet" href="cloud.css?v=20261228-13" />
 </head>
 <body>
   <canvas id="fxCanvas"></canvas>
@@ -60,6 +60,15 @@
       <button type="button" class="oc-close" id="relicCoachClose" aria-label="닫기">✕</button>
     </div>
     <div class="oc-arrow" id="relicCoachArrow" aria-hidden="true"></div>
+  </div>
+
+  <!-- ⚔️ 스탯 강화 말풍선 코치마크 (20261228-13) — 20261228-8 말풍선 컴포넌트 재사용: STAGE 6 클리어 후 스탯 강화 1회 뽑기 버튼 안내 -->
+  <div class="onboard-coach" id="statCoach" role="status" aria-live="polite" hidden>
+    <div class="oc-bubble">
+      <span class="oc-text" id="statCoachText"></span>
+      <button type="button" class="oc-close" id="statCoachClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="oc-arrow" id="statCoachArrow" aria-hidden="true"></div>
   </div>
 
   <div class="app-shell">
@@ -1104,9 +1113,9 @@
 
 
   <!-- 스크립트는 역할별로 분리돼 있고, 반드시 이 순서(데이터 → 로직 → 화면)로 읽는다 -->
-  <script src="data.js?v=20261228-12"></script>
-  <script src="engine.js?v=20261228-12"></script>
-  <script src="ui.js?v=20261228-12"></script>
-  <script src="cloud.js?v=20261228-12"></script>
+  <script src="data.js?v=20261228-13"></script>
+  <script src="engine.js?v=20261228-13"></script>
+  <script src="ui.js?v=20261228-13"></script>
+  <script src="cloud.js?v=20261228-13"></script>
 </body>
 </html>
