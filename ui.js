@@ -1008,8 +1008,8 @@ function artifactHelpHtml() {
     '<div class="h-sep"></div>' +
     '<details class="h-tog"><summary>🎲 교체 뽑기 · 🔒 효과 고정 · 활성 · 비활성 규칙</summary><div class="h-tog-body"><ul class="h-list">' +
       '<li><b>빈 슬롯 채우기</b> — 빈 슬롯이 있으면 새로 뽑은 아티팩트가 그 슬롯에 먼저 자동 장착돼요(빈 슬롯의 🎲 뽑기). <b>🔒 효과 고정 ON 중에는 빈 슬롯 버튼이 잠기고 자동 장착되지 않아요</b>(고정한 슬롯만 다시 뽑아요).</li>' +
-      '<li><b>🔄 교체 뽑기</b> — 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 확인창(차감될 치킨·고정 여부)을 거쳐 다시 뽑아요. 결과창에는 <b>교체 뽑기를 누른 슬롯(지금 장착 중)과 새로 뽑은 결과</b>만 나란히 보여 주고, <b>교체하기</b>(그 슬롯에 장착) · <b>유지하기</b>(새 결과 버리기) 중에 골라요. 🔒 고정 ON이면 고정한 슬롯만 다시 뽑아요.</li>' +
-      '<li><b>두 슬롯이 모두 차 있을 때</b> — 뽑기 패널의 뽑기 버튼으로 다시 뽑으면 기본 대상 슬롯(1번 · 고정 대상이 2번이면 2번)과 새로 뽑은 결과만 비교해서 <b>교체하기 · 유지하기</b> 중에 골라요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</li>' +
+      '<li><b>🔄 교체 뽑기</b> — 각 슬롯 카드의 <b>🔄 교체 뽑기</b> 버튼을 누르면 확인창(차감될 치킨·고정 여부)을 거쳐 다시 뽑아요. 결과창에는 <b>교체 뽑기를 누른 슬롯(지금 장착 중, 왼쪽)과 새로 뽑은 결과(오른쪽)</b>만 나란히 보여 주고, <b>기존 아티팩트 유지</b>(지금 슬롯 그대로 · 새 결과 버리기) · <b>새로운 아티팩트 교체</b>(그 슬롯에 장착) 중에 골라요. 🔒 고정 ON이면 고정한 슬롯만 다시 뽑아요.</li>' +
+      '<li><b>두 슬롯이 모두 차 있을 때</b> — 뽑기 패널의 뽑기 버튼으로 다시 뽑으면 기본 대상 슬롯(1번 · 고정 대상이 2번이면 2번)과 새로 뽑은 결과만 비교해서 <b>기존 아티팩트 유지 · 새로운 아티팩트 교체</b> 중에 골라요. 뽑기 비용은 어느 쪽을 고르든 차감돼요.</li>' +
       '<li><b>🔒 효과 고정 OFF / 🔓 효과 고정 ON</b> — 한 번 이상 뽑은 뒤에 각 슬롯 카드의 <b>🔒 효과 고정 OFF</b> 버튼을 누르면 <b>🔓 효과 고정 ON</b>으로 바뀌어요. 한 번에 <b>한 슬롯만</b> 고정되고, 다른 슬롯을 고정하려면 먼저 고정을 꺼 주세요. 고정 시 고른 슬롯 효과만 다시 뽑아요. 비용은 ×2 → ×3 → ×4… 로 올라요(뽑을 때마다 ×1). 고정을 끄면 🍗100,000으로 돌아가요.</li>' +
       '<li><b>활성 · 비활성</b> — 각 슬롯 카드 오른쪽 위 <b>활성</b> 버튼을 누르면 <b>비활성</b>으로 바뀌고 그 슬롯의 아티팩트 효과만 잠시 멈춰요. 아티팩트는 슬롯에 그대로 남고, 다시 누르면(활성) 바로 켜져요. 꺼진 슬롯은 상단 바 아이콘에서도 빠져요(둘 다 끄면 🏵️). 꺼 둔 슬롯에 새 아티팩트를 교체·장착하면 그 슬롯은 <b>활성</b>으로 다시 켜져요.</li>' +
     '</ul></div></details>' +
@@ -1031,11 +1031,11 @@ function artifactNoteText() {
     const eff = e ? ARTIFACT_BY_ID[e.id] : null;
     return '🔒 종류 고정 ON · ' + slot + '번 슬롯' + (eff ? ' (' + eff.icon + ' ' + eff.name + ')' : '') + '만 다시 뽑아요 (뽑을 때마다 비용 ×1 증가)';
   }
-  if (artifact.pending) return '새로 뽑은 결과를 교체할지 유지할지 골라 주세요';
+  if (artifact.pending) return '새로 뽑은 결과로 교체할지 기존 아티팩트를 유지할지 골라 주세요';
   if (artifactAnyEquipped()) {
     if (artifact.slot2Unlocked && artifactHasEmptySlot()) return '빈 슬롯에 뽑는 즉시 자동 장착돼요 (같은 효과는 중복 불가)';
     return artifact.slot2Unlocked
-      ? '교체 뽑기를 누른 슬롯과 새 결과를 비교해 교체하기 · 유지하기 중에 골라요 (비용 먼저 차감)'
+      ? '교체 뽑기를 누른 슬롯과 새 결과를 비교해 기존 아티팩트 유지 · 새로운 아티팩트 교체 중에 골라요 (비용 먼저 차감)'
       : '다시 뽑은 뒤 이전 효과와 새 효과 중에 고를 수 있어요 (비용 먼저 차감)';
   }
   return '뽑는 즉시 자동 장착 · 환생해도 그대로 유지돼요';
@@ -1408,8 +1408,8 @@ function renderArtifactConfirm() {
     '<div class="ac-target">🔄 <b>' + intentSlot + '번 슬롯</b> 교체 뽑기</div>' +
     slotCard(1) + slotCard(2) +
     '<div class="ac-warn">뽑기 비용이 먼저 차감돼요. 뽑은 뒤 ' + (two
-      ? intentSlot + '번 슬롯과 새 결과만 비교해 <b>교체하기</b> · <b>유지하기</b> 중에서 고를 수 있어요.'
-      : '기존 효과와 새 효과를 비교해 <b>교체하기</b> 또는 <b>유지하기</b>를 고를 수 있어요.') + '</div>' +
+      ? intentSlot + '번 슬롯과 새 결과만 비교해 <b>기존 아티팩트 유지</b> · <b>새로운 아티팩트 교체</b> 중에서 고를 수 있어요.'
+      : '기존 효과와 새 효과를 비교해 <b>기존 아티팩트 유지</b> 또는 <b>새로운 아티팩트 교체</b>를 고를 수 있어요.') + '</div>' +
     '<div class="ac-row"><span>차감될 치킨</span><b>🍗 ' + fmtChicken(cost) + '</b></div>' +
     '<div class="ac-row"><span>🔒 종류 고정</span><b>' + (lockOn
       ? ('ON · ×' + artifactLockMult() + ' (' + targetSlot + '번 슬롯 ' + (teff ? teff.icon + ' ' + teff.name : '') + '만 다시 뽑아요)')
@@ -1456,7 +1456,9 @@ function artifactChoiceTargetSlot() {
   return artifactLockTargetSlot();
 }
 
-/* 재뽑기 결과창 — 처음 선택한 슬롯(지금 장착 중)과 새로 뽑은 결과만 비교하고 교체하기 · 유지하기 2개만 고른다 */
+/* 재뽑기 결과창 — 처음 선택한 슬롯(지금 장착 중, 왼쪽)과 새로 뽑은 결과(오른쪽)만 비교하고
+   왼쪽 '기존 아티팩트 유지' · 오른쪽 '새로운 아티팩트 교체' 2개만 고른다 */
+/* 20261229-1: 결과 선택창 버튼을 비교 카드와 같은 좌우 순서로 — 왼쪽 '기존 아티팩트 유지' · 오른쪽 '새로운 아티팩트 교체' */
 function renderArtifactChoice() {
   const body = document.getElementById('artifactChoiceBody');
   if (!body) return;
@@ -1475,13 +1477,13 @@ function renderArtifactChoice() {
     (canReplace ? '' : '<div class="ac-dupe-note">🔁 같은 효과는 두 슬롯에 함께 장착할 수 없어요.</div>');
   body.innerHTML = html;
   const sub = document.getElementById('artifactChoiceSub');
-  if (sub) sub.textContent = slot + '번 슬롯을 다시 뽑았어요. 새 결과로 교체할지 유지할지 골라 주세요.';
+  if (sub) sub.textContent = slot + '번 슬롯을 다시 뽑았어요. 기존 아티팩트를 유지할지 새로운 아티팩트로 교체할지 골라 주세요.';
   const actions = document.getElementById('artifactChoiceActions');
   if (actions) actions.classList.remove('two');
   const take = document.getElementById('artifactTakeBtn');
   const keep = document.getElementById('artifactKeepBtn');
-  if (take) { take.textContent = '교체하기'; take.disabled = !canReplace; take.classList.add('btn-1'); }
-  if (keep) keep.textContent = '유지하기';
+  if (take) { take.textContent = '새로운 아티팩트 교체'; take.disabled = !canReplace; take.classList.add('btn-1'); }
+  if (keep) keep.textContent = '기존 아티팩트 유지';
 }
 
 function showArtifactChoiceModal() {
@@ -1490,7 +1492,7 @@ function showArtifactChoiceModal() {
   openModal('artifactChoiceModal');
 }
 
-/* 선택 처리 — choice: 'slot1'(1번 슬롯 교체하기) / 'slot2'(2번 슬롯 교체하기) / 'keep'(유지하기) */
+/* 선택 처리 — choice: 'slot1'(1번 슬롯 새로운 아티팩트로 교체) / 'slot2'(2번 슬롯 새로운 아티팩트로 교체) / 'keep'(기존 아티팩트 유지) */
 function onArtifactChoice(choice) {
   if (!artifact.pending) return;
   const targetSlot = artifactChoiceTargetSlot();
@@ -1511,17 +1513,17 @@ function onArtifactChoice(choice) {
     renderShopArtifactCard();
   });
   if (choice === 'slot1' || choice === true) {
-    toast('🏵️ 1번 슬롯 교체! · ' + peff.icon + ' ' + peff.name + ' ' +
+    toast('🏵️ 새로운 아티팩트 교체! · 1번 슬롯 · ' + peff.icon + ' ' + peff.name + ' ' +
       artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val) + (wasOff ? ' · 활성으로 전환' : ''));
   } else if (choice === 'slot2') {
-    toast('🏵️ 2번 슬롯 교체! · ' + peff.icon + ' ' + peff.name + ' ' +
+    toast('🏵️ 새로운 아티팩트 교체! · 2번 슬롯 · ' + peff.icon + ' ' + peff.name + ' ' +
       artifactTierDef(pend.tier).name + ' ' + artifactValText(pend.id, pend.val) + (wasOff ? ' · 활성으로 전환' : ''));
   } else {
     const kept = [artifact.current, artifact.equipped2].filter(Boolean).map(function (e) {
       const ef = ARTIFACT_BY_ID[e.id] || { icon: '🏵️', name: '' };
       return ef.icon + ' ' + ef.name;
     });
-    toast('↩️ 유지하기 — 새 결과를 버리고 ' + targetSlot + '번 슬롯 그대로' + (kept.length ? ' · ' + kept.join(' / ') : ''));
+    toast('↩️ 기존 아티팩트 유지 — 새 결과를 버리고 ' + targetSlot + '번 슬롯 그대로' + (kept.length ? ' · ' + kept.join(' / ') : ''));
   }
 }
 

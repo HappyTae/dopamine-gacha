@@ -6842,6 +6842,8 @@ button.relic-sum-chip:active { transform: scale(0.99); }
 .ac-choice-actions.two { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 @media (max-width: 360px) {
   .ac-compare-3 { gap: 5px; }
+  /* 20261229-1: 320px에서도 '새로운 아티팩트 교체'가 한 줄에 여유 있게 들어가도록 좌우 여백만 줄인다 */
+  .ac-choice-actions .btn { padding: 11px 3px; font-size: 12px; }
   .ac-choice-actions.two .btn { padding: 10px 3px; font-size: 11px; }
 }
 
