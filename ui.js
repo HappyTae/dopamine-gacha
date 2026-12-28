@@ -552,6 +552,8 @@ function openModal(id) {
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 20261228-10: 파견 2단계 말풍선도 모달이 뜨는 동안 숨긴다 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
+  /* 20261228-12: 유물 3단계 말풍선도 모달이 뜨는 동안 숨긴다 */
+  if (typeof relicCoachSync === 'function') relicCoachSync();
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('show');
@@ -559,6 +561,8 @@ function closeModal(id) {
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 20261228-10: 파견 2단계 말풍선도 모달이 닫힌 직후 다시 판정 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
+  /* 20261228-12: 유물 3단계 말풍선도 모달이 닫힌 직후 다시 판정 (유물 피커 닫힘 → 추천 조합 안내) */
+  if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 방치 보상이 전투·다른 모달 때문에 미뤄져 있었으면, 닫힌 직후 보여 준다 */
   if (id !== 'offlineModal' && pendingOff > 0 && typeof showOfflineModalIfReady === 'function') {
     setTimeout(showOfflineModalIfReady, 0);
@@ -4722,6 +4726,8 @@ function renderAll() {
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 20261228-10: 파견 2단계 말풍선 — 같은 지점에서 함께 판정 */
   if (typeof dspCoachSync === 'function') dspCoachSync();
+  /* 20261228-12: 유물 3단계 말풍선 — 같은 지점에서 함께 판정 */
+  if (typeof relicCoachSync === 'function') relicCoachSync();
 }
 
 /* ================= 📊 확률표 · 오프라인 · 탭 전환 ================= */
@@ -4941,6 +4947,8 @@ function switchTab(tab) {
   if (typeof onboardCoachSync === 'function') onboardCoachSync();
   /* 20261228-10: 파견 탭으로 오면 2단계 말풍선(1단계 배치 → 2단계 자동 배치) */
   if (typeof dspCoachSync === 'function') dspCoachSync();
+  /* 20261228-12: 가챠/전투 탭으로 오면 유물 3단계 말풍선(뽑기 → 장착 → 추천 조합) */
+  if (typeof relicCoachSync === 'function') relicCoachSync();
   /* 배경음악은 탭과 무관하다 — 고른 한 곡을 끊지 않고 이어서 튼다 */
 }
 
@@ -5029,6 +5037,7 @@ function maybeShowTabTip(tab) {
     /* 20261228-10: 안내 배너가 사라지면 위쪽 요소가 올라가므로 말풍선 위치를 다시 잡는다 */
     if (typeof onboardCoachSync === 'function') onboardCoachSync();
     if (typeof dspCoachSync === 'function') dspCoachSync();
+    if (typeof relicCoachSync === 'function') relicCoachSync();
   });
   view.insertBefore(banner, view.firstChild);
 }
@@ -5805,6 +5814,271 @@ function initDspCoach() {
   if (shell) shell.addEventListener('animationend', function () { if (dspCoachCfg) dspCoachPosition(); });
 }
 
+/* ---------- 🏺 유물 3단계 말풍선 코치마크 (2026-12-28, 20261228-12) ----------
+   20261228-8 의 .onboard-coach 말풍선 컴포넌트·스타일을 그대로 재사용해
+   STAGE 5 클리어(유물 1칸 해금) 직후 유물 뽑기 → 장착 → 추천 조합 순서를 안내한다.
+   · 1단계('pull')   : 가챠 탭(전체·유물 서브탭) · 보유 유물 0 · 🍗 >= 1회 뽑기 비용
+                       대상 #gachaRelicPull1Btn · "유물을 뽑아 보세요!" (✕ 없음)
+   · 2단계('equip')  : 보유 유물 >= 1 · 장착 유물 === 0 · 전투 탭
+                       대상 #relicBar · "유물을 장착해 보세요!" (✕ 없음)
+   · 3단계('preset') : 보유 유물 >= 1 · 장착 유물 >= 1 · 전투 탭
+                       대상 #autoDeckBtn(✨ 추천 조합) · "추천 조합으로 쉽게 맞출 수 있어요!" + ✕
+   · 완료('done')    : ✕ 닫기 · 추천 조합 클릭 → 영구 미표시
+   저장 키는 ng_relic_coach_v1 하나뿐 — 없음 → 'pull' → 'equip' → 'preset' → 'done'.
+   · 첫 유물은 뽑는 즉시 빈 슬롯에 자동 장착되므로(engine executeRelicPull),
+     뽑기 성공 뒤 이미 장착 >= 1 이면 'equip' 을 건너뛰고 바로 'preset' 으로 간다.
+   · 기존 유저 보호: 환생 1회 이상 · 이미 'done' · 기록이 없는데 이미 유물을 보유/장착한 유저는
+     띄우지도, 키를 만들지도 않는다.
+   · 다른 코치마크(#onboardCoach · #dspCoach)가 떠 있는 동안 · 모달 열림 · STAGE 5 전에는 숨긴다. */
+const RELIC_COACH_KEY = 'ng_relic_coach_v1';
+let relicCoachShown = null;         /* 지금 떠 있는 단계 키 ('relicPull' | 'relicEquip' | 'relicPreset' | null) */
+let relicCoachCfg = null;           /* 지금 떠 있는 말풍선의 { key, targetEl, place } */
+let relicCoachPulseEl = null;       /* 골드 맥박 링을 두른 대상 요소 */
+let relicCoachReTimer = null;       /* 등장 직후 배치가 바뀔 수 있어 좌표를 한 번 더 잡는다 */
+
+/* 저장값: 없음 = 시작 전 · 'pull' · 'equip' · 'preset' = 진행 중 · 'done' = 완료(영구 미표시) */
+function relicCoachState() {
+  let raw = null;
+  try { raw = localStorage.getItem(RELIC_COACH_KEY); } catch (e) {}
+  if (raw === 'done' || raw === 'pull' || raw === 'equip' || raw === 'preset') return raw;
+  return null;
+}
+
+function relicCoachWrite(state) {
+  try { localStorage.setItem(RELIC_COACH_KEY, state); } catch (e) {}
+}
+
+/* 단계 키 → 저장값 */
+function relicCoachStateOfStep(step) {
+  if (step === 'relicPull') return 'pull';
+  if (step === 'relicEquip') return 'equip';
+  if (step === 'relicPreset') return 'preset';
+  return null;
+}
+
+/* 다른 코치마크(#onboardCoach · #dspCoach)가 지금 떠 있는지 — 겹쳐 뜨지 않게 */
+function relicCoachOtherVisible() {
+  for (const id of ['onboardCoach', 'dspCoach']) {
+    const el = document.getElementById(id);
+    if (el && !el.hidden && el.classList.contains('show')) return true;
+  }
+  return false;
+}
+
+/* 순수 판단 함수 — DOM 없이도 같은 표를 돌릴 수 있게 분리(quickjs 검증용).
+   반환: 'relicPull' | 'relicEquip' | 'relicPreset' | null
+   s = { state, prestigeCount, maxCleared, ownedCount, equippedCount, chicken, pullCost,
+         modalOpen, appTab, gachaSub, otherCoachVisible } */
+function relicCoachDecide(s) {
+  if (s.state === 'done') return null;
+  if ((s.prestigeCount || 0) !== 0) return null;   /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((s.maxCleared || 0) < 5) return null;        /* STAGE 5 클리어(유물 1칸 해금) 전에는 안 띄운다 */
+  if (s.otherCoachVisible) return null;
+  if (s.modalOpen) return null;
+  const owned = s.ownedCount || 0;
+  const eq = s.equippedCount || 0;
+  let st = s.state;
+  if (st === null) {
+    /* 기록이 없는 기존 유저(이미 유물을 보유·장착)에게는 키를 만들지 않는다 */
+    if (owned > 0 || eq > 0) return null;
+    if (s.appTab !== 'gacha') return null;
+    if (s.gachaSub !== 'all' && s.gachaSub !== 'relic') return null;
+    if ((s.pullCost || 0) <= 0 || (s.chicken || 0) < (s.pullCost || 0)) return null;
+    return 'relicPull';
+  }
+  if (st === 'pull') {
+    if (owned < 1) {
+      /* 아직 뽑기 전 — 1단계 조건을 그대로 다시 본다 */
+      if (s.appTab !== 'gacha') return null;
+      if (s.gachaSub !== 'all' && s.gachaSub !== 'relic') return null;
+      if ((s.pullCost || 0) <= 0 || (s.chicken || 0) < (s.pullCost || 0)) return null;
+      return 'relicPull';
+    }
+    /* 뽑기 성공 — 첫 유물은 빈 슬롯에 자동 장착되므로 보통 'preset' 으로 직행 */
+    st = eq >= 1 ? 'preset' : 'equip';
+  }
+  if (st === 'equip') {
+    if (owned < 1) return null;
+    if (eq >= 1) st = 'preset';
+    else return s.appTab === 'battle' ? 'relicEquip' : null;
+  }
+  if (st === 'preset') {
+    if (eq < 1) return s.appTab === 'battle' ? 'relicEquip' : null;   /* 해제해서 0개가 되면 다시 장착 안내 */
+    return s.appTab === 'battle' ? 'relicPreset' : null;
+  }
+  return null;
+}
+
+/* 단계별 대상 — 1단계: 유물 1회 뽑기 버튼 · 2단계: 전투 탭 유물 슬롯 바 · 3단계: ✨ 추천 조합 버튼 */
+function relicCoachTarget(step) {
+  if (step === 'relicPull') return document.getElementById('gachaRelicPull1Btn');
+  if (step === 'relicEquip') return document.getElementById('relicBar');
+  if (step === 'relicPreset') return document.getElementById('autoDeckBtn');
+  return null;
+}
+
+/* 단계별 문구·기본 배치 — 1·2단계는 ✕ 없음(버튼 클릭으로 진행), 3단계만 ✕ 닫기 */
+function relicCoachStepConfig(step) {
+  if (step === 'relicPull') return { key: 'relicPull', text: '유물을 뽑아 보세요!', place: 'below', close: false };
+  if (step === 'relicEquip') return { key: 'relicEquip', text: '유물을 장착해 보세요!', place: 'above', close: false };
+  if (step === 'relicPreset') return { key: 'relicPreset', text: '추천 조합으로 쉽게 맞출 수 있어요!', place: 'below', close: true };
+  return null;
+}
+
+function relicCoachHide() {
+  const root = document.getElementById('relicCoach');
+  if (root) {
+    root.hidden = true;
+    root.classList.remove('show', 'oc-below', 'oc-closable');
+    root.style.visibility = '';
+  }
+  if (relicCoachPulseEl) {
+    relicCoachPulseEl.classList.remove('oc-pulse');
+    relicCoachPulseEl = null;
+  }
+  relicCoachShown = null;
+  relicCoachCfg = null;
+}
+
+/* 20261228-8 onboardCoachPosition 과 같은 계산 — 대상 요소 기준(기본 아래, 자리가 없으면 위) */
+function relicCoachPosition() {
+  const root = document.getElementById('relicCoach');
+  const cfg = relicCoachCfg;
+  if (!root || root.hidden || !cfg) return;
+  const target = cfg.targetEl;
+  if (!target || !target.isConnected) { relicCoachHide(); return; }
+  const bubble = root.querySelector('.oc-bubble');
+  const arrow = root.querySelector('.oc-arrow');
+  if (!bubble || !arrow) return;
+  const t = target.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 390;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 700;
+  /* 대상이 화면 밖으로 나갔으면 숨겼다가 돌아오면 다시 보여 준다 (숨김은 visibility 로) */
+  if (t.width <= 0 || t.height <= 0 || t.bottom < 4 || t.top > vh - 4) {
+    root.style.visibility = 'hidden';
+    return;
+  }
+  root.style.visibility = '';
+  const bw = bubble.offsetWidth;
+  const bh = bubble.offsetHeight;
+  if (!bw || !bh) return;
+  const gap = 7, arrowH = 8, margin = 8;
+  const navEl = document.querySelector('.bottom-nav');
+  const navTop = navEl ? navEl.getBoundingClientRect().top : vh;
+  const maxBottom = Math.min(vh, navTop) - 6;   /* 하단 내비게이션을 가리지 않게 */
+  const anchorX = t.left + t.width / 2;
+  let place = cfg.place;
+  if (place === 'above' && t.top - gap - arrowH - bh < margin) place = 'below';
+  else if (place === 'below' && t.bottom + gap + arrowH + bh > maxBottom) place = 'above';
+  let top;
+  if (place === 'above') {
+    top = t.top - gap - arrowH - bh;
+    if (top < margin) top = margin;
+  } else {
+    top = t.bottom + gap;
+    if (top + arrowH + bh > maxBottom) top = Math.max(margin, maxBottom - arrowH - bh);
+  }
+  let left = Math.round(anchorX - bw / 2);
+  left = Math.max(margin, Math.min(left, Math.max(margin, vw - margin - bw)));
+  root.classList.toggle('oc-below', place === 'below');
+  root.style.left = left + 'px';
+  root.style.top = Math.round(top) + 'px';
+  let arrowX = Math.round(anchorX - left - 7);
+  arrowX = Math.max(10, Math.min(arrowX, bw - 24));
+  arrow.style.marginLeft = arrowX + 'px';
+}
+
+function relicCoachShow(step) {
+  const cfg = relicCoachStepConfig(step);
+  const root = document.getElementById('relicCoach');
+  const textEl = document.getElementById('relicCoachText');
+  const bubble = root ? root.querySelector('.oc-bubble') : null;
+  if (!cfg || !root || !textEl || !bubble) { relicCoachHide(); return; }
+  const target = relicCoachTarget(step);
+  if (!target) { relicCoachHide(); return; }
+  const fresh = relicCoachShown !== cfg.key || !relicCoachCfg || relicCoachCfg.targetEl !== target;
+  if (fresh) {
+    textEl.textContent = cfg.text;
+    root.classList.toggle('oc-closable', !!cfg.close);
+    /* 단계가 바뀌면 말풍선이 살짝 다시 튀어나오게 */
+    bubble.style.animation = 'none';
+    void bubble.offsetWidth;
+    bubble.style.animation = '';
+  }
+  if (relicCoachPulseEl !== target || !target.classList.contains('oc-pulse')) {
+    if (relicCoachPulseEl) relicCoachPulseEl.classList.remove('oc-pulse');
+    target.classList.add('oc-pulse');
+    relicCoachPulseEl = target;
+  }
+  /* 지금 보여 주는 단계를 저장값에 반영 — 기록이 없던 신규 유저만 여기까지 온다 */
+  const stepState = relicCoachStateOfStep(step);
+  if (stepState && relicCoachState() !== stepState) relicCoachWrite(stepState);
+  relicCoachShown = cfg.key;
+  relicCoachCfg = { key: cfg.key, targetEl: target, place: cfg.place };
+  root.hidden = false;
+  root.classList.add('show');
+  relicCoachPosition();
+  if (relicCoachReTimer) clearTimeout(relicCoachReTimer);
+  relicCoachReTimer = setTimeout(function () {
+    relicCoachReTimer = null;
+    if (relicCoachCfg && relicCoachShown) relicCoachPosition();
+  }, 320);
+}
+
+/* 단계 전환·완료 — engine executeRelicPull('pull') · ✕ 닫기('close') · 추천 조합 버튼('recommend')에서 불린다.
+   · 'pull' : 1단계를 보던 중 유물 뽑기 성공 → 'equip' 로 (이미 자동 장착됐으면 전투 탭에서 'preset' 으로 보임)
+   · 그 밖  : 완료('done') → 영구 미표시. 기록이 없는 기존 유저에게는 키를 만들지 않는다. */
+function relicCoachComplete(reason) {
+  const cur = relicCoachState();
+  if (cur === 'done') return;
+  if ((prestige.count || 0) !== 0) return;          /* 환생 1회 이상은 절대 노출 안 함 */
+  if ((pve.maxCleared || 0) < 5) return;
+  if (reason === 'pull') {
+    if (cur !== 'pull') return;
+    relicCoachWrite('equip');
+    relicCoachHide();
+    return;
+  }
+  if (cur === null) return;   /* 아직 시작 전(기록 없음) — 기존 유저 보호 · 키 생성 금지 */
+  relicCoachWrite('done');
+  relicCoachHide();
+}
+
+function relicCoachSync() {
+  const root = document.getElementById('relicCoach');
+  if (!root) return;
+  /* 첫 부팅 때 onboardCoach 판정이 끝나기 전에는 다른 말풍선 표시 여부를 알 수 없으니 미룬다 */
+  if (typeof onboardCoachReady !== 'undefined' && !onboardCoachReady) return;
+  const step = relicCoachDecide({
+    state: relicCoachState(),
+    prestigeCount: prestige.count || 0,
+    maxCleared: pve.maxCleared || 0,
+    ownedCount: (typeof relicUnlockedCount === 'function') ? relicUnlockedCount() : 0,
+    equippedCount: (typeof equippedRelicIds === 'function') ? equippedRelicIds().length : 0,
+    chicken: state.chicken || 0,
+    pullCost: (typeof relicPullNeed === 'function') ? relicPullNeed(1) : 0,
+    modalOpen: onboardAnyModalOpen(),
+    appTab: appTab,
+    gachaSub: gachaSubTab,
+    otherCoachVisible: relicCoachOtherVisible()
+  });
+  if (step !== 'relicPull' && step !== 'relicEquip' && step !== 'relicPreset') { relicCoachHide(); return; }
+  relicCoachShow(step);
+}
+
+function initRelicCoach() {
+  const closeBtn = document.getElementById('relicCoachClose');
+  if (closeBtn) closeBtn.addEventListener('click', function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    relicCoachComplete('close');
+  });
+  window.addEventListener('resize', function () { if (relicCoachCfg) relicCoachPosition(); });
+  window.addEventListener('scroll', function () { if (relicCoachCfg) relicCoachPosition(); }, { passive: true });
+  /* 고등급 뽑기 흔들림(body.shake .app-shell)이 끝나면 대상 위치가 제자리로 돌아오므로 말풍선도 다시 맞춘다 */
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.addEventListener('animationend', function () { if (relicCoachCfg) relicCoachPosition(); });
+}
+
 /* ============ 초기화/이벤트 ============ */
 function buildMachineTabs() {
   const wrap = document.getElementById('machineStrip');
@@ -6246,7 +6520,11 @@ function bindEvents() {
     renderAll();
     toast(state.autoDeck ? '⚡ 전투 덱 자동 배치 ON' : '전투 덱 자동 배치 OFF');
   });
-  document.getElementById('autoDeckBtn').addEventListener('click', function () { openAutoBuild(); });
+  document.getElementById('autoDeckBtn').addEventListener('click', function () {
+    /* 20261228-12: ✨ 추천 조합을 누르면 유물 3단계 말풍선 완료 */
+    if (typeof relicCoachComplete === 'function') relicCoachComplete('recommend');
+    openAutoBuild();
+  });
   document.getElementById('fightBtn').addEventListener('click', function () {
     if (battleAuto) battleAutoOff('manual');
     startBattle();
@@ -6336,6 +6614,8 @@ function bindEvents() {
     holdCancel('subtab');   /* 서브탭을 옮기면 꾹 누르기 연속 실행은 즉시 끝낸다 */
     gachaSubTab = next;
     syncGachaSub();
+    /* 20261228-12: 전제·유물 서브탭을 고르면 유물 뽑기 말풍선을 바로 판정 */
+    if (typeof relicCoachSync === 'function') relicCoachSync();
   });
   document.getElementById('colSubTabs').addEventListener('click', function (ev) {
     const btn = (ev.target && ev.target.closest) ? ev.target.closest('[data-colsub]') : null;
@@ -6580,6 +6860,8 @@ onboardCoachReady = true;
 onboardCoachSync();   /* 20261228-8: 첫 접속 안내가 닫혀 있으면 말풍선부터 바로 판정 (배너 배치 뒤에) */
 initDspCoach();       /* 20261228-10: 파견 2단계 말풍선 초기화 */
 dspCoachSync();       /* 20261228-10: 파견 2단계 말풍선 첫 판정 */
+initRelicCoach();     /* 20261228-12: 유물 3단계 말풍선 초기화 */
+relicCoachSync();     /* 20261228-12: 유물 3단계 말풍선 첫 판정 */
 /* 🏵️ 선택 대기 중인 아티팩트가 있으면(새로고침 직전에 재뽑기만 한 상태) 비교 선택창을 다시 띄운다 */
 if (artifact.pending) showArtifactChoiceModal();
 
@@ -6599,6 +6881,8 @@ setInterval(function () {
   if (document.getElementById('boostModal').classList.contains('show')) renderBoost();
   updateFightButtonUI();
   renderArtifactPanel();
+  /* 20261228-12: 치킨이 모여 유물 1회 뽑기 비용을 넘기면 "유물을 뽑아 보세요!" 말풍선을 띄운다 */
+  if (typeof relicCoachSync === 'function') relicCoachSync();
 }, 1000);
 
 /* 주기 저장 (마지막 저장 시각 기준 오프라인 정산) */

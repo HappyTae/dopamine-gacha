@@ -1110,6 +1110,8 @@ function executeRelicPull(count) {
   lastRelicPulls = pulls;
   saveRelic();
   saveAll();
+  /* 20261228-12: 유물 1단계 말풍선을 보던 중 뽑기 성공 → 다음 단계(장착, 자동 장착이면 추천 조합)로 */
+  if (typeof relicCoachComplete === 'function') relicCoachComplete('pull');
   /* 뽑기 결과 줄은 내용이 같더라도 새 뽑기니까 다시 그려서 등장 연출을 살린다 */
   lastShopResultsHtml = null;
   lastGachaResultsHtml = null;
