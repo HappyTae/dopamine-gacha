@@ -3898,7 +3898,7 @@ function renderAchievements() {
   goingCards.sort(function (x, y) { return y.ratio - x.ratio; });
   const ordered = readyCards.concat(goingCards, doneCards);
 
-  const total = achTotalSteps();   /* 숨긴 업적 제외 — 해금 후에는 아티팩트 4단계까지 포함 */
+  const total = achTotalSteps();   /* 숨긴 업적 제외 — 해금 후에는 아티팩트 7단계까지 포함 */
 
   const lbl = view.querySelector('.as-label');
   if (lbl) lbl.textContent = '🏆 업적 · ' + chainOrder.length + '계열';
