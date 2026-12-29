@@ -2275,17 +2275,6 @@ function renderBoost() {
   document.getElementById('permNextPct').textContent = '+' + nextPct + '%';
   document.getElementById('permDesc').textContent = curTxt + ' → ' + nextTxt + '/초';
 
-  /* 20261228-1: 다음 레벨 효율 — 초당 채굴 증가율과, 그 비용을 현재 파견 시간당 치킨으로 환산한 시간 */
-  const effNote = document.getElementById('permEffNote');
-  if (effNote) {
-    const gainPct = curRaw > 0 ? ((nextRaw - curRaw) / curRaw * 100) : 0;
-    const dspH = dspHourly();
-    const effTxt = '📈 다음 레벨 +' + gainPct.toFixed(2) + '%' +
-      (dspH > 0 ? ' · 파견 약 ' + (permCost(lv) / dspH).toFixed(1) + '시간치' : '');
-    if (effNote.textContent !== effTxt) effNote.textContent = effTxt;
-    effNote.style.display = '';
-  }
-
   const codexNote = document.getElementById('permCodexNote');
   if (codexNote) {
     codexNote.innerHTML =

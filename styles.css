@@ -1189,14 +1189,6 @@ body.eco-mode *::after {
   white-space: nowrap;
 }
 
-/* 20261228-1: 치킨 채굴 보너스 카드의 다음 레벨 효율 한 줄 */
-.shop-eff {
-  justify-content: flex-start;
-  color: var(--gold);
-  font-weight: 800;
-  white-space: normal;
-}
-
 .lock-note {
   display: none;
   width: 100%;
