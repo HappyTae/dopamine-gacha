@@ -7606,51 +7606,85 @@ function bindEvents() {
     }
     updateAudioButtons();
   });
-  const openPlayStatsBtn = document.getElementById('openPlayStatsBtn');
-  if (openPlayStatsBtn) openPlayStatsBtn.addEventListener('click', function () {
+  /* 📊 플레이 통계 — 전체 누적 / 이번 회차 2탭 */
+  let playStatsTab = 'all';
+  function renderPlayStats() {
     const body = document.getElementById('playStatsBody');
-    if (body) {
-      const cs = collectionStats();
-      const rc = relicCodexStats();
-      /* 통계 화면은 축약(K/M) 없이 정확한 숫자를 보여 준다 */
-      const full = function (n) { const v = Math.floor(Number(n) || 0); return v.toLocaleString(); };
-      const slotNet = slotGame.netGems || 0;
-      const slotNetText = (slotNet >= 0 ? '+' : '-') + full(Math.abs(slotNet)) + ' 🍔';
-      const slotPairs = Math.max(0, (slotGame.wins || 0) - (slotGame.jackpots || 0));
-      const achDone = (ach && Array.isArray(ach.claimed)) ? ach.claimed.length : 0;
-      /* 🛒 환생 상점 — 💫 코인·투자 레벨도 같은 화면에서 보이게 */
-      const shopCoins = syncPShopCoins();
-      const psB = pshopLv('burger');
-      const psJ = pshopLv('jackpot');
-      const psD = pshopLv('dispatch');
-      const psTotal = psB + psJ + psD;
-      const psInvText = '총 ' + full(psTotal) + '레벨' +
-        (psTotal > 0 ? ' (🍔' + full(psB) + ' · 🎰' + full(psJ) + ' · 🍖' + full(psD) + ')' : '');
-      const row = function (k, v, cls) {
-        return '<div class="spec-row"><span class="spec-k">' + k + '</span><span class="spec-v' + (cls ? ' ' + cls : '') + '">' + v + '</span></div>';
-      };
+    const tabBar = document.getElementById('playStatsTabBar');
+    if (tabBar) {
+      const tabBtns = tabBar.querySelectorAll('[data-psstats-tab]');
+      for (let i = 0; i < tabBtns.length; i++) {
+        const on = tabBtns[i].getAttribute('data-psstats-tab') === playStatsTab;
+        tabBtns[i].classList.toggle('active', on);
+        tabBtns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+    }
+    if (!body) return;
+    /* 통계 화면은 축약(K/M) 없이 정확한 숫자를 보여 준다 */
+    const full = function (n) { const v = Math.floor(Number(n) || 0); return v.toLocaleString(); };
+    const row = function (k, v, cls) {
+      return '<div class="spec-row"><span class="spec-k">' + k + '</span><span class="spec-v' + (cls ? ' ' + cls : '') + '">' + v + '</span></div>';
+    };
+    if (playStatsTab === 'run') {
+      /* 이번 회차 — 환생 때 초기화되는 현재 회차 수치만 */
       body.innerHTML =
         '<div class="spec-card"><div class="spec-card-title">🎰 뽑기 · 수집</div>' +
-        row('카드 뽑기 (환생 후)', full(achTotalPulls()) + '회', 'cyan') +
-        row('수집 카드 종류', full(cs.kinds) + ' / ' + full(cs.totalKinds) + '종') +
-        row('카드 누적 ★ 합계', full(cs.stars) + '★') +
-        row('보유 유물', full(rc.kinds) + ' / ' + full(rc.totalKinds) + '종 (총 Lv.' + full(rc.totalLevels) + ')') +
+        row('카드 뽑기', full(achTotalPulls()) + '회', 'cyan') +
+        row('보유 카드', full(ownedCardCount()) + '종') +
         '</div>' +
-        '<div class="spec-card"><div class="spec-card-title">⚔️ 전투 · 환생 · 업적</div>' +
+        '<div class="spec-card"><div class="spec-card-title">⚔️ 전투 · 강화</div>' +
         row('최고 클리어 스테이지', 'STAGE ' + full(pve.maxCleared || 0), 'gold') +
-        row('누적 환생 횟수', full(prestige.count || 0) + '회') +
-        row('보유 환생 코인', '💫 ' + fmtCoin(shopCoins) + '개', 'gold') +
-        row('환생 상점 투자', psInvText) +
-        row('업적 달성', full(achDone) + ' / ' + full(achTotalSteps()) + '개') +
-        '</div>' +
-        '<div class="spec-card"><div class="spec-card-title">🎲 슬롯 머신</div>' +
-        row('총 스핀', full(slotGame.spins || 0) + '회') +
-        row('3개 일치 / 2개 일치', full(slotGame.jackpots || 0) + '회 / ' + full(slotPairs) + '회') +
-        row('누적 순수익', slotNetText, slotNet >= 0 ? 'green' : '') +
+        row('스탯 강화', full(state.statPulls || 0) + '회') +
         '</div>';
+      return;
     }
+    const cs = collectionStats();
+    const rc = relicCodexStats();
+    const slotNet = slotGame.netGems || 0;
+    const slotNetText = (slotNet >= 0 ? '+' : '-') + full(Math.abs(slotNet)) + ' 🍔';
+    const slotPairs = Math.max(0, (slotGame.wins || 0) - (slotGame.jackpots || 0));
+    const achDone = (ach && Array.isArray(ach.claimed)) ? ach.claimed.length : 0;
+    /* 🛒 환생 상점 — 💫 코인·투자 레벨도 같은 화면에서 보이게 */
+    const shopCoins = syncPShopCoins();
+    const psB = pshopLv('burger');
+    const psJ = pshopLv('jackpot');
+    const psD = pshopLv('dispatch');
+    const psTotal = psB + psJ + psD;
+    const psInvText = '총 ' + full(psTotal) + '레벨' +
+      (psTotal > 0 ? ' (🍔' + full(psB) + ' · 🎰' + full(psJ) + ' · 🍖' + full(psD) + ')' : '');
+    body.innerHTML =
+      '<div class="spec-card"><div class="spec-card-title">🎰 뽑기 · 수집</div>' +
+      row('누적 카드 뽑기', full(state.everPulls || 0) + '회', 'cyan') +
+      row('수집 카드 종류', full(cs.kinds) + ' / ' + full(cs.totalKinds) + '종') +
+      row('카드 누적 ★ 합계', full(cs.stars) + '★') +
+      row('보유 유물', full(rc.kinds) + ' / ' + full(rc.totalKinds) + '종 (총 Lv.' + full(rc.totalLevels) + ')') +
+      '</div>' +
+      '<div class="spec-card"><div class="spec-card-title">⚔️ 전투 · 환생 · 업적</div>' +
+      row('역대 최고 스테이지', 'STAGE ' + full(Math.max(prestige.bestStage || 0, pve.maxCleared || 0)), 'gold') +
+      row('누적 환생 횟수', full(prestige.count || 0) + '회') +
+      row('보유 환생 코인', '💫 ' + fmtCoin(shopCoins) + '개', 'gold') +
+      row('환생 상점 투자', psInvText) +
+      row('업적 달성', full(achDone) + ' / ' + full(achTotalSteps()) + '개') +
+      '</div>' +
+      '<div class="spec-card"><div class="spec-card-title">🎲 슬롯 머신</div>' +
+      row('총 스핀', full(slotGame.spins || 0) + '회') +
+      row('3개 일치 / 2개 일치', full(slotGame.jackpots || 0) + '회 / ' + full(slotPairs) + '회') +
+      row('누적 순수익', slotNetText, slotNet >= 0 ? 'green' : '') +
+      '</div>';
+  }
+  const openPlayStatsBtn = document.getElementById('openPlayStatsBtn');
+  if (openPlayStatsBtn) openPlayStatsBtn.addEventListener('click', function () {
+    playStatsTab = 'all';
+    renderPlayStats();
     closeModal('settingsModal');
     openModal('playStatsModal');
+  });
+  const playStatsTabBar = document.getElementById('playStatsTabBar');
+  if (playStatsTabBar) playStatsTabBar.addEventListener('click', function (ev) {
+    const tab = (ev.target && ev.target.closest) ? ev.target.closest('[data-psstats-tab]') : null;
+    if (!tab) return;
+    playStatsTab = tab.getAttribute('data-psstats-tab') === 'run' ? 'run' : 'all';
+    renderPlayStats();
   });
   const closePlayStatsBtn = document.getElementById('closePlayStatsBtn');
   if (closePlayStatsBtn) closePlayStatsBtn.addEventListener('click', function () {

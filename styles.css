@@ -5070,6 +5070,11 @@ button.relic-sum-chip:active { transform: scale(0.99); }
   margin-bottom: 0;
 }
 
+/* 📊 플레이 통계 모달 — 상단 전체 누적 / 이번 회차 탭 */
+#playStatsModal .pstat-tabs {
+  margin-bottom: 0;
+}
+
 /* ⚠️ 환생 확정 확인창 — 스크롤 아래에 펼치지 않고 화면 정중앙 팝업으로 띄운다 */
 .pr-confirm-modal {
   max-width: 330px;
