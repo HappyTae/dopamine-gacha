@@ -1473,11 +1473,9 @@ function renderArtifactChoice() {
       artifactCompareCardHtml(slotLabel, cur, 'old') +
       artifactCompareCardHtml('새로 뽑은 결과', pend, 'new') +
     '</div>' +
-    '<div class="ac-cost-note">뽑기 비용은 이미 차감됐어요. ' + slot + '번 슬롯에 넣거나 새 결과를 버릴 수 있어요.</div>' +
+    '<div class="ac-cost-note">뽑기 비용은 이미 차감됐어요.</div>' +
     (canReplace ? '' : '<div class="ac-dupe-note">🔁 같은 효과는 두 슬롯에 함께 장착할 수 없어요.</div>');
   body.innerHTML = html;
-  const sub = document.getElementById('artifactChoiceSub');
-  if (sub) sub.textContent = slot + '번 슬롯을 다시 뽑았어요. 기존 아티팩트를 유지할지 새로운 아티팩트로 교체할지 골라 주세요.';
   const actions = document.getElementById('artifactChoiceActions');
   if (actions) actions.classList.remove('two');
   const take = document.getElementById('artifactTakeBtn');
@@ -2451,7 +2449,7 @@ function pshopHtml() {
     '</div>';
   }
 
-  html += '<div class="pshop-note">🔒 환생해도 유지 · 1레벨 = 💫1<br>특성 최대: 버거 100 · 3개 일치 10 · 파견 10 · 초기화하면 쓴 코인 전액 반환</div>';
+  html += '<div class="pshop-note">특성 최대: 버거 100 · 3개 일치 10 · 파견 10 · 초기화하면 쓴 코인 전액 반환</div>';
   return html;
 }
 
@@ -2945,7 +2943,8 @@ function renderDispatch() {
       '<div class="dsp-btns">' +
         '<button class="dsp-btn" data-dsp="edit" data-i="' + i + '">스테이지/카드 변경</button>' +
         '<button class="dsp-btn claim" id="dspClaim-' + i + '" data-dsp="claim" data-i="' + i + '"' +
-          (ready ? '' : ' disabled') + '>수령' + (ready ? ' +' + fmtChickenShort(p.chicken) + '🍗' : '') + '</button>' +
+          (ready ? ' aria-label="수령 +' + fmtChickenShort(p.chicken) + '🍗"' : '') +
+          (ready ? '' : ' disabled') + '>수령</button>' +
       '</div>' });
   }
   patchList(list, items);
@@ -2976,7 +2975,9 @@ function tickDispatch() {
     const btn = document.getElementById('dspClaim-' + i);
     if (btn) {
       btn.disabled = !ready;
-      btn.textContent = ready ? '수령 +' + fmtChickenShort(p.chicken) + '🍗' : '수령';
+      btn.textContent = '수령';
+      if (ready) btn.setAttribute('aria-label', '수령 +' + fmtChickenShort(p.chicken) + '🍗');
+      else btn.removeAttribute('aria-label');
     }
     const tag = document.getElementById('dspTag-' + i);
     if (tag) {
