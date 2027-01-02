@@ -7575,6 +7575,16 @@ function bindEvents() {
   });
   const closeSettingsBtn = document.getElementById('closeSettingsBtn');
   if (closeSettingsBtn) closeSettingsBtn.addEventListener('click', function () { closeModal('settingsModal'); });
+  /* 📜 이용약관 · 개인정보 안내 모달 (20270102-3) — 열기 · 닫기 · Esc */
+  const openLegalBtn = document.getElementById('openLegalBtn');
+  if (openLegalBtn) openLegalBtn.addEventListener('click', function () { openModal('legalModal'); });
+  const closeLegalBtn = document.getElementById('closeLegalBtn');
+  if (closeLegalBtn) closeLegalBtn.addEventListener('click', function () { closeModal('legalModal'); });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+    const legalModal = document.getElementById('legalModal');
+    if (legalModal && legalModal.classList.contains('show')) closeModal('legalModal');
+  });
 
   const bgmToggleBtn = document.getElementById('bgmToggleBtn');
   if (bgmToggleBtn) bgmToggleBtn.addEventListener('click', function () {
@@ -7699,7 +7709,7 @@ function bindEvents() {
     document.removeEventListener('pointerdown', unlockAudioOnce);
   }, { passive: true });
 
-  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'prestigeConfirmModal', 'statSummaryModal', 'settingsModal', 'playStatsModal', 'artifactModal', 'artifactConfirmModal', 'artifactUnlockModal'];
+  const backdrops = ['deckPicker', 'resultModal', 'cardModal', 'ratesModal', 'boostModal', 'relicModal', 'dspPicker', 'autoBuildModal', 'prestigeModal', 'prestigeConfirmModal', 'statSummaryModal', 'settingsModal', 'legalModal', 'playStatsModal', 'artifactModal', 'artifactConfirmModal', 'artifactUnlockModal'];
   for (const id of backdrops) {
     const el = document.getElementById(id);
     el.addEventListener('click', function (ev) {
